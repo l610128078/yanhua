@@ -1,0 +1,357 @@
+package cn.sky.bloom;
+
+import android.graphics.SurfaceTexture;
+import android.hardware.*;
+import android.hardware.camera2.*;
+import android.os.*;
+import android.util.*;
+import android.view.*;
+import java.util.*;
+
+class Session implements SensorEventListener {
+  Main ui;
+  HandlerThread thread = new HandlerThread("SkyCamera");
+  Handler handler;
+  SensorManager sm;
+  CameraDevice device;
+  Lens lens;
+  Movie movie;
+  Show show;
+  volatile boolean closed, ready;
+  boolean realTime;
+  long start;
+  int head;
+  float[][] history = new float[64][9];
+  long[] times = new long[64];
+  float[] pose = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+  boolean tracked;
+  int[] settings;
+  int targetPitch;
+  long nextGuide;
+  volatile String guide = "";
+  volatile float minimum = 1;
+  CameraCaptureSession live;
+  CaptureRequest.Builder builder;
+  float sent = 1;
+  final long[] zoomTimes = new long[32];
+  final float[] zoomRatios = new float[32];
+  int cursor;
+  final CameraCaptureSession.CaptureCallback callback =
+      new CameraCaptureSession.CaptureCallback() {
+        @Override
+        public void onCaptureCompleted(
+            CameraCaptureSession session, CaptureRequest req, TotalCaptureResult result) {
+          if (Build.VERSION.SDK_INT < 30 || closed) return;
+          Long stamp = result.get(CaptureResult.SENSOR_TIMESTAMP);
+          Float ratio = result.get(CaptureResult.CONTROL_ZOOM_RATIO);
+          if (stamp != null && ratio != null && ratio > 0) {
+            int i = cursor++ & 31;
+            zoomTimes[i] = stamp;
+            zoomRatios[i] = ratio;
+          }
+        }
+      };
+
+  // Use the logical camera below 1x, then crop both outputs identically above 1x.
+  void requestZoom() {
+    if (Build.VERSION.SDK_INT < 30 || minimum >= 1 || closed) return;
+    handler.removeCallbacks(applyZoom);
+    handler.post(applyZoom);
+  }
+
+  final Runnable applyZoom =
+      () -> {
+        if (closed || live == null || Build.VERSION.SDK_INT < 30) return;
+        float desired = Math.max(minimum, Math.min(1f, ui.zoom));
+        if (desired == sent) return;
+        try {
+          builder.set(CaptureRequest.CONTROL_ZOOM_RATIO, desired);
+          live.setRepeatingRequest(builder.build(), callback, handler);
+          sent = desired;
+        } catch (Exception e) {
+          minimum = 1;
+          ui.runOnUiThread(
+              () -> {
+                if (ui.session == this) ui.setZoom(1);
+              });
+        }
+      };
+
+  Session(Main activity, Surface out, int w, int h) {
+    ui = activity;
+    thread.start();
+    handler = new Handler(thread.getLooper());
+    handler.post(
+        () -> {
+          try {
+            open(out, w, h);
+          } catch (Exception e) {
+            fail(e);
+          }
+        });
+  }
+
+  void open(Surface out, int w, int h) throws Exception {
+    sm = ui.getSystemService(SensorManager.class);
+    Sensor sensor = sm.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR);
+    if (sensor == null) sensor = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
+    tracked =
+        sensor != null
+            && sm.registerListener(this, sensor, SensorManager.SENSOR_DELAY_GAME, handler);
+    CameraManager cm = ui.getSystemService(CameraManager.class);
+    for (String id : cm.getCameraIdList()) {
+      CameraCharacteristics p = cm.getCameraCharacteristics(id);
+      if (!Integer.valueOf(1).equals(p.get(CameraCharacteristics.LENS_FACING))) continue;
+      Size[] sizes =
+          p.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+              .getOutputSizes(SurfaceTexture.class);
+      int[] opt = settings = Options.load(ui);
+      targetPitch = (int) Math.round(Math.toDegrees(Show.elevation(opt)));
+      pose = Show.upright(0, Show.elevation(opt));
+      if (Build.VERSION.SDK_INT >= 30) {
+        Range<Float> range = p.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);
+        if (range != null && range.getLower() > 0 && range.contains(1f)) minimum = range.getLower();
+      }
+      Size best = sizes[0];
+      double score = Double.MAX_VALUE;
+      for (Size size : sizes) {
+        double d =
+            Math.abs(size.getWidth() - 1280)
+                + Math.abs(size.getHeight() - (opt[8] == 0 ? 960 : 720)) * 1.5;
+        if (d < score) {
+          best = size;
+          score = d;
+        }
+      }
+      int cw = best.getWidth(), ch = best.getHeight();
+      SizeF physical = p.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
+      float[] focal = p.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
+      float pixels =
+          physical != null && focal != null && focal.length > 0
+              ? focal[0] * cw / physical.getWidth()
+              : cw * .78f;
+      realTime =
+          Integer.valueOf(1).equals(p.get(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE));
+      lens =
+          new Lens(
+              out,
+              w,
+              h,
+              cw,
+              ch,
+              (p.get(CameraCharacteristics.SENSOR_ORIENTATION)
+                      + 360
+                      - ui.getWindowManager().getDefaultDisplay().getRotation() * 90)
+                  % 360,
+              pixels,
+              opt);
+      lens.image.setOnFrameAvailableListener(this::frame, handler);
+      cm.openCamera(
+          id,
+          new CameraDevice.StateCallback() {
+            public void onOpened(CameraDevice c) {
+              if (closed) {
+                c.close();
+                return;
+              }
+              device = c;
+              try {
+                CaptureRequest.Builder req = c.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+                req.addTarget(lens.input);
+                if (Build.VERSION.SDK_INT >= 31) {
+                  int[] crops = p.get(CameraCharacteristics.SCALER_AVAILABLE_ROTATE_AND_CROP_MODES);
+                  if (crops != null)
+                    for (int mode : crops)
+                      if (mode == 0) req.set(CaptureRequest.SCALER_ROTATE_AND_CROP, 0);
+                }
+                req.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, 0);
+                int[] modes = p.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
+                if (modes != null)
+                  for (int mode : modes) if (mode == 4) req.set(CaptureRequest.CONTROL_AF_MODE, 4);
+                c.createCaptureSession(
+                    Collections.singletonList(lens.input),
+                    new CameraCaptureSession.StateCallback() {
+                      public void onConfigured(CameraCaptureSession s) {
+                        if (!closed)
+                          try {
+                            live = s;
+                            builder = req;
+                            s.setRepeatingRequest(
+                                req.build(), minimum < 1 ? callback : null, handler);
+                            requestZoom();
+                          } catch (Exception e) {
+                            fail(e);
+                          }
+                      }
+
+                      public void onConfigureFailed(CameraCaptureSession s) {
+                        fail(new Exception("相机配置失败"));
+                      }
+                    },
+                    handler);
+              } catch (Exception e) {
+                fail(e);
+              }
+            }
+
+            public void onDisconnected(CameraDevice c) {
+              c.close();
+              fail(new Exception("相机已断开"));
+            }
+
+            public void onError(CameraDevice c, int code) {
+              c.close();
+              fail(new Exception("相机错误 " + code));
+            }
+          },
+          handler);
+      return;
+    }
+    throw new Exception("未找到后置相机");
+  }
+
+  public void onSensorChanged(SensorEvent e) {
+    int i = head++ & 63;
+    times[i] = e.timestamp;
+    SensorManager.getRotationMatrixFromVector(history[i], e.values);
+  }
+
+  public void onAccuracyChanged(Sensor s, int a) {}
+
+  void frame(SurfaceTexture st) {
+    if (closed) return;
+    try {
+      st.updateTexImage();
+      st.getTransformMatrix(lens.matrix);
+      Framing.normalize(lens.matrix);
+      float digital = Math.max(1, ui.zoom), optical = sent;
+      if (cursor > 0) {
+        long stamp = st.getTimestamp(), nearest = Long.MAX_VALUE;
+        for (int i = 0; i < 32; i++)
+          if (zoomTimes[i] != 0 && Math.abs(zoomTimes[i] - stamp) < nearest) {
+            nearest = Math.abs(zoomTimes[i] - stamp);
+            optical = zoomRatios[i];
+          }
+      }
+      Framing.zoom(lens.matrix, digital);
+      float scale = digital * optical;
+      long now = SystemClock.elapsedRealtimeNanos(),
+          ts = realTime ? st.getTimestamp() : now - 50000000L;
+      long delta = Long.MAX_VALUE;
+      for (int i = 0; i < 64; i++)
+        if (times[i] > 0 && Math.abs(ts - times[i]) < delta) {
+          delta = Math.abs(ts - times[i]);
+          pose = history[i];
+        }
+      if (tracked && now > nextGuide) {
+        nextGuide = now + 240000000L;
+        int pitch =
+            (int) Math.round(Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, -pose[8])))));
+        int diff = targetPitch - pitch;
+        guide =
+            Math.abs(diff) <= 4
+                ? "已对准 · " + targetPitch + "°"
+                : (diff > 0 ? "↑ 抬高 " : "↓ 降低 ") + Math.abs(diff) + "°";
+        String hint = guide + "　·　轻触点火";
+        if (ready && movie == null)
+          ui.runOnUiThread(
+              () -> {
+                if (ui.session == this && !ui.busy && !ui.recording && ui.shutter.isEnabled())
+                  ui.status.setText(hint);
+              });
+      }
+      int n = 0;
+      if (movie != null) {
+        if (start == 0) {
+          start = now;
+          show = new Show(settings, pose, movie.audio);
+        }
+        n =
+            show.frame(
+                (now - start) * 1e-9f,
+                pose,
+                (settings[10] == 1 ? -lens.fx : lens.fx) * scale,
+                lens.fy * scale);
+      }
+      lens.draw(false, show, n, 0);
+      if (movie != null) {
+        movie.drain(false);
+        lens.draw(true, show, n, now - start + 1000000000L);
+        if (now - start > 180000000000L) stop();
+      }
+      if (!ready) {
+        ready = true;
+        ui.update(this, 0, tracked ? "对准天空，轻触点火" : "缺少姿态传感器，仅支持固定画面");
+      }
+    } catch (Exception e) {
+      fail(e);
+    }
+  }
+
+  void toggle() {
+    handler.post(
+        () -> {
+          if (!ready || closed) return;
+          if (movie != null) {
+            stop();
+            return;
+          }
+          try {
+            movie = new Movie(ui, lens.vw, lens.vh);
+            lens.record = lens.window(movie.surface);
+            start = 0;
+            ui.update(this, 1, "");
+          } catch (Exception e) {
+            discard();
+            ui.update(this, 0, "无法启动录像，请检查存储空间或编码支持");
+            Log.e("Sky", "start", e);
+          }
+        });
+  }
+
+  void discard() {
+    if (movie != null) {
+      movie.release();
+      movie.file.delete();
+      movie = null;
+    }
+  }
+
+  void stop() {
+    if (movie == null) return;
+    Movie m = movie;
+    movie = null;
+    show = null;
+    try {
+      lens.detach();
+      m.finish();
+      ui.runOnUiThread(() -> ui.ask(m));
+    } catch (Exception e) {
+      m.file.delete();
+      ui.update(this, 0, "未录到有效画面，请重试");
+      Log.e("Sky", "end", e);
+    }
+  }
+
+  void fail(Exception e) {
+    if (closed) return;
+    Log.e("Sky", "camera", e);
+    ui.update(this, 2, "相机或录制中断，点此重试");
+    shutdown();
+  }
+
+  void shutdown() {
+    if (closed) return;
+    closed = true;
+    ready = false;
+    if (sm != null) sm.unregisterListener(this);
+    if (device != null) device.close();
+    if (movie != null) stop();
+    if (lens != null) lens.close();
+    thread.quitSafely();
+  }
+
+  void close() {
+    handler.post(this::shutdown);
+  }
+}

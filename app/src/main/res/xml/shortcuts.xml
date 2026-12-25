@@ -1,0 +1,1 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android"><shortcut android:shortcutId="setup" android:shortcutShortLabel="@string/setup" android:icon="@drawable/bloom"><intent android:action="android.intent.action.VIEW" android:targetPackage="cn.sky.bloom" android:targetClass="cn.sky.bloom.Options"/></shortcut></shortcuts>

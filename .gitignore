@@ -21,3 +21,4 @@ __pycache__/
 *.ogg
 *.webm
 /out/
+!downloads/SkyBloom-1.2.apk
