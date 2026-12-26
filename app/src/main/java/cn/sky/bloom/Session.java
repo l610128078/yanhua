@@ -306,6 +306,8 @@ class Session implements SensorEventListener {
                   + (pitch > 72 && settings[13] == 4 ? "头顶" : pitch < 8 ? "抬高镜头" : "远近多层");
         if(Density.level(settings)==6)
           guide=pitch>45?"除夕 · 主花与头顶":"除夕 · 地平线万家齐放";
+        if(settings[Presets.PRESET]==5&&Density.level(settings)>0)
+          guide=pitch>31?"稍微压低镜头":pitch<12?"稍微抬高镜头":"仲夏花火夜";
         if(dragging)guide="手指视角 · "+guide;
         String hint = guide + "　·　轻触点火";
         if (ready && movie == null)

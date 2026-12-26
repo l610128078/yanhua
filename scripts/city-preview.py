@@ -8,7 +8,8 @@ G=c.CDLL("libGLESv2.so.2")
 I=c.c_int; P=c.c_void_p; F=c.c_float
 def ints(*xs): return (I*len(xs))(*xs)
 for f in [E.eglGetDisplay,E.eglCreatePbufferSurface,E.eglCreateContext]: f.restype=P
-W,H=640,480
+midsummer=os.environ.get("MIDSUMMER")=="1"
+W,H=(1008,672) if midsummer else (640,480)
 D=P(E.eglGetDisplay(0)); assert E.eglInitialize(D,None,None)
 config=P(); n=I()
 assert E.eglChooseConfig(D,ints(12339,1,12352,4,12324,8,12323,8,12322,8,12344),c.byref(config),1,c.byref(n)) and n.value
@@ -64,7 +65,7 @@ for layer in range(3):
     x=-4
     while x<W:
         ww=rng.randint(8,26)
-        y=304+layer*26-rng.randint(8,62)
+        y=(H-35+layer*16-rng.randint(8,32)) if midsummer else 304+layer*26-rng.randint(8,62)
         d.rectangle((x,y,x+ww,H),fill=(9-layer,13-layer,22-layer*3))
         for wy in range(y+6,H,7+layer):
             for wx in range(x+3,x+ww-2,5):
@@ -81,6 +82,15 @@ def render(f):
     G.glReadPixels(0,0,W,H,6408,5121,im)
     raw=np.frombuffer(im.raw,dtype=np.uint8).reshape(H,W,4)[::-1,:,:3]
     return Image.fromarray(np.clip(raw.astype(np.uint16)+background,0,255).astype(np.uint8))
+if midsummer:
+    ff=subprocess.Popen(["ffmpeg","-y","-loglevel","error","-f","rawvideo","-pix_fmt","rgb24","-s",f"{W}x{H}",
+        "-r","24","-i","-","-f","s16le","-ar","44100","-ac","2","-i","out/demo.pcm","-c:a","aac","-c:v","libx264","-preset","veryfast","-crf","17","-pix_fmt","yuv420p",
+        "-movflags","+faststart","out/Midsummer.mp4"],stdin=subprocess.PIPE)
+    with open("out/midsummer","rb") as f:
+        for i in range(816):
+            ff.stdin.write(render(f).tobytes())
+    ff.stdin.close()
+    raise SystemExit(ff.wait())
 ff=subprocess.Popen(["ffmpeg","-y","-loglevel","error","-f","rawvideo","-pix_fmt","rgb24","-s","1280x536",
    "-r","20","-i","-","-an","-c:v","libx264","-preset","veryfast","-crf","18","-pix_fmt","yuv420p",
    "-movflags","+faststart","out/SkyBloom-1.8.7-CityComparison.mp4"],stdin=subprocess.PIPE)

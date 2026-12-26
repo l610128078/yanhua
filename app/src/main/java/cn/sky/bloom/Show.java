@@ -13,6 +13,8 @@ class Show {
   final int smokeMode;
   final Presets.Profile profile;
   final Random random = new Random();
+  final Shell[] flashes=new Shell[12];
+  int flashCount;
   final ArrayList<Shell> shells = new ArrayList<>();
   final int[] opt;
   final Bag bag;
@@ -42,6 +44,7 @@ class Show {
   int wave;
 
   static double elevation(int[] o) {
+    if(Presets.active(o)==Presets.all[4]&&Density.level(o)>0)return Math.toRadians(21);
     if (o.length > 14 && o[14] != 0) return Math.toRadians(o[14] == 1 ? 60 : o[14] == 2 ? 75 : 90);
     return Math.atan2(HEIGHT[o[11]] - 1.5, mainRange(o));
   }
@@ -151,13 +154,18 @@ class Show {
     int boom,cueIndex;
     final FlowerAudio.Profile audioProfile;
     float[] basis;
-    float scale, transmission;
+    float scale, transmission, flashPower;
+    boolean curtain;
+    float cross;
 
     Shell(float start, float side, float level, double bearing, float range) {
       this(start, side, level, bearing, range, 1);
     }
 
     Shell(float start, float side, float level, double bearing, float range, float scale) {
+      this(start,side,level,bearing,range,scale,0);
+    }
+    Shell(float start,float side,float level,double bearing,float range,float scale,int fixed) {
       this.scale = scale;
       basis = upright(bearing, Math.atan2(height + level, range));
       crackDelay = .24f + rand() * .56f;
@@ -165,7 +173,7 @@ class Show {
       int pick = 1 + random.nextInt(5);
       if (pick == soundIndex) pick = pick % 5 + 1;
       boom = soundIndex = pick;
-      type = bag != null ? bag.next(random) : choose(opt[0], random, scale);
+      type = fixed!=0 ? fixed : bag != null ? bag.next(random) : choose(opt[0], random, scale);
       col = opt[3] == 0 ? colors[random.nextInt(colors.length)] : colors[opt[3] - 1];
       if (scale < 1 && opt[0] == 0 && type == 3 && rand() < .78f) type = rand() < .5f ? 1 : 2;
       if (opt[3] == 0) {
@@ -248,6 +256,9 @@ class Show {
           v = vector[1];
           w = vector[2];
           speed = radius;
+          if(type==17||type==15||type==16){
+            speed*=.74f+.31f*(.5f+.5f*sin(tilt*17+i%(type==17?17:type==15?5:21)*127))+.11f*w;
+          }
         }
         int j = i * 5;
         for (int k = 0; k < 3; k++)
@@ -264,6 +275,36 @@ class Show {
           (float) Math.atan(Math.hypot(1 / fx, 1 / fy))
               + (float) Math.asin(Math.min(.98f, (radius * 1.18f + 24) / distance));
       return depth > distance * Math.cos(angle);
+    }
+
+    void silverRain(float t){
+      int strands=quality==Quality.LOW?38:quality==Quality.HIGH?86:64;
+      int segments=Math.max(4,Math.min(maxTrail,quality==Quality.LOW?10:24));
+      for(int i=0;i<strands;i++){
+        float seed=star[i*5+4],age=t-.13f*seed;
+        float duration=2.65f+1.71f*seed;
+        if(age<=0||age>duration)continue;
+        float scatter=star[i*5+3]/life;
+        float velocity=(i%2==0?1:-1)*(10+68*scatter);
+        float yaw=sin(seed*127+i)*.37f;
+        float lift=14+seed*50, g=18+scatter*5;
+        float step=(.41f+.92f*seed)/segments;
+        for(int k=0;k<segments;k++){
+          float q=age-k*step;
+          if(q<0)break;
+          float drag=(float)Math.exp(-1.45f*q);
+          float side=velocity*(1-drag)+wind*q+q*1.23f*sin(q*4+i*15);
+          float along=side*yaw;
+          float h=z+lift*q-g*q*q;
+          if(h<2)continue;
+          float speed=(velocity*1.45f*drag+wind)*step;
+          float hot=(1-k/(float)segments)*(1-age/duration);
+          float flash=.91f+.57f*sin(213*seed+q*46);
+          stroke(x+side*basis[0]-along*basis[3],y+side*basis[3]+along*basis[0],h,1.43f,
+              Realism.tailColor(0xfff7f0,.57f*(1-hot)),hot*flash*1.43f,0,
+              speed*basis[0],speed*basis[3],(lift-2*g*q)*step);
+        }
+      }
     }
 
     void draw(float now) {
@@ -306,6 +347,7 @@ class Show {
           float h = (z + 1.5f) * (q / delay) * (.35f - .65f * q / delay),
               side = q * lean + .16f * (float) Math.sin(9 * q + lean);
           float arc = (Math.abs(x) + Math.abs(y) < 100 ? height * .6f : 0) * (-q / delay);
+          side+=cross*q/delay;
           float a = x + side * basis[0] - arc * basis[3],
               b = y + side * basis[3] + arc * basis[0],
               c = z + h;
@@ -323,6 +365,7 @@ class Show {
       float flash = scale * transmission * (float) Math.exp(-17 * t);
       dot(x, y, z, 116 * scale, 0xffc18d, .48f * flash, 1);
       dot(x, y, z, 24 * scale, 0xffefc9, 2.7f * flash, 1);
+      if(curtain){silverRain(t);return;}
       boolean willow = longTail(type);
       int ideal = (int) ((willow ? 39 : 23) * tail);
       int count = Quality.trailCap(quality,distance,ideal,maxTrail);
@@ -330,7 +373,16 @@ class Show {
       for (int i = 0; i < n; i+=starStep) {
         int j = i * 5;
         float seed = star[j + 4], age = t / star[j + 3];
-        if (age >= 1) continue;
+        // Detached gold dust stays visible briefly after the main star burns out.
+        if (age >= 1) {
+          if (willow && age<1.26f && seed>.44f && type!=13 && type!=14 && distance<850 && quality!=Quality.LOW) {
+            float drift=wind*t*.76f, fade=(1.26f-age)/.26f;
+            float end=z+star[j+2]-4.45f*t*t+4.7f*t;
+            if(end>0)dot(x+star[j]+drift*origin[0],y+star[j+1]+drift*origin[3],end,
+              1.45f,0xff8131,fade*.32f*transmission*(.6f+.4f*sin(seed*159+t*14)),0);
+          }
+          continue;
+        }
         float bright = transmission * Realism.brightness(age,seed,t);
         float strobe = (float) Math.sin(seed * 120 + t * (18 + seed * 24));
         if (type == 4 && t > .52f && strobe < .34f) bright *= .055f;
@@ -376,15 +428,18 @@ class Show {
         if (type == 13) bright *= .42f;
         if (type == 14 || type == 13) history *= 1.55f;
         float drag = (willow ? 1.21f : 1.72f)*(.90f+.20f*seed);
+        float fall=willow?4.1f+.7f*seed:3.92f;
+        float breeze=wind*(.68f+.24f*seed+.18f*star[j+2]/radius);
+        if(willow)color=Realism.tailColor(color,Math.max(0,(age-.55f)*1.85f));
         for (int k = 0; k <= count; k++) {
           float u = k / (float) count, q = t - u * (.028f + history * u);
           if (q < 0) break;
           float f = Math.min(1, (1 - (float) Math.exp(-drag * q)) / (willow ? .945f : .96f)),
-              drift = (wind + 1) * q * .69f;
-          float wobble = (float) Math.sin(q * 6 + seed * 63) * q * .48f;
+              drift = breeze*q*(1-.78f/(1+q));
+          float wobble = sin(q*(3+seed*2)+seed*63)*q*(willow?.73f:.32f);
           float a = x + star[j] * f + origin[0] * (drift + wobble),
               b = y + star[j + 1] * f + origin[3] * (drift + wobble),
-              c = z + star[j + 2] * f + origin[6] * (drift + wobble) - 3.92f * q * q + q * 4.7f;
+              c = z + star[j + 2] * f + origin[6] * (drift + wobble) - fall * q * q + q * 4.7f;
           if (child != null) {
             float age2 = q - waitTime(type, i);
             if (age2 < 0 && t >= waitTime(type, i)) break;
@@ -437,6 +492,16 @@ class Show {
           }
           if (type == 14) c -= radius * .32f * q;
           if (type == 13) c -= radius * .23f * q * q;
+          float vertical=4.7f-2*fall*q;
+          if(type==14)vertical-=radius*.32f;
+          if(type==13)vertical-=radius*.46f*q;
+          if(c<0)continue;
+          if(k>0&&willow){
+            float elapsed=t-q;
+            a+=origin[0]*elapsed*(breeze+1.6f*sin(seed*65+q*13));
+            b+=origin[3]*elapsed*(breeze+1.6f*sin(seed*65+q*13));
+            c-=elapsed*elapsed*(2+seed*2);
+          }
           if (k == 0) {
             if(quality!=Quality.LOW||distance<500)
               dot(a,b,c,8.6f*thickness,color,.17f*bright,1);
@@ -451,13 +516,15 @@ class Show {
                 0,
                 star[j] * speed+curlDX,
                 star[j + 1] * speed+curlDY,
-                star[j + 2] * speed + (.1f - .17f * q)+curlDZ);
+                star[j + 2] * speed + (.022f*vertical)+curlDZ);
             if(quality!=Quality.LOW||distance<650||(i/starStep)%2==0)
               dot(a,b,c,.78f,0xfff8de,1.08f*bright,0);
             if (type == 4 && strobe > .88f && t > .65f)
               dot(a, b, c, 4, 0xfff4ca, 1.42f * bright, 0);
           } else {
-            float sparkle = .63f + .37f * (float) Math.sin(91 * seed + k * 7.8 + t * 15);
+            // Attach variations to emission time so sparks do not jump when LOD changes.
+            float sparkle = .65f + .35f * sin(91*seed+q*(29+seed*18));
+            if(willow) sparkle*=.82f+.37f*sin(57*q+seed*421);
             float heat =
                 (type >= 26 && type <= 32 ? 1.3f : 1)
                     * bright
@@ -476,7 +543,7 @@ class Show {
                 0,
                 star[j] * speed+curlDX*step/.022f,
                 star[j + 1] * speed+curlDY*step/.022f,
-                star[j + 2] * speed + step * (4.7f - 7.84f * q)+curlDZ*step/.022f);
+                star[j + 2] * speed + step * vertical+curlDZ*step/.022f);
           }
         }
       }
@@ -500,22 +567,31 @@ class Show {
     float age=now-h.time;
     if(smokeMode==0 || age<0 || age>smokeLife())return;
     float dusk=Math.max(0,age);
-    float drift=(wind==0?1.2f:wind)*dusk;
+    float drift=wind*dusk*(.78f+.22f*h.z/300);
     float decay=(float)Math.exp(-dusk/(smokeMode==2?7f:4f));
     int n=Quality.smokePuffs(quality,h.scale<.5?10:24,h.distance);
     float opacity=(smokeMode==2?.13f:.077f)*decay*h.transmission*Math.min(1,h.scale+.25f);
-    float lit=Math.min(1,illumination*.85f+(float)Math.exp(-dusk*3)*.58f);
-    int neutral=86+(int)(lit*94);
-    int red=Math.min(255,neutral+(int)((h.col>>16&255)*lit*.18f));
-    int green=Math.min(255,neutral+(int)((h.col>>8&255)*lit*.13f));
-    int blue=Math.min(255,neutral+(int)((h.col&255)*lit*.16f));
-    int color=red<<16|green<<8|blue;
+    // Inverse-distance fill from nearby bursts only. A flash on the other
+    // side of the viewer must not turn all the smoke on the skyline white.
+    float r=0,g=0,b=0;
+    for(int k=0;k<flashCount;k++){
+      Shell light=flashes[k];
+      float dx=light.x-h.x,dy=light.y-h.y,dz=light.z-h.z;
+      float power=light.flashPower/(1+(dx*dx+dy*dy+dz*dz)/16800);
+      r+=power*((light.col>>16)&255);
+      g+=power*((light.col>>8)&255);
+      b+=power*(light.col&255);
+    }
+    int color=(Math.min(255,49+(int)(r*.86f))<<16)
+        |(Math.min(255,53+(int)(g*.86f))<<8)|Math.min(255,64+(int)(b*.86f));
+    float spread=.09f+.48f*(1-(float)Math.exp(-dusk*.91f));
+    float buoyancy=dusk*2.2f;
     for(int i=0;i<n;i++){
-      int j=((i*67)%h.n)*5; float seed=h.star[j+4];
-      float spread=.12f+.48f*(1-(float)Math.exp(-dusk*.85f));
-      float size=(14+seed*17+dusk*3.1f)*Math.max(.55f,h.scale);
-      cloud(h.x+h.star[j]*spread+drift*origin[0],h.y+h.star[j+1]*spread+drift*origin[3],
-        h.z+h.star[j+2]*spread+dusk*2.2f,size,color,opacity*(.55f+seed*.65f),seed);
+      int j=((i*67)%h.n)*5;float seed=h.star[j+4];
+      float size=(24+seed*36+dusk*6.8f)*Math.max(.72f,h.scale);
+      float gust=drift+dusk*(1.7f*sin(seed*39+dusk*.56f)+.8f*seed);
+      cloud(h.x+h.star[j]*spread+gust*origin[0],h.y+h.star[j+1]*spread+gust*origin[3],
+        h.z+h.star[j+2]*spread+buoyancy*(.4f+seed),size,color,opacity*(.61f+seed*.74f),seed+dusk*.016f);
     }
   }
 
@@ -534,13 +610,45 @@ class Show {
         float spread=2+2.8f*a;
         cloud(baseX+(float)Math.sin(seed*45+a*.7)*spread+(wind+1.0f)*a*origin[0],
           baseY+(float)Math.cos(seed*32+a*.8)*spread+(wind+1.0f)*a*origin[3],
-          2+a*9+(seed-.5f)*spread,10+3.5f*a,palette[i%palette.length],
+          2+a*21+(seed-.5f)*spread,15+5.8f*a,palette[i%palette.length],
           (smokeMode==2?.28f:.18f)*(float)Math.exp(-a*.31f),seed);
       }
     }
   }
   // Virtual choreography; no physical fireworks or launch apparatus are controlled.
+  void midsummer(float t){
+    int scene=wave%8;
+    float range=Math.min(field==0?445:field,445);
+    int width=density==1?2:density>=4?6:4;
+    for(int i=-width;i<=width;i++){
+      float u=i/(float)width;
+      double angle=heading+u*.56;
+      float at=t+Math.abs(u)*.56f+.25f*rand();
+      float dz=28*(rand()-.5f);
+      if(scene==0||scene==1||scene==5){
+        Shell h=new Shell(at,0,254+dz-height-u*u*65,angle,range,.46f,14);
+        h.col=scene==0?colors[(i+width)%colors.length]:0xffefd8;
+        h.curtain=true;shells.add(h);
+      }else if(scene==2||scene==6){
+        for(int sign:new int[]{-1,1}){
+          Shell h=new Shell(t+.13f*(i+width)+rand()*.15f,0,101+dz-height,angle+sign*.058,range,.17f+.09f*rand(),17);
+          h.cross=-sign*51;h.col=scene==2?0xffc568:0xff3858;shells.add(h);
+        }
+      }else{
+        int kind=scene==3?6:scene==4?18:12;
+        Shell h=new Shell(at,0,286+dz-height-93*u*u,angle,range,.43f+.09f*rand()-.17f*Math.abs(u),kind);
+        if(scene==7||scene==3)h.col=scene==7?0xffbf63:0xff2443;
+        shells.add(h);
+        if(i%2==0){
+          Shell lower=new Shell(t+1.05f+.37f*rand(),0,106+dz-height,angle,range*.86f,.22f,scene==4?4:15);
+          lower.col=scene==7?0xff283d:0xffcd8c;shells.add(lower);
+        }
+      }
+    }
+  }
+
   void themed(float t,float period) {
+    if(profile==Presets.all[4]){midsummer(t);return;}
     int mode=profile.pattern;
     float bound=field==0?Math.max(120,dist):field;
     float range=Math.min(bound,Math.max(80,dist));
@@ -777,6 +885,19 @@ class Show {
             Math.max(
                 illumination, s.transmission * s.scale * (float) Math.exp(-3.7 * (t - s.time)));
     if(smokeMode>0){
+      flashCount=0;
+      for(Shell light:shells){
+        float age=t-light.time;
+        if(age<0||age>1.7f)continue;
+        light.flashPower=light.scale*(float)Math.exp(-age*2.6f);
+        int index=flashCount;
+        while(index>0&&flashes[index-1].flashPower<light.flashPower){
+          if(index<flashes.length)flashes[index]=flashes[index-1];
+          index--;
+        }
+        if(index<flashes.length)flashes[index]=light;
+        if(flashCount<flashes.length)flashCount++;
+      }
       if(city!=null)city.smoke(t);
       for(Shell s:shells) drawSmoke(s,t);
       colorMist(t);

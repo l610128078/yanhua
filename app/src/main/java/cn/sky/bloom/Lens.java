@@ -116,7 +116,7 @@ class Lens {
     lights=lightProgram();
     clouds=program(
       "attribute vec3 a;attribute vec3 rgb;attribute vec2 delta;uniform float w;varying vec3 c;varying vec2 v;void main(){gl_Position=vec4(a.xy,0.,1.);gl_PointSize=clamp(a.z*w,2.,400.);c=rgb;v=delta;}",
-      "precision mediump float;varying vec3 c;varying vec2 v;void main(){vec2 d=2.*gl_PointCoord-1.;float r=dot(d,d);float noise=.72+.14*sin(d.x*10.+v.y*15.)*sin(d.y*13.-v.y*8.)+.14*cos((d.x+d.y)*16.);float a=max(0.,1.-r);gl_FragColor=vec4(c,v.x*a*a*noise);}");
+      "precision mediump float;varying vec3 c;varying vec2 v;void main(){vec2 d=2.*gl_PointCoord-1.;float r=dot(d,d);float noise=.71+.16*sin(d.x*7.+v.y*15.+sin(d.y*9.))+.11*cos(d.y*12.-v.y*8.+sin(d.x*8.))+.08*cos((d.x+d.y)*23.+v.y*19.);float a=max(0.,1.-r);gl_FragColor=vec4(c,v.x*a*a*noise);}");
     glGenTextures(1, tmp, 0);
     texture = tmp[0];
     int ext = GLES11Ext.GL_TEXTURE_EXTERNAL_OES;
