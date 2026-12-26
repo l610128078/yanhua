@@ -21,3 +21,12 @@ for i,(a,start,dur,cut) in enumerate([(street,15.18,.56,600),(sea,2.72,1.85,5600
   b+=c*(1-t/dur)**2*(.6 if i%2 else .28)
  b=np.tanh(1.35*b/np.max(abs(b)))
  (Path(__file__).parent/'app/src/main/assets'/f'{i}.pcm').write_bytes((b*26500).astype('<i2').tobytes())
+
+# Short independent transients for delayed crackle and a longer outdoor decay.
+for i,(start,duration,lo,hi) in enumerate([(84.01,1.03,300,9800),(86.49,.43,390,8400),(88.46,.61,270,8900),(82.78,.53,70,6900)],9):
+ x=street[round(start*44100):round((start+duration)*44100)]
+ x=sosfilt(butter(2,[lo,hi],fs=44100,btype='bandpass',output='sos'),x)
+ t=np.arange(len(x))/44100
+ x*=np.minimum(1,t/.009)*np.minimum(1,(duration-t)/.15)
+ x=np.tanh(1.45*x/max(.001,np.abs(x).max()))
+ (Path(__file__).parent/'app/src/main/assets'/f'{i}.pcm').write_bytes((x*25500).astype('<i2').tobytes())

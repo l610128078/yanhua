@@ -1,7 +1,8 @@
 package cn.sky.bloom;
 
-class Sound {
-  void play(float t, int id, float v) {}
+class Sound extends Mix {
+  @Override
+  void play(float t, int id, float gain, float pan, float rate) {}
 }
 
 class Check {

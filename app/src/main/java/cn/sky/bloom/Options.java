@@ -9,7 +9,8 @@ import android.widget.*;
 
 public class Options extends Activity {
   static String[] labels = {
-    "花型", "编排", "水平距离", "配色", "燃放节奏", "拖尾", "音效", "风向", "取景", "方向校正", "镜像", "绽放直径"
+    "花型", "编排", "水平距离", "配色", "燃放节奏", "拖尾", "音效", "风向", "取景", "方向校正", "镜像", "绽放直径", "火星粗细", "水平范围",
+    "仰角"
   };
   static String[][] choices = {
     {"随机混合", "牡丹", "金柳", "双环", "闪烁菊", "椰树"},
@@ -23,9 +24,12 @@ public class Options extends Activity {
     {"完整画面", "铺满屏幕"},
     {"自动", "顺时针 90°", "旋转 180°", "逆时针 90°"},
     {"关闭", "左右翻转"},
-    {"5 号 · 150 米", "8 号 · 250 米", "10 号 · 280 米", "20 号 · 450 米"}
+    {"5 号 · 150 米", "8 号 · 250 米", "10 号 · 280 米", "20 号 · 450 米"},
+    {"纤细 · 0.90×", "原版 · 1.00×", "自然 · 1.35×", "丰厚 · 1.60×", "浓烈 · 1.85×"},
+    {"正前方", "90° 扇形", "180° 半环", "360° 环绕", "360° 环绕＋头顶"},
+    {"随距离自动", "60° 高空", "75° 近顶", "90° 正上方"}
   };
-  static int[] def = {0, 1, 1, 0, 1, 1, 2, 0, 0, 0, 0, 2};
+  static int[] def = {0, 1, 1, 0, 1, 1, 2, 0, 0, 0, 0, 2, 2, 4, 0};
 
   static int[] load(Context c) {
     int[] a = def.clone();
@@ -65,12 +69,13 @@ public class Options extends Activity {
     scroll.addView(box);
     setContentView(scroll);
     box.addView(row("烟花设置", 30, -1));
-    box.addView(row("返回相机生效  ·  声音随距离延迟", 14, 0xffaeb7cb));
+    box.addView(row("想站在烟花下方，选「360° 环绕＋头顶」。固定仰角时，水平距离由高度和角度计算。", 14, 0xffaeb7cb));
     int[] a = load(this);
-    for (int i : new int[] {0, 11, 2, 1, 3, 4, 5, 6, 7, 8, 9, 10}) {
+    for (int i : new int[] {12, 13, 14, 0, 11, 2, 1, 3, 4, 5, 6, 7, 8, 9, 10}) {
       final int j = i;
       TextView t = row("", 17, -1);
-      t.setBackground(bg(0xff1c2132, dp(16)));
+      if (i >= 12) t.setTextSize(16);
+      t.setBackground(bg(i >= 12 ? 0xff293249 : 0xff1c2132, dp(16)));
       LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
       p.bottomMargin = dp(7);
       box.addView(t, p);

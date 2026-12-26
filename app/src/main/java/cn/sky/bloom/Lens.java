@@ -106,12 +106,16 @@ class Lens {
                 + " main(){gl_FragColor=texture2D(tex,uv);}");
     lights =
         program(
-            "attribute vec3 a;attribute vec3 rgb;uniform float w;varying mediump vec3 c;varying"
-                + " mediump float fog;void"
-                + " main(){gl_Position=vec4(a.xy,0.,1.);gl_PointSize=clamp(abs(a.z)*w,1.3,400.);c=rgb;fog=step(a.z,0.);}",
-            "precision mediump float;varying mediump vec3 c;varying mediump float fog;void"
-                + " main(){vec2 d=gl_PointCoord*2.-1.;float r=dot(d,d);float"
-                + " l=mix(exp(-3.8*r),exp(-5.5*r),fog)*max(0.,1.-r);gl_FragColor=vec4(c*l,1.);}");
+            "attribute vec3 a; attribute vec3 rgb; attribute vec2 delta; uniform float w; varying"
+                + " mediump vec3 c; varying mediump vec2 axis; varying mediump float fog; void"
+                + " main(){"
+                + " gl_Position=vec4(a.xy,0.,1.);axis=delta;gl_PointSize=clamp(abs(a.z)*w*(1.+length(delta)),1.3,400.);c=rgb;fog=step(a.z,0.);}",
+            "precision mediump float; varying mediump vec3 c;varying mediump vec2 axis; varying"
+                + " mediump float fog; void main(){vec2"
+                + " d=(gl_PointCoord*2.-1.)*(1.+length(axis));float"
+                + " h=clamp(dot(d,axis)/max(dot(axis,axis),.0002),-1.,1.);d-=axis*h;float"
+                + " r=dot(d,d);float"
+                + " l=mix(exp(-3.1*r),exp(-5.5*r),fog)*max(0.,1.-r);gl_FragColor=vec4(c*l,1.);}");
     glGenTextures(1, tmp, 0);
     texture = tmp[0];
     int ext = GLES11Ext.GL_TEXTURE_EXTERNAL_OES;
@@ -155,8 +159,9 @@ class Lens {
       glBlendFunc(GL_ONE, GL_ONE);
       glUseProgram(lights);
       glUniform1f(glGetUniformLocation(lights, "w"), w * .5f);
-      attr(lights, "a", show.points, 0, 3, 24);
-      attr(lights, "rgb", show.points, 3, 3, 24);
+      attr(lights, "a", show.points, 0, 3, 32);
+      attr(lights, "rgb", show.points, 3, 3, 32);
+      attr(lights, "delta", show.points, 6, 2, 32);
       glDrawArrays(GL_POINTS, 0, n);
     }
     if (video) EGLExt.eglPresentationTimeANDROID(display, target, ns);

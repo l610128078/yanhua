@@ -20,16 +20,12 @@ for pair in ['camera','lights']:
   buf=c.create_string_buffer(4096);G.glGetShaderInfoLog(sh,4096,None,buf);print(buf.value)
  G.glLinkProgram(p);G.glGetProgramiv(p,35714,c.byref(n));assert n.value
 G.glUseProgram(p);G.glEnable(3042);G.glBlendFunc(1,1);G.glUniform1f(G.glGetUniformLocation(p,b'w'),F(w*.5));G.glClearColor(F(.016),F(.028),F(.068),F(1))
-pcm=np.zeros(441000)
-for l in open('out/hits'):
- t,i,v=l.split();start=int(float(t)*44100);a=np.fromfile('app/src/main/assets/'+i+'.pcm','<i2')*float(v);pcm[start:start+len(a)]+=a[:len(pcm)-start]
-np.clip(pcm,-32767,32767).astype('<i2').tofile('out/demo.pcm')
-ff=subprocess.Popen('ffmpeg -y -loglevel error -y -f rawvideo -pix_fmt rgba -s 960x1280 -r 30 -i - -f s16le -ar 44100 -ac 1 -i out/demo.pcm -vf vflip -pix_fmt yuv420p -c:v libx264 -preset veryfast -crf 16 -c:a aac -movflags +faststart out/preview.mp4'.split(),stdin=subprocess.PIPE)
+ff=subprocess.Popen('ffmpeg -y -loglevel error -y -f rawvideo -pix_fmt rgba -s 960x1280 -r 30 -i - -f s16le -ar 44100 -ac 2 -i out/demo.pcm -vf vflip -pix_fmt yuv420p -c:v libx264 -preset veryfast -crf 16 -c:a aac -movflags +faststart out/preview.mp4'.split(),stdin=subprocess.PIPE)
 f=open('out/particles','rb');im=c.create_string_buffer(w*h*4)
-for i in range(300):
- count=int.from_bytes(f.read(4),'big');b=c.create_string_buffer(f.read(count*24))
+for i in range(420):
+ count=int.from_bytes(f.read(4),'big');b=c.create_string_buffer(f.read(count*32))
  G.glClear(16384)
- for key,offset in [(b'a',0),(b'rgb',12)]:
-  loc=G.glGetAttribLocation(p,key);G.glEnableVertexAttribArray(loc);G.glVertexAttribPointer(loc,3,5126,0,24,c.byref(b,offset))
+ for key,offset in [(b'a',0),(b'rgb',12),(b'delta',24)]:
+  loc=G.glGetAttribLocation(p,key);G.glEnableVertexAttribArray(loc);G.glVertexAttribPointer(loc,2 if offset==24 else 3,5126,0,32,c.byref(b,offset))
  G.glDrawArrays(0,0,count);G.glReadPixels(0,0,w,h,6408,5121,im);ff.stdin.write(im.raw)
 ff.stdin.close();assert ff.wait()==0

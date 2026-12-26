@@ -252,6 +252,8 @@ class Session implements SensorEventListener {
             Math.abs(diff) <= 4
                 ? "已对准 · " + targetPitch + "°"
                 : (diff > 0 ? "↑ 抬高 " : "↓ 降低 ") + Math.abs(diff) + "°";
+        if (settings[13] == 4) guide = pitch > 72 ? "头顶花区" : "360° · 可抬头";
+        else if (settings[13] == 3) guide = "环绕 · " + targetPitch + "°";
         String hint = guide + "　·　轻触点火";
         if (ready && movie == null)
           ui.runOnUiThread(

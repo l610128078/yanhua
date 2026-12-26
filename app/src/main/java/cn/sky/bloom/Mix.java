@@ -1,0 +1,99 @@
+package cn.sky.bloom;
+
+import java.io.*;
+import java.nio.*;
+import java.util.*;
+
+// One time line for the real-time player and the AAC exporter. Times are sample frames.
+class Mix {
+  static final int RATE = 44100;
+  final short[][] samples = new short[18][];
+
+  static class Hit {
+    int start, id, end;
+    float speed, left, right;
+  }
+
+  final ArrayList<Hit> events = new ArrayList<>();
+  final float[] stereo = new float[2048];
+  int first;
+
+  void read(int id, InputStream input) throws IOException {
+    try (DataInputStream in = new DataInputStream(input)) {
+      byte[] buf = new byte[in.available()];
+      in.readFully(buf);
+      short[] s = samples[id] = new short[buf.length / 2];
+      ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(s);
+      if (id >= 1 && id <= 5) {
+        // Spread field-recorded low frequencies across a bank of damped reflections.
+        short[] tail = samples[12 + id] = new short[RATE * 3];
+        int[] delays = {1987, 2491, 3049, 3733, 4573, 6079};
+        float[][] lines = new float[delays.length][];
+        float[] memory = new float[delays.length];
+        for (int k = 0; k < lines.length; k++) lines[k] = new float[delays[k] + id * 17];
+        for (int j = 0; j < tail.length; j++) {
+          float inputSample = j < s.length ? s[j] : 0, sum = 0;
+          for (int k = 0; k < lines.length; k++) {
+            int p = j % lines[k].length;
+            memory[k] += .17f * (lines[k][p] - memory[k]);
+            lines[k][p] = inputSample + memory[k] * (.81f - .045f * k);
+            sum += memory[k];
+          }
+          tail[j] = (short) Math.max(-32767, Math.min(32767, sum * .28f));
+        }
+      }
+    }
+  }
+
+  void play(float t, int id, float gain, float pan, float speed) {
+    if (gain <= 0) return;
+    pan = Math.max(-.93f, Math.min(.93f, pan));
+    add(t, id, gain, pan, speed);
+    if (id >= 1 && id <= 5) {
+      // Diffuse the return and let it cross toward the opposite side.
+      add(t + .018f, id + 12, .49f * gain, -pan * .44f, speed * .91f);
+      add(t + .105f * speed, id, .195f * gain, -pan * .55f + .17f, speed * .942f);
+      add(t + .248f / speed, id, .103f * gain, -.25f + pan * .22f, speed * .869f);
+      add(t + .483f * speed, id, .071f * gain, .33f, speed * .816f);
+      add(t + .727f / speed, id, .035f * gain, -.35f, speed * .794f);
+    }
+  }
+
+  synchronized void add(float t, int id, float gain, float pan, float speed) {
+    Hit h = new Hit();
+    h.start = Math.round(t * RATE);
+    h.id = id;
+    h.speed = speed;
+    h.left = gain * (float) Math.sqrt(1 - pan);
+    h.right = gain * (float) Math.sqrt(1 + pan);
+    h.end = h.start + (int) ((samples[id].length - 1) / speed);
+    int i = events.size();
+    while (i > 0 && events.get(i - 1).start > h.start) i--;
+    events.add(i, h);
+    first = Math.min(first, i);
+  }
+
+  synchronized void render(int pos, int n, short[] output) {
+    Arrays.fill(stereo, 0, n * 2, 0f);
+    while (first < events.size() && events.get(first).end <= pos) first++;
+    for (int i = first; i < events.size(); i++) {
+      Hit h = events.get(i);
+      if (h.start >= pos + n) break;
+      short[] a = samples[h.id];
+      int end = Math.min(n, h.end - pos);
+      for (int j = Math.max(0, h.start - pos); j < end; j++) {
+        float u = (pos + j - h.start) * h.speed;
+        int k = (int) u;
+        if (k + 1 >= a.length) break;
+        float value = a[k] + (a[k + 1] - a[k]) * (u - k);
+        stereo[2 * j] += h.left * value;
+        stereo[2 * j + 1] += h.right * value;
+      }
+    }
+    for (int j = 0; j < 2 * n; j++) {
+      float v = stereo[j], a = Math.abs(v);
+      if (a > 21000) v = Math.copySign(21000 + 11500 * (a - 21000) / (a - 9500), v);
+      output[j] = (short) v;
+    }
+  }
+}

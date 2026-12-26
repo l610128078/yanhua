@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Offline alternative for the v1.2 project, which has no AAR or Java dependencies.
+# Offline alternative for the project, which has no AAR or Java dependencies.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 sdk=${ANDROID_HOME:?Set ANDROID_HOME}

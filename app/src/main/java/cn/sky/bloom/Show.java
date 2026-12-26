@@ -5,7 +5,7 @@ import java.util.*;
 
 class Show {
   final FloatBuffer points =
-      ByteBuffer.allocateDirect(70000 * 24).order(ByteOrder.nativeOrder()).asFloatBuffer();
+      ByteBuffer.allocateDirect(70000 * 32).order(ByteOrder.nativeOrder()).asFloatBuffer();
   final Random random = new Random();
   final ArrayList<Shell> shells = new ArrayList<>();
   final int[] opt;
@@ -15,7 +15,14 @@ class Show {
       DIAMETER = {150, 250, 280, 450},
       RANGE = {200, 300, 450};
 
+  static final float[] WIDTH = {.9f, 1, 1.35f, 1.60f, 1.85f};
+  final float thickness;
+  final int coverage;
+  final double heading;
+  int wave;
+
   static double elevation(int[] o) {
+    if (o.length > 14 && o[14] != 0) return Math.toRadians(o[14] == 1 ? 60 : o[14] == 2 ? 75 : 90);
     return Math.atan2(HEIGHT[o[11]] - 1.5, RANGE[o[2]]);
   }
 
@@ -45,12 +52,18 @@ class Show {
         Math.hypot(rotation[2], rotation[5]) > .02
             ? Math.atan2(-rotation[2], -rotation[5])
             : Math.atan2(-rotation[3], rotation[0]);
+    heading = azimuth;
+    coverage = o.length > 13 ? o[13] : 0;
+    thickness = WIDTH[o.length > 12 ? o[12] : 2];
     origin = upright(azimuth, elevation(o));
     sound = s;
-    dist = RANGE[o[2]];
+    dist =
+        o.length > 14 && o[14] > 0
+            ? (o[14] == 3 ? 0 : (float) (height / Math.tan(elevation(o))))
+            : RANGE[o[2]];
     wind = new float[] {0, -5, 5}[o[7]];
     tail = .58f + .42f * o[5];
-    volume = o[6] * .47f * (float) Math.sqrt(255 / dist);
+    volume = o[6] * .41f;
   }
 
   float rand() {
@@ -58,7 +71,22 @@ class Show {
   }
 
   void dot(float x, float y, float z, float size, int c, float power, float haze) {
-    if (power < .009 || points.remaining() < 6) return;
+    stroke(x, y, z, size, c, power, haze, 0, 0, 0);
+  }
+
+  void stroke(
+      float x,
+      float y,
+      float z,
+      float size,
+      int c,
+      float power,
+      float haze,
+      float dx,
+      float dy,
+      float dz) {
+    if (power < .007 || points.remaining() < 8) return;
+    if (haze == 0) size *= thickness;
     float depth = -(m[2] * x + m[5] * y + m[8] * z);
     if (depth < 5) return;
     float a = fx * (m[0] * x + m[3] * y + m[6] * z) / depth,
@@ -73,6 +101,17 @@ class Show {
         .put((c >> 16 & 255) * k)
         .put((c >> 8 & 255) * k)
         .put((c & 255) * k);
+    if (dx == 0 && dy == 0 && dz == 0) {
+      points.put(0).put(0);
+      return;
+    }
+    // Project a short luminous segment including foreshortening.
+    float dd = m[2] * dx + m[5] * dy + m[8] * dz;
+    float sx = (m[0] * dx + m[3] * dy + m[6] * dz + a / fx * dd) * Math.signum(fx) / size;
+    float sy = -(m[1] * dx + m[4] * dy + m[7] * dz + b / fy * dd) / size;
+    float norm = (float) Math.sqrt(sx * sx + sy * sy);
+    float scale = norm > 3 ? 3 / norm : 1;
+    points.put(sx * scale).put(sy * scale);
   }
 
   class Shell {
@@ -81,8 +120,17 @@ class Show {
     float[] star;
     boolean pop, up, crack;
     float distance, delay, lean;
+    float crackDelay, rate;
+    int boom;
+    float[] basis;
 
-    Shell(float start, float side, float level) {
+    Shell(float start, float side, float level, double bearing, float range) {
+      basis = upright(bearing, Math.atan2(height + level, range));
+      crackDelay = .24f + rand() * .56f;
+      rate = .93f + rand() * .15f;
+      int pick = 1 + random.nextInt(5);
+      if (pick == soundIndex) pick = pick % 5 + 1;
+      boom = soundIndex = pick;
       type = opt[0] == 0 ? 1 + random.nextInt(5) : opt[0];
       col = opt[3] == 0 ? colors[random.nextInt(colors.length)] : colors[opt[3] - 1];
       if (type == 2 && opt[3] == 0) col = colors[0];
@@ -91,10 +139,10 @@ class Show {
       lean = rand() * 13 - 6;
       radius = diameter * .5f;
       life = (type == 2 ? 3.92f : 2.67f) * (.78f + .22f * tail);
-      x = origin[0] * side - origin[3] * dist;
-      y = origin[3] * side + origin[0] * dist;
+      x = basis[0] * side - basis[3] * range;
+      y = basis[3] * side + basis[0] * range;
       z = height + level;
-      distance = (float) Math.sqrt(dist * dist + side * side + z * z);
+      distance = (float) Math.sqrt(x * x + y * y + z * z);
       n = type == 5 ? 312 : type == 3 ? 324 : type == 2 ? 440 : 608;
       star = new float[n * 5];
       float tilt = rand() * 3;
@@ -123,28 +171,44 @@ class Show {
                 * (i % 6 == 0 && type != 3 ? .51f : 1);
         int j = i * 5;
         for (int k = 0; k < 3; k++)
-          star[j + k] = speed * (origin[k * 3] * u + origin[k * 3 + 1] * v + origin[k * 3 + 2] * w);
+          star[j + k] = speed * (basis[k * 3] * u + basis[k * 3 + 1] * v + basis[k * 3 + 2] * w);
         star[j + 3] = life * (.55f + rand() * .57f);
         star[j + 4] = rand();
       }
+    }
+
+    boolean visible() {
+      float depth = -(m[2] * x + m[5] * y + m[8] * z);
+      float angle =
+          (float) Math.atan(Math.hypot(1 / fx, 1 / fy))
+              + (float) Math.asin(Math.min(.98f, (radius * 1.18f + 24) / distance));
+      return depth > distance * Math.cos(angle);
     }
 
     void draw(float now) {
       float t = now - time;
 
       if (t < -delay) return;
+      float pan = (m[0] * x + m[3] * y + m[6] * z) / distance;
+      float gain =
+          volume
+              * (.91f + .013f * lean)
+              * Math.min(1.16f, (float) Math.sqrt(390 / distance))
+              * (coverage >= 3 ? .68f : opt[1] == 2 ? .74f : .91f);
       if (!up && t >= -delay + (float) Math.hypot(x, y) / 343) {
         up = true;
-        sound.play(now, lean > 0 ? 0 : 8, volume * .23f);
+        if (coverage < 3 || lean > 1 || Math.hypot(x, y) < 5)
+          sound.play(now, lean > 0 ? 0 : 8, gain * (.13f + .009f * lean), pan, rate * .86f);
       }
       if (!pop && t >= distance / 343) {
         pop = true;
-        sound.play(now, 1 + (soundIndex++ % 5), volume * (opt[1] == 2 ? .67f : .92f));
+        sound.play(now, boom, gain, pan, rate);
+        sound.play(now, 12, gain * (type == 2 ? .22f : .39f), pan, rate * 1.03f);
       }
-      if (!crack && t >= distance / 343 + .42f) {
+      if (!crack && t >= distance / 343 + crackDelay) {
         crack = true;
-        if (type == 4 || type == 5 || lean > 4)
-          sound.play(now, soundIndex % 2 == 0 ? 6 : 7, volume * .38f);
+        if (type == 4 || type == 5 || lean > 0)
+          sound.play(now, 9 + boom % 3, gain * (type == 4 ? .55f : .28f), pan * .8f, rate);
       }
       if (t < 0) {
         for (int i = 0; i < 85; i++) {
@@ -152,18 +216,22 @@ class Show {
           if (q < -delay) break;
           float h = (z + 1.5f) * (q / delay) * (.35f - .65f * q / delay),
               side = q * lean + .16f * (float) Math.sin(9 * q + lean);
-          float a = x + side * origin[0], b = y + side * origin[3], c = z + h + side * origin[6];
+          float arc = (Math.abs(x) + Math.abs(y) < 100 ? height * .6f : 0) * (-q / delay);
+          float a = x + side * basis[0] - arc * basis[3],
+              b = y + side * basis[3] + arc * basis[0],
+              c = z + h;
           float v = (1 - i / 85f);
           dot(a, b, c, i == 0 ? 2.3f : .95f, 0xffc589, i == 0 ? 2.5f : rand() * v * v, 0);
           if (i < 5) dot(a, b, c, 9, 0xff9142, .14f * v, 1);
         }
         return;
       }
+      if (!visible()) return;
       float flash = (float) Math.exp(-13 * t);
       dot(x, y, z, 168, 0xffc18d, .83f * flash, 1);
       dot(x, y, z, 35, 0xffefc9, 4 * flash, 1);
       // Volumes of residual smoke scatter light from subsequent shells.
-      float fog = (.019f + .076f * illumination) * (1 - t / 5.8f);
+      float fog = (.027f + .092f * illumination) * (1 - t / 5.8f);
       for (int i = 0; i < 44; i++) {
         int j = ((i * 67) % n) * 5;
         float l = .11f + .38f * (1 - (float) Math.exp(-1.25 * t)),
@@ -173,7 +241,7 @@ class Show {
             x + star[j] * l + drift * origin[0],
             y + star[j + 1] * l + drift * origin[3],
             z + star[j + 2] * l + drift * origin[6] + t * 1.4f,
-            18 + 18 * s + t * 6,
+            23 + 25 * s + t * 7,
             col,
             fog * (.5f + s),
             1);
@@ -190,7 +258,7 @@ class Show {
         if (type == 4 && t > .52f && strobe < .34f) bright *= .055f;
         int color = i % 6 == 0 && type != 3 ? 0xffdda1 : col;
         float history = (willow ? 1.08f : .39f) * tail * (.53f + seed * .73f);
-        if (type == 1) history *= .65f;
+        if (type == 1) history *= .93f;
         float drag = willow ? 1.21f : 1.72f;
         for (int k = 0; k <= count; k++) {
           float u = k / (float) count, q = t - u * (.028f + history * u);
@@ -202,15 +270,38 @@ class Show {
               b = y + star[j + 1] * f + origin[3] * (drift + wobble),
               c = z + star[j + 2] * f + origin[6] * (drift + wobble) - 3.92f * q * q + q * 4.7f;
           if (k == 0) {
-            dot(a, b, c, 10.6f, color, .25f * bright, 1);
-            dot(a, b, c, 1.95f, color, 2.35f * bright, 0);
+            dot(a, b, c, 12.6f * thickness, color, .245f * bright, 1);
+            float speed = drag * (1 - f) * .022f;
+            stroke(
+                a,
+                b,
+                c,
+                2.12f,
+                color,
+                2.2f * bright,
+                0,
+                star[j] * speed,
+                star[j + 1] * speed,
+                star[j + 2] * speed + (.1f - .17f * q));
             dot(a, b, c, .76f, 0xfff8de, 1.2f * bright, 0);
             if (type == 4 && strobe > .88f && t > .65f)
               dot(a, b, c, 4, 0xfff4ca, 1.42f * bright, 0);
           } else {
             float sparkle = .63f + .37f * (float) Math.sin(91 * seed + k * 7.8 + t * 15);
             float heat = bright * (1 - u) * sparkle * (willow ? 1.43f : .87f);
-            dot(a, b, c, 1.72f, u > .46f ? 0xff9e50 : color, heat, 0);
+            float step = (.028f + 2 * history * u) / count;
+            float speed = drag * (1 - f) * step * 1.15f;
+            stroke(
+                a,
+                b,
+                c,
+                2.05f * (1 - .49f * u),
+                u > .56f ? 0xff9e50 : color,
+                heat,
+                0,
+                star[j] * speed,
+                star[j + 1] * speed,
+                star[j + 2] * speed + step * (4.7f - 7.84f * q));
           }
         }
       }
@@ -224,27 +315,63 @@ class Show {
     fy = vertical;
     if (t >= next) {
       int n = new int[] {1, 3, 6}[opt[1]];
-      for (int i = 0; i < n; i++) {
-        float side =
-            i == 0
-                ? 0
-                : ((i + 1) / 2) * (i % 2 == 0 ? 1 : -1) * Math.min(diameter * .35f, dist * .26f);
-        shells.add(new Shell(t + i * .55f, side, i == 0 ? 0 : rand() * 14 - 7));
+      float period = new float[] {6.2f, 4.25f, 3.35f}[opt[4]];
+      if (coverage == 0) {
+        for (int i = 0; i < n; i++) {
+          float side =
+              i == 0
+                  ? 0
+                  : ((i + 1) / 2)
+                      * (i % 2 == 0 ? 1 : -1)
+                      * Math.min(diameter * .35f, Math.max(height * .22f, dist * .26f));
+          shells.add(
+              new Shell(
+                  t + i * .53f + rand() * .16f, side, i == 0 ? 0 : rand() * 14 - 7, heading, dist));
+        }
+      } else {
+        boolean around = coverage >= 3;
+        int stations = around ? 8 : coverage == 2 ? 5 : 3;
+        float ring = dist;
+        if (around && ring == 0) ring = height * .58f;
+        float span = coverage == 1 ? 90 : 180;
+        float offset = wave % 2 == 0 ? 0 : 9f;
+        for (int i = 0; i < stations; i++) {
+          double bearing =
+              heading
+                  + Math.toRadians(
+                      around
+                          ? offset + (i * 3 % 8) * 45
+                          : (i % 2 == 0 ? 1 : -1) * ((i + 1) / 2) * span / (stations - 1));
+          float at =
+              t
+                  + i * (opt[1] == 0 ? .62f : opt[1] == 1 ? .31f : .19f)
+                  + rand() * (i == 0 ? .07f : .34f);
+          float side = ring == 0 ? (float) Math.sin(bearing - heading) * height * .19f : 0;
+          shells.add(new Shell(at, side, i == 0 ? 0 : rand() * 23 - 12, bearing, ring));
+        }
+        if (coverage == 4 || around && dist == 0) {
+          shells.add(new Shell(t + .72f + rand() * .45f, 0, 0, heading + wave * 1.7, 0));
+          if (opt[1] == 2)
+            shells.add(new Shell(t + 2.03f, 0, -8, heading + wave * 1.7 + 1, height * .14f));
+        }
+        if (around) period = Math.max(3.35f, period);
       }
-      next = t + new float[] {6.2f, 4.25f, 3.35f}[opt[4]];
+      wave++;
+      next = t + period + rand() * .33f;
     }
     int active = 0;
     illumination = 0;
     for (Shell s : shells)
       if (t >= s.time) illumination = Math.max(illumination, (float) Math.exp(-3.7 * (t - s.time)));
-    for (Shell s : shells) if (t >= s.time && t - s.time < s.life * 1.13f) active += s.n;
-    maxTrail = Math.max(4, 56000 / Math.max(1, active) - 3);
+    for (Shell s : shells)
+      if (t >= s.time && t - s.time < s.life * 1.13f && s.visible()) active += s.n;
+    maxTrail = Math.max(2, 51500 / Math.max(1, active) - 3);
     for (Iterator<Shell> it = shells.iterator(); it.hasNext(); ) {
       Shell s = it.next();
       if (t - s.time > 5.8) it.remove();
       else s.draw(t);
     }
-    int n = points.position() / 6;
+    int n = points.position() / 8;
     points.flip();
     return n;
   }

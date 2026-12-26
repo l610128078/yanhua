@@ -22,3 +22,4 @@ __pycache__/
 *.webm
 /out/
 !downloads/SkyBloom-1.2.apk
+!downloads/SkyBloom-1.3.apk

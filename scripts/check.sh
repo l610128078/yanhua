@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 src=app/src/main/java/cn/sky/bloom
 mkdir -p out/check
-javac -encoding UTF-8 -d out/check "$src"/{Framing,Show}.java tests/*.java
+javac -encoding UTF-8 -d out/check "$src"/{Framing,Show,Mix}.java tests/*.java
 java -cp out/check cn.sky.bloom.FramingCheck
 java -cp out/check cn.sky.bloom.Check
+java -cp out/check cn.sky.bloom.DomeCheck
