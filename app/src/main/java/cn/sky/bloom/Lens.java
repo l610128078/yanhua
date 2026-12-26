@@ -14,7 +14,7 @@ class Lens {
   EGLConfig config;
   EGLSurface screen, record;
   int camera, lights, clouds, texture, width, height, vw, vh;
-  float detail;
+  float detail,reveal=1,brightness=1;
   final int cameraWidth,cameraHeight;
   float cameraFocal;
   static final int MASK_SIZE=64;
@@ -128,10 +128,10 @@ class Lens {
     current(screen);
     camera =
         program(
-            "attribute vec4 a;uniform mat4 m;varying vec2 uv;void"
-                + " main(){gl_Position=vec4(a.xy,0.,1.);uv=(m*vec4(a.zw,0.,1.)).xy;}",
+            "attribute vec4 a;uniform mat4 m;varying vec2 uv;varying mediump vec2 screenXY;void"
+                + " main(){screenXY=a.xy;gl_Position=vec4(a.xy,0.,1.);uv=(m*vec4(a.zw,0.,1.)).xy;}",
             "#extension GL_OES_EGL_image_external : require\n"
-                + "precision mediump float;varying vec2 uv;uniform samplerExternalOES tex;uniform vec3 detail;void"
+                + "precision mediump float;varying vec2 uv;uniform samplerExternalOES tex;uniform vec3 detail;uniform float opening;varying mediump vec2 screenXY;void"
                 + " main(){vec4 p=texture2D(tex,uv);if(detail.z>0.){"
                 + " vec2 x=vec2(detail.x,0.),y=vec2(0.,detail.y);"
                 + " vec3 avg=.25*(texture2D(tex,uv+x).rgb+texture2D(tex,uv-x).rgb"
@@ -139,7 +139,8 @@ class Lens {
                 + " float edge=dot(p.rgb-avg,vec3(.299,.587,.114));"
                 + " float gain=smoothstep(.018,.07,abs(edge))*smoothstep(.04,.22,dot(p.rgb,vec3(.299,.587,.114)));"
                 + " p.rgb=clamp(p.rgb+clamp(.32*edge,-.026,.026)*gain*detail.z,0.,1.);}"
-                + " gl_FragColor=p;}");
+                + " if(opening<1.){float radial=length(screenXY)*.34;"
+                + " p.rgb*=smoothstep(radial,radial+.52,opening);}gl_FragColor=p;}");
     lights=lightProgram();
     clouds=program(
       "attribute vec3 a;attribute vec3 rgb;attribute vec2 delta;uniform float w;varying vec3 c;varying vec2 v;void main(){gl_Position=vec4(a.xy,0.,1.);gl_PointSize=clamp(a.z*w,2.,400.);c=rgb;v=delta;}",
@@ -195,7 +196,7 @@ class Lens {
         }else glBindFramebuffer(GL_FRAMEBUFFER,skyFbo);
         glViewport(0,0,MASK_SIZE,MASK_SIZE);glDisable(GL_BLEND);
         glActiveTexture(GL_TEXTURE0);glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,texture);
-        glUseProgram(camera);glUniform3f(glGetUniformLocation(camera,"detail"),0,0,0);glUniformMatrix4fv(glGetUniformLocation(camera,"m"),1,false,matrix,0);
+        glUseProgram(camera);glUniform1f(glGetUniformLocation(camera,"opening"),1);glUniform3f(glGetUniformLocation(camera,"detail"),0,0,0);glUniformMatrix4fv(glGetUniformLocation(camera,"m"),1,false,matrix,0);
         attr(camera,"a",quad,0,4,16);glDrawArrays(GL_TRIANGLE_STRIP,0,4);
         skyPixels.clear();glReadPixels(0,0,MASK_SIZE,MASK_SIZE,GL_RGBA,GL_UNSIGNED_BYTE,skyPixels);
         final byte[] tiny=new byte[MASK_SIZE*MASK_SIZE*4];skyPixels.position(0);skyPixels.get(tiny);
@@ -245,12 +246,16 @@ class Lens {
         h);
     glDisable(GL_BLEND);
     glUseProgram(camera);
+    glUniform1f(glGetUniformLocation(camera,"opening"),reveal);
     glUniform3f(glGetUniformLocation(camera,"detail"),1f/cameraWidth,1f/cameraHeight,detail);
     glActiveTexture(GL_TEXTURE0);glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,texture);
     glUniformMatrix4fv(glGetUniformLocation(camera, "m"), 1, false, matrix, 0);
     attr(camera, "a", quad, 0, 4, 16);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     if(show!=null&&show.smokeCount>0){
+      // Demo-only fade: preview has no second draw on an encoder surface.
+      if(brightness<1)for(int i=6;i<show.smokeCount*8;i+=8)
+        show.smokePoints.put(i,show.smokePoints.get(i)*brightness);
       glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
       glUseProgram(clouds);
       clip(clouds,show.horizon,video,w,h);
@@ -262,7 +267,8 @@ class Lens {
     }
     if (n > 0) {
       glEnable(GL_BLEND);
-      glBlendFunc(GL_ONE, GL_ONE);
+      glBlendColor(0,0,0,brightness);
+      glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE);
       glUseProgram(lights);
       clip(lights,show.horizon,video,w,h);
       glUniform1f(glGetUniformLocation(lights, "w"), w * .5f);
