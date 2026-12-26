@@ -18,7 +18,7 @@
 
 地面编排可选单点轮放、左右交替、整排齐放、波浪推进、环绕燃放或地面烟花秀。环绕模式下转动手机就能看身后。点火和保存视频的操作与空中烟花相同。
 
-[下载 v1.12.1 签名 APK](https://github.com/l610128078/yanhua/releases/tag/v1.12.1) · [CDN 下载备用](https://cdn.jsdelivr.net/gh/l610128078/yanhua@v1.12.1/downloads/SkyBloom-1.12.1.apk) · [带声音的离线演示](https://github.com/l610128078/yanhua/raw/main/downloads/SkyBloom-1.5-Preview.mp4) · [项目交接与验收](HANDOVER.md) · [版本记录](CHANGELOG.md)
+[下载 v1.12.2 签名 APK](https://github.com/l610128078/yanhua/releases/tag/v1.12.2) · [CDN 下载备用](https://cdn.jsdelivr.net/gh/l610128078/yanhua@v1.12.2/downloads/SkyBloom-1.12.2.apk) · [带声音的离线演示](https://github.com/l610128078/yanhua/raw/main/downloads/SkyBloom-1.5-Preview.mp4) · [项目交接与验收](HANDOVER.md) · [版本记录](CHANGELOG.md)
 
 <img src="app/src/main/assets/author.jpg" width="56" alt="作者头像">
 
