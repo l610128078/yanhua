@@ -42,7 +42,7 @@ final class AudioSyncCheck {
   }
   public static void main(String[] args)throws Exception{
     ok(AudioTiming.mode(new int[24])==AudioTiming.SYNC,"upgrade default sync");
-    int[] pref=options(1,AudioTiming.PROPAGATION,0,2);
+    int[] pref=Arrays.copyOf(options(1,AudioTiming.PROPAGATION,0,2),47);
     Presets.apply(pref,1);IntensityPreset.apply(pref,IntensityPreset.HOT);
     ok(AudioTiming.mode(pref)==AudioTiming.PROPAGATION,"presets preserve sound timing");
     Capture cap=new Capture();float worst=0;int measured=0;
