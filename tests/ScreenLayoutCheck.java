@@ -25,6 +25,9 @@ class ScreenLayoutCheck {
      float[] m=vc.matrix();double yaw=Math.atan2(-m[2],-m[5]),pitch=Math.asin(-m[8]);
      ok(Math.abs(yaw-Math.toRadians(20))<.001&&Math.abs(pitch-Math.toRadians(20))<.001,"fractional swipe same angle on devices");
    }
+   ok((ScreenLayout.overlaySurface(true)>>>24)<(ScreenLayout.overlaySurface(false)>>>24),"live chrome quieter");
+   ok((ScreenLayout.shutterSurface(true)>>>24)>=230&&(ScreenLayout.shutterStroke(true)>>>24)>=210&&ScreenLayout.shutterStrokeWidth(true)>=3,"visible stop control");
+   ok(ScreenLayout.overlaySurface(false)==0x990b0e19&&ScreenLayout.shutterSurface(false)==0xffffc57c&&ScreenLayout.shutterStrokeWidth(false)==4,"idle style restored");
    ok(ScreenLayout.splitPreview(840,390)&&!ScreenLayout.splitPreview(360,800),"responsive preview");
    float[] physical={1,0,0,0,1,0,0,0,1},out=new float[9];
    float[][] expected={{1,0,0,0,1,0,0,0,1},{0,-1,0,1,0,0,0,0,1},{-1,0,0,0,-1,0,0,0,1},{0,1,0,-1,0,0,0,0,1}};
