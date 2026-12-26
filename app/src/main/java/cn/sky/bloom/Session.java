@@ -66,10 +66,58 @@ class Session implements SensorEventListener {
   int targetPitch;
   long nextGuide;
   volatile String guide = "";
-  volatile float minimum = 1;
+  volatile float minimum = 1, zoomLimit=4;
+  final Map<String,Float> lensScales=new HashMap<>();
+  float reference, lastNative=1, resolvedDetail;
+  boolean waitingForBase;
+  final float[] nativeRatios=new float[32];
+
+  // Prefer a logical rear camera that can switch lenses without reopening the session.
+  static String rearCamera(CameraManager cm) throws CameraAccessException {
+    String best=null;
+    int rank=-1;
+    for(String id:cm.getCameraIdList()){
+      CameraCharacteristics p=cm.getCameraCharacteristics(id);
+      if(!Integer.valueOf(CameraCharacteristics.LENS_FACING_BACK).equals(p.get(CameraCharacteristics.LENS_FACING)))continue;
+      int score=p.getPhysicalCameraIds().isEmpty()?0:1;
+      if(Build.VERSION.SDK_INT>=30){
+        Range<Float> range=p.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);
+        if(range!=null&&range.contains(1f)&&range.getLower()<1)score+=2;
+      }
+      if(score>rank){best=id;rank=score;}
+    }
+    if(best==null)throw new IllegalStateException("未找到后置相机");
+    return best;
+  }
+
+  void scanLenses(CameraManager cm,CameraCharacteristics camera,float base){
+    reference=base;
+    for(String id:camera.getPhysicalCameraIds()){
+      try{
+        CameraCharacteristics p=cm.getCameraCharacteristics(id);
+        SizeF size=p.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
+        float[] focal=p.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
+        if(size!=null&&size.getWidth()>0&&focal!=null&&focal.length>0&&focal[0]>0)
+          lensScales.put(id,focal[0]/size.getWidth());
+      }catch(CameraAccessException|IllegalArgumentException|SecurityException unavailable){
+        // Some vendors expose only the logical camera to third-party apps.
+      }
+    }
+    updateLimit();
+    waitingForBase=!lensScales.isEmpty()&&maximum>1;
+  }
+  void updateLimit(){
+    float strongest=1;
+    for(float f:lensScales.values())strongest=Math.max(strongest,Framing.lensRatio(f,1,reference));
+    zoomLimit=Framing.limit(strongest,maximum);
+  }
+  void startZoom(){
+    waitingForBase=false;
+    ui.runOnUiThread(()->{if(ui.session==this)ui.setZoom(ui.zoom);});
+  }
   CameraCaptureSession live;
   CaptureRequest.Builder builder;
-  float sent = 1;
+  float sent = 1, maximum = 1, lastDelivered = 1;
   final long[] zoomTimes = new long[32];
   final float[] zoomRatios = new float[32];
   int cursor;
@@ -81,35 +129,55 @@ class Session implements SensorEventListener {
           if (Build.VERSION.SDK_INT < 30 || closed) return;
           Long stamp = result.get(CaptureResult.SENSOR_TIMESTAMP);
           Float ratio = result.get(CaptureResult.CONTROL_ZOOM_RATIO);
-          if (stamp != null && ratio != null && ratio > 0) {
+          if(ratio==null)ratio=req.get(CaptureRequest.CONTROL_ZOOM_RATIO);
+          if(ratio==null)ratio=1f;
+          String active=result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID);
+          Float f=active==null?null:lensScales.get(active);
+          if(waitingForBase&&Math.abs(ratio-1)<.001f&&f!=null){
+            reference=f;
+            if(movie==null&&lens!=null){
+              lens.cameraFocal=f*lens.cameraWidth;
+              applyScreenSize();
+            }
+            updateLimit();
+            startZoom();
+          }
+          if (stamp != null && ratio > 0) {
             int i = cursor++ & 31;
             zoomTimes[i] = stamp;
             zoomRatios[i] = ratio;
+            nativeRatios[i]=f==null?1:Framing.lensRatio(f,1,reference);
           }
         }
       };
 
-  // Use the logical camera below 1x, then crop both outputs identically above 1x.
+  // Use available camera zoom before cropping the preview and recording together.
   void requestZoom() {
-    if (Build.VERSION.SDK_INT < 30 || minimum >= 1 || closed) return;
+    if (Build.VERSION.SDK_INT < 30 || (minimum >= 1 && maximum <= 1) || closed) return;
     handler.removeCallbacks(applyZoom);
     handler.post(applyZoom);
   }
 
   final Runnable applyZoom =
       () -> {
-        if (closed || live == null || Build.VERSION.SDK_INT < 30) return;
-        float desired = Math.max(minimum, Math.min(1f, ui.zoom));
+        if (closed || waitingForBase || live == null || Build.VERSION.SDK_INT < 30) return;
+        float desired = Framing.cameraZoom(ui.zoom,minimum,maximum);
         if (desired == sent) return;
         try {
           builder.set(CaptureRequest.CONTROL_ZOOM_RATIO, desired);
           live.setRepeatingRequest(builder.build(), callback, handler);
           sent = desired;
         } catch (Exception e) {
-          minimum = 1;
+          minimum = maximum = 1; zoomLimit=4;
+          // Stop requesting unsupported ratios. Restore the original request if possible.
+          try {
+            builder.set(CaptureRequest.CONTROL_ZOOM_RATIO, null);
+            live.setRepeatingRequest(builder.build(), callback, handler);
+            sent=1;
+          } catch(Exception ignored) { /* keep the current repeating stream */ }
           ui.runOnUiThread(
               () -> {
-                if (ui.session == this) ui.setZoom(1);
+                if (ui.session == this) ui.setZoom(ui.zoom);
               });
         }
       };
@@ -136,9 +204,10 @@ class Session implements SensorEventListener {
         sensor != null
             && sm.registerListener(this, sensor, SensorManager.SENSOR_DELAY_GAME, handler);
     CameraManager cm = ui.getSystemService(CameraManager.class);
-    for (String id : cm.getCameraIdList()) {
+    {
+      String id=rearCamera(cm);
       CameraCharacteristics p = cm.getCameraCharacteristics(id);
-      if (!Integer.valueOf(1).equals(p.get(CameraCharacteristics.LENS_FACING))) continue;
+
       Size[] sizes =
           p.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
               .getOutputSizes(SurfaceTexture.class);
@@ -147,7 +216,10 @@ class Session implements SensorEventListener {
       pose = Show.upright(0, Show.elevation(opt));
       if (Build.VERSION.SDK_INT >= 30) {
         Range<Float> range = p.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);
-        if (range != null && range.getLower() > 0 && range.contains(1f)) minimum = range.getLower();
+        if (range != null && range.getLower() > 0 && range.contains(1f)) {
+          minimum=range.getLower();
+          maximum=Math.min(10f,range.getUpper());
+        }
       }
       Size best = sizes[0];
       double score = Double.MAX_VALUE;
@@ -170,6 +242,7 @@ class Session implements SensorEventListener {
           physical != null && focal != null && focal.length > 0
               ? focal[0] * cw / physical.getWidth()
               : cw * .78f;
+      scanLenses(cm,p,pixels/cw);
       realTime =
           Integer.valueOf(1).equals(p.get(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE));
       lens =
@@ -214,8 +287,11 @@ class Session implements SensorEventListener {
                             live = s;
                             builder = req;
                             s.setRepeatingRequest(
-                                req.build(), minimum < 1 ? callback : null, handler);
-                            requestZoom();
+                                req.build(), (minimum < 1 || maximum > 1) ? callback : null, handler);
+                            if(waitingForBase)handler.postDelayed(()->{
+                              if(!closed&&waitingForBase)startZoom();
+                            },450);
+                            else startZoom();
                           } catch (Exception e) {
                             fail(e);
                           }
@@ -242,9 +318,7 @@ class Session implements SensorEventListener {
             }
           },
           handler);
-      return;
     }
-    throw new Exception("未找到后置相机");
   }
 
   void resize(int w,int h) {
@@ -276,17 +350,24 @@ class Session implements SensorEventListener {
       st.updateTexImage();
       st.getTransformMatrix(lens.matrix);
       Framing.normalize(lens.matrix);
-      float digital = Math.max(1, ui.zoom), optical = sent;
+      float target=ui.zoom, optical=lastDelivered;
       if (cursor > 0) {
         long stamp = st.getTimestamp(), nearest = Long.MAX_VALUE;
         for (int i = 0; i < 32; i++)
-          if (zoomTimes[i] != 0 && Math.abs(zoomTimes[i] - stamp) < nearest) {
+          if (zoomTimes[i] != 0 && zoomTimes[i]<=stamp && stamp-zoomTimes[i] < nearest) {
             nearest = Math.abs(zoomTimes[i] - stamp);
             optical = zoomRatios[i];
+            lastNative=nativeRatios[i];
           }
       }
+      lastDelivered=optical;
+      float digital=Framing.cropZoom(target,optical);
       Framing.zoom(lens.matrix, digital);
       float scale = digital * optical;
+      // Ease changes in resolving power, never the geometric scale or the horizon.
+      float detail=Framing.detail(scale,lastNative);
+      resolvedDetail=scale<=1?0:resolvedDetail+.32f*(detail-resolvedDetail);
+      lens.detail=Quality.level(settings)==Quality.LOW?0:resolvedDetail;
       long now = SystemClock.elapsedRealtimeNanos(),
           ts = realTime ? st.getTimestamp() : now - 50000000L;
       long delta = Long.MAX_VALUE;
@@ -352,6 +433,7 @@ class Session implements SensorEventListener {
           show = new Show(settings, pose, movie.audio);
         }
         show.horizon=currentMask;
+        show.zoomDetail=resolvedDetail;
         n =
             show.frame(
                 (now - start) * 1e-9f,

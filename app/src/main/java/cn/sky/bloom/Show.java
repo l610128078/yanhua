@@ -32,6 +32,7 @@ class Show {
 
   static final float[] WIDTH = {.9f, 1, 1.35f, 1.60f, 1.85f};
   final float thickness;
+  float zoomDetail;
   final int coverage, field, density, quality;
   final boolean cityMode;
   final Random cityRandom = new Random();
@@ -149,7 +150,11 @@ class Show {
       float dy,
       float dz) {
     if (power < .007 || points.remaining() < 8) return;
-    if (haze == 0) size *= thickness;
+    // Resolve the hot core, leaving the surrounding glow and smoke diffuse.
+    if (haze == 0) {
+      size *= thickness*(1-.22f*zoomDetail);
+      power *= 1+.19f*zoomDetail;
+    }
     float depth = -(m[2] * x + m[5] * y + m[8] * z);
     if (depth < 5) return;
     float a = fx * (m[0] * x + m[3] * y + m[6] * z) / depth,
