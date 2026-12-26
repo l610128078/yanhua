@@ -4,7 +4,7 @@
 
 **Android 10+ · Java · Camera2 · OpenGL ES 2.0 · 拍摄可离线**
 
-[下载 v1.8.9 签名 APK](https://github.com/l610128078/yanhua/releases/tag/v1.8.9) · [CDN 下载备用](https://cdn.jsdelivr.net/gh/l610128078/yanhua@v1.8.9/downloads/SkyBloom-1.8.9.apk) · [带声音的离线演示](https://github.com/l610128078/yanhua/raw/main/downloads/SkyBloom-1.5-Preview.mp4) · [项目交接与验收](HANDOVER.md) · [版本记录](CHANGELOG.md)
+[下载 v1.9.0 签名 APK](https://github.com/l610128078/yanhua/releases/tag/v1.9.0) · [CDN 下载备用](https://cdn.jsdelivr.net/gh/l610128078/yanhua@v1.9.0/downloads/SkyBloom-1.9.0.apk) · [带声音的离线演示](https://github.com/l610128078/yanhua/raw/main/downloads/SkyBloom-1.5-Preview.mp4) · [项目交接与验收](HANDOVER.md) · [版本记录](CHANGELOG.md)
 
 <img src="app/src/main/assets/author.jpg" width="56" alt="作者头像">
 
@@ -14,7 +14,13 @@
 
 v1.6 起，在设置页点击「检查更新」查看版本和更新内容。相机就绪且空闲时尝试自动检查，成功后 6 小时内不重复自动请求。v1.8.6 起，直接下载先尝试 GitHub 官方线路，失败自动切换 jsDelivr 的 HTTPS CDN 备用节点；完成后校验开发者签名清单、APK 哈希、原证书、包名与版本，再由 Android 系统确认安装。也可手动选择浏览器下载。更新请求只读取公开的版本信息和安装包，不上传拍摄和相册视频。CDN 可能短暂缓存旧版本，网络可达性因地区而异。v1.5 及更早版本请先手动安装最新版。
 
-## v1.8.9 正式版（可覆盖安装）
+## v1.9.0 正式版（可覆盖安装）
+
+在「设置 → 烟花秀」中选择「浏阳 · 仲夏花火夜 (7月19日)」。横屏、1 倍、略微抬起镜头，能同时看到低空交叉扇面和上方的银瀑。把烟花密集度设为「自然」可看清各段衔接，「零星」只放单独的烟花。演出采用原创八段编排，以浏阳实景为灵感，保留现场烟花音效。
+
+长尾火星受风偏移，金色余烬逐颗消散。烟雾随风散开，被附近的烟花染亮。电脑上运行 `bash scripts/midsummer.sh` 可以生成 34 秒模拟演示。
+
+### 近期更新
 
 - 倍率与视角按钮移至点火键两侧，夜空更少被遮挡。窄屏会自动调整按钮位置。
 - 应用里的设置、花型、音效和提示文字更简洁易懂。
@@ -38,7 +44,7 @@ v1.6 起，在设置页点击「检查更新」查看版本和更新内容。相
 - 「真实烟雾」关闭、自然、浓郁三档，烟雾随风漂移、消散。仲夏花火夜增加彩烟开场。
 - 「麦克风录音」默认关闭，开启并授予权限后，录像会混入现实现场声音；不做后台录音，不上传。建议使用耳机防止扬声器声音重复收录。
 
-[本版签名 APK](downloads/SkyBloom-1.8.9.apk)；详见本版 Release 发布页。
+[本版签名 APK](downloads/SkyBloom-1.9.0.apk)；详见本版 Release 发布页。
 
 ## 48 种花型
 
