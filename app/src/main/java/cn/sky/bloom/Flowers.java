@@ -18,7 +18,45 @@ final class Flowers {
            + " 新月")
           .split(" ");
 
+  static final int CUSTOM = 100;
+
+  static long mask(int[] opt) {
+    return opt.length < 18 ? 0 : ((long) (opt[17] & 0xffffff) << 24) | (opt[16] & 0xffffff);
+  }
+
+  static long bit(int id) {
+    return 1L << (id - 1);
+  }
+
+  static void save(int[] opt, long mask) {
+    if (mask == 0) throw new IllegalArgumentException();
+    opt[0] = CUSTOM;
+    opt[16] = (int) mask & 0xffffff;
+    opt[17] = (int) (mask >>> 24) & 0xffffff;
+  }
+
+  static final class Bag {
+    long left, all;
+    int last;
+
+    Bag(long mask) {
+      all = mask;
+    }
+
+    int next(Random r) {
+      if (left == 0) left = all;
+      long pool = left;
+      if (last != 0 && Long.bitCount(pool) > 1) pool &= ~bit(last);
+      int skip = r.nextInt(Long.bitCount(pool));
+      while (skip-- > 0) pool &= pool - 1;
+      last = Long.numberOfTrailingZeros(pool) + 1;
+      left &= ~bit(last);
+      return last;
+    }
+  }
+
   static String label(int id) {
+    if (id == CUSTOM) return "自选混合";
     return id < names.length ? names[id] : group[id - names.length] + " · 随机";
   }
 

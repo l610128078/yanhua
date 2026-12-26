@@ -31,6 +31,34 @@ class FlowersCheck {
       }
     }
     if (seen.size() != Flowers.names.length - 1) throw new AssertionError();
+    for (long pick :
+        new long[] {
+          1L,
+          1L << 47,
+          Flowers.bit(3) | Flowers.bit(24) | Flowers.bit(25) | Flowers.bit(48),
+          (1L << 48) - 1
+        }) {
+      int[] options = {0, 2, 1, 0, 2, 1, 0, 0, 0, 0, 0, 2, 2, 4, 0, 4, 0, 0};
+      Flowers.save(options, pick);
+      if (Flowers.mask(options) != pick) throw new AssertionError();
+      Show show = new Show(options, pose, new Sound());
+      show.random.setSeed(316);
+      long remaining = pick;
+      int prev = 0;
+      for (int wave = 0; wave < 4; wave++) {
+        show.shells.clear();
+        show.frame(wave * 7, pose, 2.37f, 2.37f);
+        for (Show.Shell h : show.shells) {
+          long bit = Flowers.bit(h.type);
+          if ((remaining & bit) == 0 || (Long.bitCount(pick) > 1 && h.type == prev))
+            throw new AssertionError(h.type);
+          remaining &= ~bit;
+          if (remaining == 0) remaining = pick;
+          prev = h.type;
+        }
+      }
+    }
+    System.out.println("Custom mix: single, boundary, across groups and all 48 passed");
     System.out.println("Passed: " + seen.size() + " flowers, 6 themed mixes");
   }
 }

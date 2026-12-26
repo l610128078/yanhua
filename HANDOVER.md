@@ -1,6 +1,6 @@
 # 天幕烟花 Android 开发交接
 
-基线为 [l610128078/yanhua](https://github.com/l610128078/yanhua) 的 [v1.2 源码导入提交](https://github.com/l610128078/yanhua/commit/5880a6c32c199e9bf775ad2171304bc330e02bdc)。后续工程配置和交接文档以 main 为准。应用包名 cn.sky.bloom，v1.6，versionCode 7，最低 API 29，目标 API 35。项目无服务器、无账号体系，不依赖其他项目。
+基线为 [l610128078/yanhua](https://github.com/l610128078/yanhua) 的 [v1.2 源码导入提交](https://github.com/l610128078/yanhua/commit/5880a6c32c199e9bf775ad2171304bc330e02bdc)。后续工程配置和交接文档以 main 为准。应用包名 cn.sky.bloom，v1.7.1，versionCode 9，最低 API 29，目标 API 35。项目无服务器、无账号体系，不依赖其他项目。
 
 ## 接手后先做什么
 
@@ -48,18 +48,18 @@ adb install -r out/update.apk
 |---|---|
 | 维护分支 | main |
 | 密钥容器和别名 | PKCS12，sky |
-| v1.2 至 v1.6 证书 SHA-256 | 45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211 |
+| v1.2 至 v1.7.1 证书 SHA-256 | 45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211 |
 | v1.2 APK SHA-256 | 00d2a28dbc774816f97cf36a3b8e3139fdbf6fa68c4d16c61865f21521f5e321 |
 
 - 密钥和口令由所有者私下保管。口令与容器分开备份，切勿写进源码、工单、构建日志或压缩包。调试包与基线签名不同。遇到 INSTALL_FAILED_UPDATE_INCOMPATIBLE 时先检查包名和签名，避免直接卸载导致设置丢失。
-- 修改 app/build.gradle 的 versionCode 和 versionName。下一版 versionCode 至少为 8。跑回归、检查升级和相册视频，再更新 CHANGELOG。通过 apksigner verify --print-certs 核对证书，用 sha256sum 核对文件。
+- 修改 app/build.gradle 的 versionCode 和 versionName。下一版 versionCode 至少为 10。跑回归、检查升级和相册视频，再更新 CHANGELOG。通过 apksigner verify --print-certs 核对证书，用 sha256sum 核对文件。
 - 建议后续把签名包、校验值和变更记录作为对应 tag 的 Release 附件。基线文件只读保留。若出现回归，回退代码并用更高 versionCode 重打包，避免要求用户降级。
 
 ## 发布更新
 
 通过 main 根目录 update.properties 发布版本。每次发布同步修改 versionCode、versionName、notes，说明使用 UTF-8 单行文字与字面量 `\n` 换行，版本名为两段或三段数字。把同证书 APK 放到 downloads/SkyBloom-版本名.apk，更新 SHA256SUMS、README 和版本记录，运行 bash scripts/check.sh 后将清单与 APK 一起推送。普通提交、仅创建标签或 Release 不触发升级。
 
-Release.java 按 versionCode 比较，固定从本仓库派生下载地址。Updates.java 优先读 GitHub Raw，失败后尝试 GitHub Contents API。自动检查只在相机就绪且空闲时发起，成功后间隔 6 小时。手动检查不限间隔。作者名取自本次发布时的 GitHub 资料，改名后在 Updates.java 更新。系统下载管理器负责直接下载，应用不会自动安装。真机分别核对更新弹窗、关闭网络、录制时无打扰、两条下载路径和覆盖升级。
+Release.java 按 versionCode 比较，固定从本仓库派生下载地址。Updates.java 优先读 GitHub Raw，失败后尝试 GitHub Contents API。自动检查只在相机就绪且空闲时发起，成功后间隔 6 小时。手动检查不限间隔。作者名取自本次发布时的 GitHub 资料，改名后在 Updates.java 更新。头像内置于 app/src/main/assets/author.jpg，换头像后在下次构建前替换该文件。系统下载管理器负责直接下载，应用不会自动安装。真机分别核对更新弹窗、关闭网络、录制时无打扰、两条下载路径和覆盖升级。
 
 ## 代码导航
 
@@ -81,7 +81,7 @@ Java 根目录为 app/src/main/java/cn/sky/bloom/。
 
 ## 花型与图鉴
 
-k0 为 0 时全部混合，1–48 指定花型，49–54 对应六组随机。保留原来的 1–5 编号。新增花型前要迁移分组随机的存储编号，避免旧偏好错位。Flowers.java 负责分组、名称、抽样与局部坐标，Show.Shell 负责三维投影、速度、次级爆开和音效。全随机模式按权重抽取，远处配花不选图案。花型包含实景常见类别及原创变体，名称为应用显示名。
+k0 为 0 时全部混合，1–48 指定花型，49–54 对应六组随机。100 为自选模式，k16、k17 分别用低 24 位存储 1–24、25–48 的选中状态。提交时同时写入三项。Flowers.Bag 每轮无放回抽取，重复开启随机模式保留已保存的清单。保留原来的 1–5 编号。新增花型前要迁移分组随机的存储编号，避免旧偏好错位。Flowers.java 负责分组、名称、抽样与局部坐标，Show.Shell 负责三维投影、速度、次级爆开和音效。全随机模式按权重抽取，远处配花不选图案。花型包含实景常见类别及原创变体，名称为应用显示名。
 
 在预览环境运行 bash scripts/atlas.sh 更新 app/src/main/assets/flowers.jpg，按 8 列 6 行排列。与视频脚本共用 out/particles，需分开执行。FlowersCheck 检查 48 种花型逐帧坐标、粒子预算和组内随机。真机需验证图片加载、滚动选择、重启保留和视频帧率。
 

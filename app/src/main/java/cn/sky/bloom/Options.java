@@ -31,12 +31,13 @@ public class Options extends Activity {
     {"随距离自动", "60° 高空", "75° 近顶", "90° 正上方"},
     {"关闭 · 仅主花编排", "方圆 300 米", "方圆 500 米", "方圆 800 米", "方圆 1200 米", "方圆 1600 米"}
   };
-  static int[] def = {0, 1, 1, 0, 1, 1, 2, 0, 0, 0, 0, 2, 2, 4, 0, 4};
+  static int[] def = {0, 1, 1, 0, 1, 1, 2, 0, 0, 0, 0, 2, 2, 4, 0, 4, 0, 0};
 
   static int[] load(Context c) {
     int[] a = def.clone();
     for (int i = 0; i < a.length; i++)
       a[i] = c.getSharedPreferences("show", 0).getInt("k" + i, a[i]);
+    if (a[0] == Flowers.CUSTOM && Flowers.mask(a) == 0) a[0] = 0;
     return a;
   }
 
@@ -75,6 +76,60 @@ public class Options extends Activity {
     TextView back = row("‹   选择花型", 22, -1);
     back.setOnClickListener(v -> dialog.dismiss());
     root.addView(back);
+    long[] draft = {Flowers.mask(a)};
+    if (a[0] > 0 && a[0] < Flowers.names.length) draft[0] = Flowers.bit(a[0]);
+    LinearLayout bar = new LinearLayout(this);
+    TextView all = row("全选", 15, 0xffffcb88),
+        clear = row("清空", 15, 0xffffcb88),
+        apply = row("", 15, 0xff101729);
+    apply.setGravity(Gravity.CENTER);
+    bar.addView(all);
+    bar.addView(clear);
+    bar.addView(apply, new LinearLayout.LayoutParams(0, -2, 1));
+    root.addView(bar);
+    TextView summary = row("", 13, 0xffc5cde8);
+    summary.setSingleLine(true);
+    summary.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    root.addView(summary);
+    java.util.ArrayList<Runnable> paints = new java.util.ArrayList<>();
+    Runnable paint =
+        () -> {
+          int count = Long.bitCount(draft[0]);
+          apply.setEnabled(count > 0);
+          apply.setText("应用自选 · " + count);
+          apply.setBackground(bg(count == 0 ? 0xff697082 : 0xffffcb88, dp(18)));
+          StringBuilder selected = new StringBuilder();
+          for (int id = 1; id < Flowers.names.length; id++)
+            if ((draft[0] & Flowers.bit(id)) != 0) {
+              if (selected.length() > 0) selected.append("、");
+              selected.append(Flowers.names[id]);
+            }
+          summary.setText(count == 0 ? "点图多选，跨组搭配。只选一朵可固定花型。" : selected.toString());
+          for (Runnable repaint : paints) repaint.run();
+        };
+    all.setOnClickListener(
+        v -> {
+          draft[0] = (1L << 48) - 1;
+          paint.run();
+        });
+    clear.setOnClickListener(
+        v -> {
+          draft[0] = 0;
+          paint.run();
+        });
+    apply.setOnClickListener(
+        v -> {
+          if (draft[0] == 0) return;
+          Flowers.save(a, draft[0]);
+          getSharedPreferences("show", 0)
+              .edit()
+              .putInt("k0", a[0])
+              .putInt("k16", a[16])
+              .putInt("k17", a[17])
+              .apply();
+          refresh.run();
+          dialog.dismiss();
+        });
     ScrollView scroll = new ScrollView(this);
     root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
     LinearLayout list = new LinearLayout(this);
@@ -104,6 +159,20 @@ public class Options extends Activity {
       LinearLayout header = new LinearLayout(this);
       header.setGravity(Gravity.CENTER_VERTICAL);
       header.addView(row(Flowers.group[g], 17, -1), new LinearLayout.LayoutParams(0, -2, 1));
+      int[] members = Flowers.ids[g];
+      TextView batch = row("整组", 13, 0xffa9ddff);
+      batch.setPadding(dp(7), dp(14), dp(7), dp(14));
+      long bits = 0;
+      for (int id : members) bits |= Flowers.bit(id);
+      final long groupMask = bits;
+      batch.setOnClickListener(
+          v -> {
+            if ((draft[0] & groupMask) == groupMask) draft[0] &= ~groupMask;
+            else draft[0] |= groupMask;
+            paint.run();
+          });
+      paints.add(() -> batch.setText((draft[0] & groupMask) == groupMask ? "移除本组" : "选整组"));
+      header.addView(batch);
       TextView mix = row(a[0] == shuffle ? "已选本组 ✓" : "本组随机", 14, 0xffffcb88);
       mix.setTag(shuffle);
       mix.setOnClickListener(choose);
@@ -118,7 +187,11 @@ public class Options extends Activity {
           tile.setOrientation(1);
           tile.setGravity(Gravity.CENTER);
           tile.setTag(id);
-          tile.setOnClickListener(choose);
+          tile.setOnClickListener(
+              v -> {
+                draft[0] ^= Flowers.bit(id);
+                paint.run();
+              });
           tile.setPadding(dp(3), dp(3), dp(3), dp(6));
           boolean current = a[0] == id;
           tile.setBackground(bg(current ? 0xffffcb88 : 0xff141c2c, dp(10)));
@@ -137,11 +210,20 @@ public class Options extends Activity {
           label.setPadding(0, dp(6), 0, 0);
           label.setGravity(Gravity.CENTER);
           tile.addView(label);
+          paints.add(
+              () -> {
+                boolean picked = (draft[0] & Flowers.bit(id)) != 0;
+                tile.setSelected(picked);
+                tile.setBackground(bg(picked ? 0xffffcb88 : 0xff141c2c, dp(10)));
+                label.setTextColor(picked ? 0xff171729 : 0xfff1f4fe);
+                label.setText((picked ? "✓ " : "") + Flowers.names[id]);
+              });
           if (current || a[0] == shuffle && ix == 0)
             scroll.post(() -> scroll.scrollTo(0, Math.max(0, line.getTop() - dp(72))));
         }
       }
     }
+    paint.run();
     dialog.setContentView(root);
     dialog.show();
   }
@@ -156,10 +238,36 @@ public class Options extends Activity {
     scroll.addView(box);
     setContentView(scroll);
     box.addView(row("烟花设置", 30, -1));
-    TextView author =
-        row("作者　" + Updates.AUTHOR + "  ·  @" + Updates.ACCOUNT + "  ›", 14, 0xffffce92);
+    LinearLayout author = new LinearLayout(this);
+    author.setGravity(Gravity.CENTER_VERTICAL);
+    author.setPadding(dp(16), dp(13), dp(16), dp(13));
+    author.setBackground(bg(0xff1c253a, dp(18)));
+    ImageView avatar = new ImageView(this);
+    avatar.setBackground(bg(0xff354466, dp(28)));
+    avatar.setClipToOutline(true);
+    avatar.setScaleType(ImageView.ScaleType.CENTER_CROP);
+    try (java.io.InputStream photo = getAssets().open("author.jpg")) {
+      avatar.setImageBitmap(BitmapFactory.decodeStream(photo));
+    } catch (java.io.IOException ignored) {
+    }
+    author.addView(avatar, dp(56), dp(56));
+    LinearLayout identity = new LinearLayout(this);
+    identity.setOrientation(1);
+    TextView name = row("作者  " + Updates.AUTHOR, 16, 0xffffce92);
+    name.setPadding(dp(13), 0, 0, dp(3));
+    TextView user = row("@" + Updates.ACCOUNT, 14, 0xffbfcce7);
+    user.setPadding(dp(13), 0, 0, 0);
+    identity.addView(name);
+    identity.addView(user);
+    author.addView(identity, new LinearLayout.LayoutParams(0, -2, 1));
+    TextView arrow = row("›", 26, 0xffbfcce7);
+    arrow.setPadding(dp(4), 0, 0, 0);
+    author.addView(arrow);
+    author.setContentDescription("作者 " + Updates.AUTHOR + "，打开 GitHub 主页");
     author.setOnClickListener(v -> Updates.open(this, "https://github.com/" + Updates.ACCOUNT));
-    box.addView(author);
+    LinearLayout.LayoutParams card = new LinearLayout.LayoutParams(-1, -2);
+    card.bottomMargin = dp(8);
+    box.addView(author, card);
     TextView check = row("检查更新　　 当前 v" + Updates.installed(this).versionName + "  ›", 16, -1);
     check.setBackground(bg(0xff273450, dp(16)));
     check.setOnClickListener(v -> Updates.check(this, true));
@@ -178,6 +286,13 @@ public class Options extends Activity {
       rows[j] =
           () -> {
             String value = j == 0 ? Flowers.label(a[0]) : items(j, a)[a[j]];
+            if (j == 0 && a[0] == Flowers.CUSTOM) {
+              long selected = Flowers.mask(a);
+              value =
+                  Long.bitCount(selected) == 1
+                      ? Flowers.names[Long.numberOfTrailingZeros(selected) + 1]
+                      : "自选混合 · " + Long.bitCount(selected) + " 种";
+            }
             if (j == 2 && a[14] > 0) value = "按仰角计算";
             else if (j == 2 && Show.mainRange(a) < Show.RANGE[a[2]])
               value = (int) Show.mainRange(a) + " 米（受半径限制）";

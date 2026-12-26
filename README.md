@@ -4,17 +4,19 @@
 
 **Android 10+ · Java · Camera2 · OpenGL ES 2.0 · 拍摄可离线**
 
-[下载 v1.6 签名 APK](https://github.com/l610128078/yanhua/raw/main/downloads/SkyBloom-1.6.apk) · [带声音的离线演示](https://github.com/l610128078/yanhua/raw/main/downloads/SkyBloom-1.5-Preview.mp4) · [项目交接与验收](HANDOVER.md) · [版本记录](CHANGELOG.md)
+[下载 v1.7.1 签名 APK](https://github.com/l610128078/yanhua/raw/main/downloads/SkyBloom-1.7.1.apk) · [带声音的离线演示](https://github.com/l610128078/yanhua/raw/main/downloads/SkyBloom-1.5-Preview.mp4) · [项目交接与验收](HANDOVER.md) · [版本记录](CHANGELOG.md)
+
+<img src="app/src/main/assets/author.jpg" width="56" alt="作者头像">
 
 作者 [繁星所爱之人 · @l610128078](https://github.com/l610128078)
 
 ## 检查更新
 
-v1.6 起，在设置页点击「检查更新」查看版本和更新内容。相机就绪且空闲时尝试自动检查，成功后 6 小时内不重复自动请求。检测到更高版本时可以直接下载到系统下载目录，或选择浏览器下载。下载后由你确认安装。更新检查访问 GitHub，拍摄和相册视频不会上传。旧版本需要先手动安装一次 v1.6。
+v1.6 起，在设置页点击「检查更新」查看版本和更新内容。相机就绪且空闲时尝试自动检查，成功后 6 小时内不重复自动请求。检测到更高版本时可以直接下载到系统下载目录，或选择浏览器下载。下载后由你确认安装。更新检查访问 GitHub，拍摄和相册视频不会上传。v1.5 及更早版本请先手动安装最新版。
 
 ## 48 种花型
 
-打开设置第一项「花型」，点缩略图固定一种，点「本组随机」只轮换该组，或选择「全部随机混合」。多段绽放适合看分裂与延时开花，长尾流光适合金色夜景。看图案时可以关闭燃放半径，选正前方、单发、450 米、1 倍，让轮廓完整展开。
+进入设置里的「花型」，点缩略图跨组多选，再点「应用自选」。只选一种可固定花型，多选会在每轮打乱后逐一燃放。支持选整组、全选、清空，返回不提交。点「本组随机」只轮换该组，或选择「全部随机混合」。多段绽放适合看分裂与延时开花，长尾流光适合金色夜景。看图案时可以关闭燃放半径，选正前方、单发、450 米、1 倍，让轮廓完整展开。
 
 ![六组花型的实际渲染帧](downloads/SkyBloom-1.5-Flowers.jpg)
 
@@ -56,5 +58,5 @@ bash scripts/check.sh
 
 - [提交问题](https://github.com/l610128078/yanhua/issues/new/choose)时请附机型、Android 版本与复现步骤，并遮盖隐私。
 - [Android 构建](https://github.com/l610128078/yanhua/actions/workflows/android.yml)配置为主分支推送、PR 和手动触发。CI 仅生成调试包。
-- [文件校验值](SHA256SUMS)对应 v1.2 至 v1.6 下载文件。源码、音频来源见 [交接文档](HANDOVER.md#资源与权限)。
+- [文件校验值](SHA256SUMS)对应 v1.2 至 v1.7.1 下载文件。源码、音频来源见 [交接文档](HANDOVER.md#资源与权限)。
 - 项目源码尚未指定对外授权协议。音效与 Gradle Wrapper 按各自来源条款使用。

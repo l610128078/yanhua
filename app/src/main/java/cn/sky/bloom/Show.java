@@ -11,6 +11,7 @@ class Show {
   final Random random = new Random();
   final ArrayList<Shell> shells = new ArrayList<>();
   final int[] opt;
+  final Bag bag;
   final float dist, wind, tail, volume, height, diameter;
   // Japan Pyrotechnics Association, Hanabi Nyumon (2026), p.17.
   static final int[] HEIGHT = {200, 280, 300, 450},
@@ -58,6 +59,7 @@ class Show {
 
   Show(int[] o, float[] rotation, Sound s) {
     opt = o;
+    bag = o[0] == CUSTOM ? new Bag(mask(o) == 0 ? 1 : mask(o)) : null;
     field = field(o);
     height = HEIGHT[o[11]] - 1.5f;
     diameter = DIAMETER[o[11]];
@@ -150,7 +152,7 @@ class Show {
       int pick = 1 + random.nextInt(5);
       if (pick == soundIndex) pick = pick % 5 + 1;
       boom = soundIndex = pick;
-      type = choose(opt[0], random, scale);
+      type = bag != null ? bag.next(random) : choose(opt[0], random, scale);
       col = opt[3] == 0 ? colors[random.nextInt(colors.length)] : colors[opt[3] - 1];
       if (scale < 1 && opt[0] == 0 && type == 3 && rand() < .78f) type = rand() < .5f ? 1 : 2;
       if (opt[3] == 0) {
@@ -361,7 +363,12 @@ class Show {
                                 : type == 22 ? 7 : type == 23 ? 2 : type == 24 ? 18 : 12)) continue;
         float history = (willow ? 1.08f : .39f) * tail * (.53f + seed * .73f);
         if (type >= 34 || type == 1 || type == 10 || type == 28) history *= .17f;
-        if (type == 19 || type == 24 || type == 6 || type == 16 || type == 30 || type == 31
+        if (type == 19
+            || type == 24
+            || type == 6
+            || type == 16
+            || type == 30
+            || type == 31
             || type == 29) history *= 2.4f;
         if (type == 13) bright *= .42f;
         if (type == 14 || type == 13) history *= 1.55f;
