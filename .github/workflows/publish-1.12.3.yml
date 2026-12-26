@@ -1,0 +1,68 @@
+name: Publish SkyBloom 1.12.3
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-1.12.3.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'l610128078/yanhua' && github.event.before == '4ab316e09a65fb496e49772a78a2935f92bcf500'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify and publish v1.12.3 signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: l610128078/yanhua
+        run: |
+          set -euo pipefail
+          tag=v1.12.3
+          apk=SkyBloom-1.12.3.apk
+          expected=45bcb5519cddaf1b125e9823baed995c50b7a70d30a5c4911585b68c30826a99
+          target="$GITHUB_SHA"
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          cp "downloads/$apk" "$dir/$apk"
+          cp LICENSE NOTICE THIRD_PARTY_NOTICES.md "$dir/"
+          printf '%s  %s\n' "$expected" "$apk" > "$dir/SHA256SUMS.txt"
+          (cd "$dir" && sha256sum -c SHA256SUMS.txt)
+          grep -Fx "  versionCode 30" app/build.gradle
+          grep -Fx '  versionName "1.12.3"' app/build.gradle
+          cat > "$dir/notes.md" <<'NOTES'
+          **Android 10 及以上**：下载签名 APK，可覆盖安装旧版，无须卸载。
+
+          - [备用线路（jsDelivr）](https://cdn.jsdelivr.net/gh/l610128078/yanhua@v1.12.3/downloads/SkyBloom-1.12.3.apk)
+          - [备用线路（Fastly）](https://fastly.jsdelivr.net/gh/l610128078/yanhua@v1.12.3/downloads/SkyBloom-1.12.3.apk)
+          - [备用线路（Gcore）](https://gcore.jsdelivr.net/gh/l610128078/yanhua@v1.12.3/downloads/SkyBloom-1.12.3.apk)
+
+          ### 这次更新
+          - 修复江畔模式下 360° 被压缩到正前方的问题；地面环绕、零星轮转和正上方烟花一起修正。
+          - 减少重复投影、粒子数学、GL 参数查询和不必要的音效计算，避免反复搬移过期事件。
+          - 保留原花型、烟花数量、画质档位、音效和已有自适应策略。
+
+          ### 验证
+          用户指定本次自行复验。精确提交 d80e6e08c6f09e2bf8ca32807a85ed8d0007670a 的 34 组自动检查、12 方位投影及 9 组同种子渲染/音效哈希对照通过；原签名与版本一致。首次 A/B 的 CPU 平均帧计算时间减少约 2%–10%，P95 有波动；尚未测量真实设备 GPU FPS、传感器或录像。
+
+          ### 许可
+          允许非商业使用、修改、二创及非商业分发；保留作者繁星所爱之人（@l610128078）署名及原项目链接。商业使用须另行取得授权。软件采用 [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/)，原创文档、演示按 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)，第三方资源遵循自身许可。
+          NOTES
+          files=("$dir/$apk" "$dir/SHA256SUMS.txt" "$dir/LICENSE" "$dir/NOTICE" "$dir/THIRD_PARTY_NOTICES.md")
+          if gh release view "$tag" --repo "$GH_REPO" >/dev/null 2>&1; then
+            git fetch --no-tags origin "refs/tags/$tag:refs/tags/$tag"
+            [[ "$(git rev-parse "refs/tags/$tag^{}")" == "$target" ]]
+            mkdir "$dir/verified"
+            gh release download "$tag" --repo "$GH_REPO" --dir "$dir/verified" --pattern "$apk"
+            printf '%s  %s\n' "$expected" "$apk" | (cd "$dir/verified" && sha256sum -c -)
+            for asset in "${files[@]}"; do
+              if ! gh release view "$tag" --repo "$GH_REPO" --json assets --jq '.assets[].name' | grep -Fxq "$(basename "$asset")"; then
+                gh release upload "$tag" "$asset" --repo "$GH_REPO"
+              fi
+            done
+          else
+            gh release create "$tag" "${files[@]}" --repo "$GH_REPO" --target "$target" --title '天幕烟花 v1.12.3 · 环绕与性能优化' --notes-file "$dir/notes.md" --latest=true
+          fi
+          gh release view "$tag" --repo "$GH_REPO" --json url,tagName,isDraft,isPrerelease,assets
