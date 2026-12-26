@@ -1,0 +1,68 @@
+name: Publish SkyBloom 1.12.4
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-1.12.4.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'l610128078/yanhua' && github.event.before == 'e1f4dcd834b1b8740b9fc0737759127c6b63cd59'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify and publish v1.12.4 signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: l610128078/yanhua
+        run: |
+          set -euo pipefail
+          tag=v1.12.4
+          apk=SkyBloom-1.12.4.apk
+          expected=5d4eb4ce9d51fca81ecf63ff1a383ba30e8e874946dfac10d8d5d51df44d4566
+          target="$GITHUB_SHA"
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          cp "downloads/$apk" "$dir/$apk"
+          cp LICENSE NOTICE THIRD_PARTY_NOTICES.md "$dir/"
+          printf '%s  %s\n' "$expected" "$apk" > "$dir/SHA256SUMS.txt"
+          (cd "$dir" && sha256sum -c SHA256SUMS.txt)
+          grep -Fx "  versionCode 31" app/build.gradle
+          grep -Fx '  versionName "1.12.4"' app/build.gradle
+          cat > "$dir/notes.md" <<'NOTES'
+          **Android 10 及以上**：下载签名 APK，可覆盖安装旧版，无须卸载。
+
+          - [备用线路（jsDelivr）](https://cdn.jsdelivr.net/gh/l610128078/yanhua@v1.12.4/downloads/SkyBloom-1.12.4.apk)
+          - [备用线路（Fastly）](https://fastly.jsdelivr.net/gh/l610128078/yanhua@v1.12.4/downloads/SkyBloom-1.12.4.apk)
+          - [备用线路（Gcore）](https://gcore.jsdelivr.net/gh/l610128078/yanhua@v1.12.4/downloads/SkyBloom-1.12.4.apk)
+
+          ### 这次更新
+          - 一键最热闹补齐地空同放、近景环绕密集、500% 全城密度和 3200 米城市远景，保留个人花型、画质、声音、录像与视角。省电和标准画质仍分别限制全城密度到 340% 和 430%。
+          - 只放地面时也能一键切换；手动修改燃放参数后显示自定义，标准模式恢复日常编排。
+          - 点火后减淡倍率、视角和状态栏的背景；结束／停止按钮仍醒目，触控面积、录制状态和抬镜头引导保留。
+
+          ### 验证
+          精确提交 e459e07ef41a7de58197d5ad46b616d8a75d802e 的 GitHub CI [51983763288](https://github.com/l610128078/yanhua/actions/runs/51983763288) 与独立本地 34 组自动检查通过；本地 Release 构建、APK 原证书及版本核对通过。未在真实手机验证相机、现场帧率、录制或触控观感。
+
+          ### 许可
+          允许非商业使用、修改、二创及非商业分发；保留作者繁星所爱之人（@l610128078）署名及原项目链接。商业使用须另行取得授权。软件采用 [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/)，原创文档、演示按 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)，第三方资源遵循自身许可。
+          NOTES
+          files=("$dir/$apk" "$dir/SHA256SUMS.txt" "$dir/LICENSE" "$dir/NOTICE" "$dir/THIRD_PARTY_NOTICES.md")
+          if gh release view "$tag" --repo "$GH_REPO" >/dev/null 2>&1; then
+            git fetch --no-tags origin "refs/tags/$tag:refs/tags/$tag"
+            [[ "$(git rev-parse "refs/tags/$tag^{}")" == "$target" ]]
+            mkdir "$dir/verified"
+            gh release download "$tag" --repo "$GH_REPO" --dir "$dir/verified" --pattern "$apk"
+            printf '%s  %s\n' "$expected" "$apk" | (cd "$dir/verified" && sha256sum -c -)
+            for asset in "${files[@]}"; do
+              if ! gh release view "$tag" --repo "$GH_REPO" --json assets --jq '.assets[].name' | grep -Fxq "$(basename "$asset")"; then
+                gh release upload "$tag" "$asset" --repo "$GH_REPO"
+              fi
+            done
+          else
+            gh release create "$tag" "${files[@]}" --repo "$GH_REPO" --target "$target" --title '天幕烟花 v1.12.4 · 最热闹与沉浸燃放' --notes-file "$dir/notes.md" --latest=true
+          fi
+          gh release view "$tag" --repo "$GH_REPO" --json url,tagName,isDraft,isPrerelease,assets
