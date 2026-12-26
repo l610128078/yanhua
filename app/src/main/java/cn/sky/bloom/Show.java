@@ -25,6 +25,9 @@ class Show {
   static final float[] WIDTH = {.9f, 1, 1.35f, 1.60f, 1.85f};
   final float thickness;
   final int coverage, field, density;
+  final boolean cityMode;
+  final Random cityRandom = new Random();
+  CityLayer city;
   static final int[] FIELD = {0, 300, 500, 800, 1200, 1600};
 
   static int field(int[] o) {
@@ -63,7 +66,8 @@ class Show {
 
   Show(int[] o, float[] rotation, Sound s) {
     opt = o;
-    density=Density.level(o);
+    cityMode=Density.level(o)==6;
+    density=Math.min(5,Density.level(o)); // Keep original full-density foreground exactly as before.
     smokeMode=Presets.smoke(o); profile=Presets.active(o);
     bag = o[0] == CUSTOM ? new Bag(mask(o) == 0 ? 1 : mask(o)) : null;
     field = field(o);
@@ -759,15 +763,24 @@ class Show {
     }
     int active = 0;
     illumination = 0;
+    if(cityMode){
+      if(city==null)city=new CityLayer(this,cityRandom);
+      city.advance(t);
+    }
     for (Shell s : shells)
       if (t >= s.time && (field == 0 || s.visible()))
         illumination =
             Math.max(
                 illumination, s.transmission * s.scale * (float) Math.exp(-3.7 * (t - s.time)));
-    if(smokeMode>0){for(Shell s:shells) drawSmoke(s,t);colorMist(t);}
+    if(smokeMode>0){
+      if(city!=null)city.smoke(t);
+      for(Shell s:shells) drawSmoke(s,t);
+      colorMist(t);
+    }
+    if(city!=null)city.lights(t);
     for (Shell s : shells)
       if (t >= s.time && t - s.time < s.life * 1.13f && s.visible()) active += s.n;
-    maxTrail = Math.max(2, 51500 / Math.max(1, active) - 3);
+    maxTrail = Math.max(2, (51500-(city==null?0:city.lastPoints)) / Math.max(1, active) - 3);
     for (Iterator<Shell> it = shells.iterator(); it.hasNext(); ) {
       Shell s = it.next();
       if (t - s.time > Math.max(smokeMode==0?5.8:smokeLife(), s.distance / 343 + s.audioProfile.lastDelay + .25)) it.remove();

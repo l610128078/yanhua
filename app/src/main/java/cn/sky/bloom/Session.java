@@ -23,8 +23,29 @@ class Session implements SensorEventListener {
   int head;
   float[][] history = new float[64][9];
   long[] times = new long[64];
+  int screenWidth,screenHeight,sensorOrientation,displayRotation;
+  final float[] screenPose=new float[9];
   float[] pose = {1, 0, 0, 0, 1, 0, 0, 0, 1};
   boolean tracked;
+  final ViewControl manualView = new ViewControl();
+
+  void setViewMode(int mode){
+    handler.post(()->{
+      if(closed||settings==null)return;
+      if(mode==ViewControl.DRAG && ViewControl.mode(settings)!=ViewControl.DRAG)manualView.capture(pose);
+      else if(mode==ViewControl.PHONE)manualView.reset();
+      settings[ViewControl.KEY]=mode;
+      nextGuide=0;
+    });
+  }
+
+  void dragView(float dx,float dy,int width,int height,float zoom){
+    handler.post(()->{
+      if(closed||settings==null||ViewControl.mode(settings)!=ViewControl.DRAG)return;
+      if(!manualView.initialized())manualView.capture(pose);
+      manualView.drag(dx,dy,width,height,zoom);
+    });
+  }
   int[] settings;
   int targetPitch;
   long nextGuide;
@@ -124,6 +145,9 @@ class Session implements SensorEventListener {
         }
       }
       int cw = best.getWidth(), ch = best.getHeight();
+      screenWidth=w;screenHeight=h;
+      sensorOrientation=p.get(CameraCharacteristics.SENSOR_ORIENTATION);
+      displayRotation=ui.getWindowManager().getDefaultDisplay().getRotation();
       SizeF physical = p.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
       float[] focal = p.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
       float pixels =
@@ -139,10 +163,7 @@ class Session implements SensorEventListener {
               h,
               cw,
               ch,
-              (p.get(CameraCharacteristics.SENSOR_ORIENTATION)
-                      + 360
-                      - ui.getWindowManager().getDefaultDisplay().getRotation() * 90)
-                  % 360,
+              (sensorOrientation + 360 - displayRotation*90)%360,
               pixels,
               opt);
       lens.image.setOnFrameAvailableListener(this::frame, handler);
@@ -210,6 +231,21 @@ class Session implements SensorEventListener {
     throw new Exception("未找到后置相机");
   }
 
+  void resize(int w,int h) {
+    handler.post(()->{
+      if(closed||lens==null||settings==null||w<=0||h<=0)return;
+      screenWidth=w;screenHeight=h;
+      applyScreenSize();
+    });
+  }
+
+  void applyScreenSize(){
+    if(lens==null||settings==null)return;
+    if(movie==null)displayRotation=ui.getWindowManager().getDefaultDisplay().getRotation();
+    lens.resizeScreen(screenWidth,screenHeight,
+        (sensorOrientation+360-displayRotation*90)%360,settings,movie!=null);
+  }
+
   public void onSensorChanged(SensorEvent e) {
     int i = head++ & 63;
     times[i] = e.timestamp;
@@ -238,12 +274,20 @@ class Session implements SensorEventListener {
       long now = SystemClock.elapsedRealtimeNanos(),
           ts = realTime ? st.getTimestamp() : now - 50000000L;
       long delta = Long.MAX_VALUE;
+      float[] sensed=null;
       for (int i = 0; i < 64; i++)
         if (times[i] > 0 && Math.abs(ts - times[i]) < delta) {
           delta = Math.abs(ts - times[i]);
-          pose = history[i];
+          sensed = history[i];
         }
-      if (tracked && now > nextGuide) {
+      if(movie==null && displayRotation!=ui.getWindowManager().getDefaultDisplay().getRotation())applyScreenSize();
+      if(sensed!=null){ScreenLayout.screenPose(sensed,displayRotation,screenPose);sensed=screenPose;}
+      boolean dragging=ViewControl.mode(settings)==ViewControl.DRAG;
+      if(dragging){
+        if(!manualView.initialized())manualView.capture(sensed==null?pose:sensed);
+        pose=manualView.matrix();
+      }else if(sensed!=null)pose=sensed;
+      if ((tracked||dragging) && now > nextGuide) {
         nextGuide = now + 240000000L;
         int pitch =
             (int) Math.round(Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, -pose[8])))));
@@ -260,6 +304,9 @@ class Session implements SensorEventListener {
                   + Show.FIELD[settings[15]]
                   + " 米 · "
                   + (pitch > 72 && settings[13] == 4 ? "头顶" : pitch < 8 ? "抬高镜头" : "远近多层");
+        if(Density.level(settings)==6)
+          guide=pitch>45?"除夕 · 主花与头顶":"除夕 · 地平线万家齐放";
+        if(dragging)guide="手指视角 · "+guide;
         String hint = guide + "　·　轻触点火";
         if (ready && movie == null)
           ui.runOnUiThread(
@@ -290,7 +337,7 @@ class Session implements SensorEventListener {
       }
       if (!ready) {
         ready = true;
-        ui.update(this, 0, tracked ? "对准天空，轻触点火" : "缺少姿态传感器，仅支持固定画面");
+        ui.update(this, 0, dragging ? "手指拖动烟花视角，轻触点火" : tracked ? "对准天空，轻触点火" : "缺少姿态传感器，可切换手指拖动");
       }
     } catch (Exception e) {
       fail(e);
@@ -334,6 +381,7 @@ class Session implements SensorEventListener {
     try {
       lens.detach();
       m.finish();
+      applyScreenSize();
       ui.runOnUiThread(() -> ui.ask(m));
     } catch (Exception e) {
       m.cleanup();
