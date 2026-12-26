@@ -9,20 +9,43 @@ import java.util.*;
 class Sound extends Mix {
   volatile boolean stopped;
   Thread worker;
-  long epoch;
+  volatile long epoch;
+  volatile AudioTrack activeTrack;
+  volatile int committed;
+  volatile boolean ready;
+  static final int BLOCK=256;
+  // Give the renderer enough time to register a first-visible-frame anchor
+  // before its samples are mixed. This is not distance-dependent delay.
+  static final int GUARD=RATE/100;
 
   Sound(Context c) throws IOException {
     for(int i:SOURCE_IDS)read(i,c.getAssets().open(i+".pcm"));
   }
 
-  @Override
-  void play(float t, int id, float gain, float pan, float speed) {
-    if (gain <= 0) return;
-    super.play(t, id, gain, pan, speed);
-    if (worker == null) {
-      epoch = android.os.SystemClock.elapsedRealtimeNanos() - (long) (t * 1e9);
-      worker = new Thread(this::stream, "FireworkAudio");
-      worker.start();
+  synchronized void prepare(){
+    if(worker!=null||stopped)return;
+    worker=new Thread(this::stream,"FireworkAudio");
+    worker.start();
+  }
+
+  void startAt(long originNanos){
+    committed=0;
+    epoch=originNanos;
+    prepare();
+  }
+
+  // Rendering may stall after reading the frame timestamp. Do not mix
+  // past a frame before its visual events have been enqueued. The small
+  // forward allowance lets the block containing the current onset play now.
+  void commitFrame(float seconds){
+    committed=Math.max(committed,Math.round(seconds*RATE)+BLOCK);
+  }
+
+  void awaitReady(long timeoutMs){
+    long until=android.os.SystemClock.elapsedRealtime()+timeoutMs;
+    while(!ready&&!stopped&&android.os.SystemClock.elapsedRealtime()<until){
+      Thread t=worker;if(t==null||!t.isAlive())return;
+      android.os.SystemClock.sleep(5);
     }
   }
 
@@ -30,50 +53,63 @@ class Sound extends Mix {
     AudioTrack player = null;
     try {
       android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO);
-      int channels = AudioFormat.CHANNEL_OUT_STEREO, format = AudioFormat.ENCODING_PCM_16BIT;
-      int bytes = Math.max(4096, AudioTrack.getMinBufferSize(RATE, channels, format));
-      player =
-          new AudioTrack(
-              AudioManager.STREAM_MUSIC, RATE, channels, format, bytes, AudioTrack.MODE_STREAM);
-      short[] data = new short[1024];
-      int pos = 0;
-      synchronized (this) {
-        if (!events.isEmpty()) pos = events.get(0).start;
+      int channels=AudioFormat.CHANNEL_OUT_STEREO, format=AudioFormat.ENCODING_PCM_16BIT;
+      int min=AudioTrack.getMinBufferSize(RATE,channels,format);
+      int bytes=Math.max(BLOCK*8,min);
+      try{
+        player=new AudioTrack.Builder()
+            .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+            .setAudioFormat(new AudioFormat.Builder().setSampleRate(RATE)
+                .setEncoding(format).setChannelMask(channels).build())
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .setBufferSizeInBytes(bytes)
+            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY).build();
+      }catch(RuntimeException ignored){}
+      if(player==null||player.getState()!=AudioTrack.STATE_INITIALIZED){
+        if(player!=null)player.release();
+        player=new AudioTrack(AudioManager.STREAM_MUSIC,RATE,channels,format,Math.max(4096,bytes),AudioTrack.MODE_STREAM);
       }
+      if(player.getState()!=AudioTrack.STATE_INITIALIZED)return;
+      activeTrack=player;
+      short[] data=new short[BLOCK*2];
+      // Warm up the output route before the first burst, including cold start.
+      player.write(data,0,data.length);
       player.play();
-      while (!stopped) {
-        int now =
-            (int) ((android.os.SystemClock.elapsedRealtimeNanos() - epoch) * RATE / 1000000000L);
-        if (pos < now - RATE / 5) pos = now - 1500;
-        // Do not mix past an event that has yet to reach the render thread.
-        if (pos + 512 > now) {
-          android.os.SystemClock.sleep(3);
-          continue;
+      ready=true;
+      int pos=0;
+      while(!stopped){
+        long start=epoch;
+        if(start==0){
+          Arrays.fill(data,(short)0);
+        }else{
+          int now=(int)((android.os.SystemClock.elapsedRealtimeNanos()-start)*RATE/1000000000L);
+          if(pos<now-RATE/5)pos=Math.max(0,Math.min(committed-BLOCK,now-GUARD-BLOCK));
+          if(pos+BLOCK>committed||pos+BLOCK+GUARD>now){android.os.SystemClock.sleep(2);continue;}
+          render(pos,BLOCK,data);
+          pos+=BLOCK;
         }
-        render(pos, 512, data);
-        int off = 0;
-        while (off < data.length && !stopped) {
-          int wrote = player.write(data, off, data.length - off);
-          if (wrote <= 0) return;
-          off += wrote;
+        int off=0;
+        while(off<data.length&&!stopped){
+          int wrote=player.write(data,off,data.length-off);
+          if(wrote<=0)return;
+          off+=wrote;
         }
-        pos += 512;
       }
-    } catch (RuntimeException e) {
-      android.util.Log.w("Sky", "AudioTrack", e);
-    } finally {
-      if (player != null) player.release();
+    }catch(RuntimeException e){
+      if(!stopped)android.util.Log.w("Sky","AudioTrack",e);
+    }finally{
+      ready=false;activeTrack=null;
+      if(player!=null)player.release();
     }
   }
 
   void close() {
-    stopped = true;
-    if (worker != null)
-      try {
-        worker.join(250);
-      } catch (InterruptedException e) {
-        Thread.currentThread().interrupt();
-      }
+    stopped=true;
+    AudioTrack player=activeTrack;
+    if(player!=null)try{player.pause();player.flush();}catch(RuntimeException ignored){}
+    Thread t=worker;
+    if(t!=null)try{t.interrupt();t.join(500);}catch(InterruptedException e){Thread.currentThread().interrupt();}
   }
 
   void encode(File target, long us, File ambient) throws Exception {

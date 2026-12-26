@@ -23,8 +23,9 @@ class Mix {
     try (DataInputStream in = new DataInputStream(input)) {
       byte[] buf = new byte[in.available()];
       in.readFully(buf);
-      short[] s = samples[id] = new short[buf.length / 2];
-      ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(s);
+      short[] raw = new short[buf.length / 2];
+      ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(raw);
+      short[] s = samples[id] = trimOnset(raw);
       if (id >= 1 && id <= 5) {
         // Spread field-recorded low frequencies across a bank of damped reflections.
         short[] tail = samples[12 + id] = new short[RATE * 3];
@@ -44,6 +45,26 @@ class Mix {
         }
       }
     }
+  }
+
+  // The bundled field recordings/textures have different leading silence.
+  // Remove only the quiet lead-in, keeping 2 ms of pre-onset samples and
+  // a short taper to avoid a discontinuity. Natural attack/tail are retained.
+  static short[] trimOnset(short[] raw) {
+    int peak=0;
+    for(short x:raw)peak=Math.max(peak,Math.abs((int)x));
+    if(peak==0)return raw;
+    float threshold=Math.max(64,peak*.025f);
+    int window=RATE/200, onset=0;
+    for(int i=0;i+window<=raw.length;i+=window){
+      long energy=0;
+      for(int j=i;j<i+window;j++)energy+=(long)raw[j]*raw[j];
+      if(energy>=threshold*threshold*window){onset=i;break;}
+    }
+    int trim=Math.max(0,onset-RATE/500);
+    short[] s=Arrays.copyOfRange(raw,trim,raw.length);
+    if(trim>0)for(int i=0;i<Math.min(RATE/1000,s.length);i++)s[i]=(short)(s[i]*i/(float)(RATE/1000));
+    return s;
   }
 
   void play(float t, int id, float gain, float pan, float speed) {

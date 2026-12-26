@@ -148,14 +148,14 @@ final class CityLayer {
     }
     void audio(float now) {
       if(audioPlayed || !audible || show.sound==null || show.volume<=0)return;
-      float arrival=time+distance/343f;
+      float arrival=time;
       if(now>=arrival) {
         audioPlayed=true;
         if(now-arrival>.65f || lastAudio>=8)return; // bound simultaneous distant reports
         float pan=(show.m[0]*x+show.m[3]*y+show.m[6]*z)/distance;
         float gain=show.volume*audioGain*transmission*(.11f+.05f*phase)
             * Math.min(1,(float)Math.sqrt(240/distance));
-        show.sound.play(now,audioId,gain,Math.max(-.92f,Math.min(.92f,pan)),speed);
+        show.audioCue(AudioTiming.at(show.opt,now,distance),audioId,gain,Math.max(-.92f,Math.min(.92f,pan)),speed);
         lastAudio++;
       }
     }
@@ -193,7 +193,7 @@ final class CityLayer {
     for (Iterator<Burst> it=bursts.iterator();it.hasNext();) {
       Burst b=it.next();
       float keep=b.life;
-      if(b.audible)keep=Math.max(keep,b.distance/343f+.7f);
+      if(b.audible)keep=Math.max(keep,AudioTiming.travel(show.opt,b.distance)+.7f);
       if(b.hazeSource && show.smokeMode>0)keep=Math.max(keep,show.smokeMode==2?10f:6.5f);
       if(b.age(now)>keep)it.remove();
     }

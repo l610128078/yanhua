@@ -11,7 +11,7 @@ import android.widget.*;
 public class Options extends Activity {
   static String[] labels = {
     "花型", "编排", "主花距离", "配色", "燃放节奏", "拖尾", "音效", "风向", "取景", "方向校正", "镜像", "绽放直径", "火星粗细", "方位",
-    "主花仰角", "燃放半径", "", "", "真实烟雾", "麦克风录音", "烟花秀", "烟花密集度", "视角控制", "画质"
+    "主花仰角", "燃放半径", "", "", "真实烟雾", "麦克风录音", "烟花秀", "烟花密集度", "视角控制", "画质", "声画同步"
   };
   static String[][] choices = {
     Flowers.names,
@@ -29,9 +29,9 @@ public class Options extends Activity {
     {"纤细 · 0.90×", "原版 · 1.00×", "自然 · 1.35×", "丰厚 · 1.60×", "浓烈 · 1.85×"},
     {"正前方", "90° 扇形", "180° 半环", "360° 环绕", "360° 环绕＋头顶"},
     {"随距离自动", "60° 高空", "75° 近顶", "90° 正上方"},
-    {"关闭 · 仅主花编排", "方圆 300 米", "方圆 500 米", "方圆 800 米", "方圆 1200 米", "方圆 1600 米"}, {}, {}, {"关闭", "自然", "浓郁"}, {"关闭（仅烟花声）", "开启（录像混入环境声）"}, {}, Density.names, {"跟随手机", "手指拖动"}, Quality.names
+    {"关闭 · 仅主花编排", "方圆 300 米", "方圆 500 米", "方圆 800 米", "方圆 1200 米", "方圆 1600 米"}, {}, {}, {"关闭", "自然", "浓郁"}, {"关闭（仅烟花声）", "开启（录像混入环境声）"}, {}, Density.names, {"跟随手机", "手指拖动"}, Quality.names, AudioTiming.names
   };
-  static int[] def = {0, 1, 1, 0, 1, 1, 2, 0, 0, 0, 0, 2, 2, 4, 0, 4, 0, 0, 0, 0, 0, Density.DEFAULT, ViewControl.PHONE, Quality.STANDARD};
+  static int[] def = {0, 1, 1, 0, 1, 1, 2, 0, 0, 0, 0, 2, 2, 4, 0, 4, 0, 0, 0, 0, 0, Density.DEFAULT, ViewControl.PHONE, Quality.STANDARD, AudioTiming.SYNC};
 
   static int[] load(Context c) {
     int[] a = def.clone();
@@ -112,8 +112,7 @@ public class Options extends Activity {
 
   FlowerPreview activePreview;
   Dialog flowerDialog;
-  FlowerAudition audition;
-  void stopAudition(){if(audition!=null){audition.stop();audition=null;}}
+  void stopAudition(){if(activePreview!=null)activePreview.stopAudio();}
   void previewFlower(int id,int[] a){
     if(flowerDialog!=null)flowerDialog.dismiss();
     Dialog dialog=new Dialog(this,android.R.style.Theme_Material_NoActionBar);
@@ -140,7 +139,7 @@ public class Options extends Activity {
     controls.addView(badge);
     ScrollView details=new ScrollView(this);
     details.setFillViewport(true);
-    TextView desc=row(FlowerInfo.describe(id)+"\n\n声音："+FlowerAudio.get(id).description+"。\n预览默认没有声音，想听可以点试听。正式燃放时，烟花越远，声音来得越慢。预览不会改变你的选择。",15,0xffe0e5f1);
+    TextView desc=row(FlowerInfo.describe(id)+"\n\n声音："+FlowerAudio.get(id).description+"。\n预览默认没有声音，想听可以点试听。试听会跟着当前画面演示；选了真实声速时，远处烟花会晚一些响。预览不会改变你的选择。",15,0xffe0e5f1);
     if(compact)desc.setPadding(dp(8),dp(5),dp(8),dp(5));
     details.addView(desc);
     controls.addView(details,split?new LinearLayout.LayoutParams(-1,0,1):
@@ -148,7 +147,7 @@ public class Options extends Activity {
     LinearLayout actions=new LinearLayout(this);
     TextView replay=row("重播",15,0xffffcb88), listen=row("试听音效",15,0xffffcb88), close=row("返回选择",15,0xff141a28);
     replay.setPadding(dp(8),dp(13),dp(8),dp(13));listen.setPadding(dp(8),dp(13),dp(8),dp(13));close.setPadding(dp(8),dp(13),dp(8),dp(13));
-    listen.setGravity(17);listen.setOnClickListener(v->{stopAudition();preview.replay();audition=new FlowerAudition(this,id);});
+    listen.setGravity(17);listen.setOnClickListener(v->{preview.listen();});
     close.setGravity(17);close.setBackground(bg(0xffffcb88,dp(18)));
     replay.setOnClickListener(v->{stopAudition();preview.replay();});
     close.setOnClickListener(v->dialog.dismiss());

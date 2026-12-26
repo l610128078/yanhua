@@ -58,7 +58,11 @@ class Show {
   }
 
   final float[] origin;
-  final Sound sound;
+  Sound sound;
+  float audioOffset; // preview starts partway through the lift; recordings use zero
+  void audioCue(float at,int id,float gain,float pan,float speed){
+    if(sound!=null&&gain>0)sound.play(Math.max(0,at-audioOffset),id,gain,pan,speed);
+  }
   static final int[] colors = {
     0xffbe74, 0x799cff, 0xff2641, 0x48ffc3, 0xffe2aa, 0xff9461, 0xffedd9
   };
@@ -149,6 +153,8 @@ class Show {
     float[] star, child;
     final float[] curlNow=new float[3],curlBefore=new float[3];
     boolean pop, up, crack;
+    boolean mainAudio,secondaryAudio;
+    float mainAudioAnchor;
     float distance, delay, lean;
     float crackDelay, rate;
     int boom,cueIndex;
@@ -307,6 +313,19 @@ class Show {
       }
     }
 
+    void scheduleCues(float visual,int from,int to,float gain,float pan){
+      if(from>=to)return;
+      float anchor=AudioTiming.at(opt,visual,distance);
+      float firstDelay=audioProfile.burst[from].delay;
+      for(int ix=from;ix<to;ix++){
+        FlowerAudio.Cue cue=audioProfile.burst[ix];
+        if(ix>0&&(scale<.35f||distance>1150)&&ix%2==0)continue;
+        float variation=ix==0?1f:transmission;
+        float cuePan=Math.max(-.92f,Math.min(.92f,pan+(ix==0?0:(ix%2==0?-.08f:.08f))));
+        audioCue(anchor+cue.delay-firstDelay,cue.id,gain*cue.gain*variation,cuePan,rate*cue.speed);
+      }
+    }
+
     void draw(float now) {
       float t = now - time;
 
@@ -319,22 +338,25 @@ class Show {
               * (coverage >= 3 ? .68f : opt[1] == 2 ? .74f : .91f);
       if (field > 0) gain *= scale * transmission * (coverage >= 3 ? .78f : .86f);
       if(density>=4)gain*=density==5?.69f:.83f;
-      if(sound!=null && !up && t>=-delay+(float)Math.hypot(x,y)/343){
-        up=true;
-        if(scale>=.55f && (coverage<3||lean>1||Math.hypot(x,y)<5))
-          sound.play(now,audioProfile.lift,gain*audioProfile.liftGain,pan,rate*audioProfile.liftRate);
-      }
-      float arrival=distance/343;
-      // Dispatch each visual-type-specific cue at its own arrival time, sampling
-      // current orientation instead of fixing all future sounds at the main burst.
-      if(sound!=null)while(cueIndex<audioProfile.burst.length &&
-          t>=arrival+audioProfile.burst[cueIndex].delay){
-        int ix=cueIndex++;
-        FlowerAudio.Cue cue=audioProfile.burst[ix];
-        if(ix>0&&(scale<.35f||distance>1150)&&ix%2==0)continue;
-        float variation=ix==0?1f:transmission;
-        float cuePan=Math.max(-.92f,Math.min(.92f,pan+(ix==0?0:(ix%2==0?-.08f:.08f))));
-        sound.play(now,cue.id,gain*cue.gain*variation,cuePan,rate*cue.speed);
+      if(sound!=null && volume>0){
+        // Anchor to the frame that actually shows the transition, including
+        // irregular camera frames. Schedule the whole cue group immediately;
+        // delayed cues are NOT quantized to a later rendering callback.
+        if(!up){
+          up=true;
+          if(t<0 && scale>=.55f && (coverage<3||lean>1||Math.hypot(x,y)<5))
+            audioCue(AudioTiming.at(opt,now,(float)Math.hypot(x,y)),audioProfile.lift,
+                gain*audioProfile.liftGain,pan,rate*audioProfile.liftRate);
+        }
+        int secondary=AudioTiming.secondaryIndex(type);
+        if(!mainAudio&&t>=0){
+          mainAudio=true;mainAudioAnchor=now;
+          scheduleCues(now,0,Math.min(secondary,audioProfile.burst.length),gain,pan);
+        }
+        if(!secondaryAudio&&secondary<audioProfile.burst.length&&t>=splitTime(type)){
+          secondaryAudio=true;
+          scheduleCues(Math.max(now,mainAudioAnchor+splitTime(type)),secondary,audioProfile.burst.length,gain,pan);
+        }
       }
       if (t > 5.8f) return;
       if (t < 0) {
@@ -911,7 +933,7 @@ class Show {
     maxTrail = Math.max(2, (Quality.trailBudget(quality)-(city==null?0:city.lastPoints)) / Math.max(1, active) - 3);
     for (Iterator<Shell> it = shells.iterator(); it.hasNext(); ) {
       Shell s = it.next();
-      if (t - s.time > Math.max(smokeMode==0?5.8:smokeLife(), s.distance / 343 + s.audioProfile.lastDelay + .25)) it.remove();
+      if (t - s.time > Math.max(smokeMode==0?5.8:smokeLife(), AudioTiming.travel(opt,s.distance) + s.audioProfile.lastDelay + .25)) it.remove();
       else s.draw(t);
     }
     int n = points.position() / 8;

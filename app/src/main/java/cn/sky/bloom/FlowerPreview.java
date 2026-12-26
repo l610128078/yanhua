@@ -9,18 +9,21 @@ import javax.microedition.khronos.opengles.GL10;
 import javax.microedition.khronos.egl.EGLConfig;
 import static android.opengl.GLES20.*;
 
-/** Silent, isolated one-flower preview. Uses the same Show and light shader as the AR scene. */
+/** Isolated one-flower preview. The optional audition shares the scene timing and shader. */
 final class FlowerPreview extends GLSurfaceView {
   private final Handler ui=new Handler(Looper.getMainLooper());
-  private boolean attached,playing,enabled=true;
+  private volatile boolean attached,playing,enabled=true;
+  private final Context app;
+  private final int volume;
   private final Demo renderer;
   private final Runnable tick=new Runnable(){public void run(){
     if(!playing)return;requestRender();ui.postDelayed(this,33);
   }};
   FlowerPreview(Context c,int[] options,int flower){
     super(c);
+    app=c.getApplicationContext();volume=options[6];
     setEGLContextClientVersion(2);
-    renderer=new Demo(FlowerInfo.previewOptions(options,flower),flower);
+    renderer=new Demo(FlowerInfo.previewOptions(options,flower),flower,volume);
     setRenderer(renderer);
     setRenderMode(RENDERMODE_WHEN_DIRTY);
     setContentDescription("单朵烟花动态预览，自动循环");
@@ -35,15 +38,36 @@ final class FlowerPreview extends GLSurfaceView {
   }
   private void stop(){
     if(!playing)return;
-    playing=false;ui.removeCallbacks(tick);super.onPause();
+    playing=false;ui.removeCallbacks(tick);renderer.stopAudio();super.onPause();
   }
-  void replay(){queueEvent(()->renderer.reset());requestRender();}
+  void replay(){queueEvent(()->renderer.reset(null));requestRender();}
+  void stopAudio(){renderer.stopAudio();}
+  void listen(){
+    if(volume==0){android.widget.Toast.makeText(getContext(),"烟花音效已关闭，可先在设置里开启。",android.widget.Toast.LENGTH_SHORT).show();return;}
+    queueEvent(()->{
+      if(!playing||!attached||!enabled)return;
+      Sound audio=null;
+      try{
+        audio=new Sound(app);
+        if(!playing||!attached||!enabled){audio.close();return;}
+        audio.prepare();audio.awaitReady(250);
+        if(!playing||!attached||!enabled){audio.close();return;}
+        renderer.reset(audio);
+      }catch(Exception e){if(audio!=null)audio.close();android.util.Log.w("Sky","花型试听不可用",e);}
+    });
+    requestRender();
+  }
   static final class Demo implements Renderer {
-    final int[] options;final int id;
+    final int[] options;final int id,volume;
+    volatile Sound audition;
     Show show;float[] pose;float fx,fy,startAt,duration;
     long start;int program,width=1,height=1;
-    Demo(int[] options,int id){this.options=options;this.id=id;}
-    void reset(){
+    Demo(int[] options,int id,int volume){this.options=options;this.id=id;this.volume=volume;}
+    synchronized void stopAudio(){Sound old=audition;audition=null;if(old!=null)old.close();}
+    synchronized void reset(Sound audio){
+      stopAudio();
+      options[6]=audio==null?0:volume;
+      audition=audio;
       pose=Show.upright(0,Show.elevation(options));
       show=new Show(options,pose,null);
       show.random.setSeed(6031L+id*11);
@@ -55,17 +79,22 @@ final class FlowerPreview extends GLSurfaceView {
       fx=Math.min(fx,fit*Math.min(1f,height/(float)width));fy=fx*width/Math.max(1f,height);
       startAt=Math.max(0,h.time-.65f);
       duration=h.time-startAt+h.life+.35f;
+      if(audio!=null){
+        show.sound=audio;show.audioOffset=startAt;
+        duration=Math.max(duration,h.time-startAt+AudioTiming.travel(options,h.distance)+h.audioProfile.lastDelay+3.5f);
+      }
       start=SystemClock.elapsedRealtimeNanos();
+      if(audio!=null)audio.startAt(start);
     }
     @Override public void onSurfaceCreated(GL10 gl,EGLConfig config){
       program=Lens.lightProgram();
       glClearColor(.016f,.028f,.068f,1);glEnable(GL_BLEND);glBlendFunc(GL_ONE,GL_ONE);
     }
-    @Override public void onSurfaceChanged(GL10 gl,int w,int h){width=w;height=h;glViewport(0,0,w,h);reset();}
+    @Override public void onSurfaceChanged(GL10 gl,int w,int h){width=w;height=h;glViewport(0,0,w,h);reset(null);}
     @Override public void onDrawFrame(GL10 gl){
-      if(show==null)reset();
+      if(show==null)reset(null);
       float time=(SystemClock.elapsedRealtimeNanos()-start)*1e-9f;
-      if(time>=duration){reset();time=0;}
+      if(time>=duration){reset(null);time=0;}
       int count=show.frame(startAt+time,pose,fx,fy);
       glClear(GL_COLOR_BUFFER_BIT);glUseProgram(program);
       glUniform1f(glGetUniformLocation(program,"w"),width*.5f);
@@ -75,6 +104,7 @@ final class FlowerPreview extends GLSurfaceView {
         Lens.attr(program,"delta",show.points,6,2,32);
         glDrawArrays(GL_POINTS,0,count);
       }
+      Sound audio=audition;if(audio!=null)audio.commitFrame(time);
     }
   }
 }

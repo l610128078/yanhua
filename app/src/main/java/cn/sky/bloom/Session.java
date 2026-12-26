@@ -320,7 +320,14 @@ class Session implements SensorEventListener {
       int n = 0;
       if (movie != null) {
         if (start == 0) {
+          // Prepare the output route before the first recorded frame. A device
+          // without a working audio route must never block the camera.
+          if(settings[6]>0&&!movie.audio.ready&&now<movie.audioWaitUntil){
+            lens.draw(false,null,0,0);
+            return;
+          }
           start = now;
+          movie.audio.startAt(start);
           if(movie.micRequested && !movie.startMic()) ui.runOnUiThread(()->android.widget.Toast.makeText(ui,"麦克风不可用，将仅录制烟花音效",android.widget.Toast.LENGTH_LONG).show());
           show = new Show(settings, pose, movie.audio);
         }
@@ -333,6 +340,7 @@ class Session implements SensorEventListener {
       }
       lens.draw(false, show, n, 0);
       if (movie != null) {
+        movie.audio.commitFrame((now-start)*1e-9f);
         movie.drain(false);
         lens.draw(true, show, n, now - start + 1000000000L);
         if (now - start > 180000000000L) stop();

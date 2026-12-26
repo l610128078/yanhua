@@ -5,7 +5,7 @@ src=app/src/main/java/cn/sky/bloom
 mkdir -p out/check
 compiler=(javac)
 if [[ -n "${ECJ_JAR:-}" ]]; then compiler=(java -jar "$ECJ_JAR" -17 -proc:none); fi
-"${compiler[@]}" -encoding UTF-8 -d out/check "$src"/{Framing,Show,Flowers,Release,Mix,Presets,MicMix,Realism,FlowerInfo,Density,FlowerAudio,SettingHelp,UpdateNetwork,CityLayer,IntensityPreset,ViewControl,ScreenLayout,Quality}.java tests/*.java
+"${compiler[@]}" -encoding UTF-8 -d out/check "$src"/{Framing,Show,Flowers,Release,Mix,Presets,MicMix,Realism,FlowerInfo,Density,FlowerAudio,SettingHelp,UpdateNetwork,CityLayer,IntensityPreset,ViewControl,ScreenLayout,Quality,AudioTiming}.java tests/*.java
 java -cp out/check cn.sky.bloom.FramingCheck
 java -cp out/check cn.sky.bloom.Check
 java -cp out/check cn.sky.bloom.DomeCheck
@@ -28,3 +28,4 @@ java -cp out/check cn.sky.bloom.QualityCheck
 java -cp out/check cn.sky.bloom.BottomDockCheck
 java -cp out/check cn.sky.bloom.MidsummerCheck
 java -cp out/check cn.sky.bloom.LandscapeCheck
+java -cp out/check cn.sky.bloom.AudioSyncCheck
