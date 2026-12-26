@@ -8,6 +8,7 @@ class ViewControlCheck {
   ok(ViewControl.mode(option)==ViewControl.PHONE,"legacy sensor default");
   option[22]=1;
   ok(ViewControl.mode(option)==ViewControl.DRAG,"persisted setting");
+  option=java.util.Arrays.copyOf(option,47);
   IntensityPreset.apply(option,IntensityPreset.HOT);
   ok(option[22]==1,"intensity must not change view preference");
   ViewControl v=new ViewControl();

@@ -338,15 +338,27 @@ public class Main extends Activity implements SurfaceHolder.Callback {
     }
   }
 
+  /** Only decorative surfaces fade; controls keep their full hitboxes and text. */
+  void overlayProminence(boolean on) {
+    int surface=ScreenLayout.overlaySurface(on);
+    for(TextView chip:new TextView[]{zoomLabel,viewModeLabel}) {
+      chip.setBackground(new InsetDrawable(Options.bg(surface,dp(24)),dp(3),dp(7),dp(3),dp(7)));
+      chip.setShadowLayer(on?dp(2):0,0,0,0xcc000000);
+    }
+    status.setBackground(Options.bg(surface,dp(32)));
+    status.setShadowLayer(on?dp(2):0,0,0,0xcc000000);
+    GradientDrawable g=Options.bg(ScreenLayout.shutterSurface(on),dp(60));
+    g.setStroke(dp(ScreenLayout.shutterStrokeWidth(on)),ScreenLayout.shutterStroke(on));
+    shutter.setBackground(g);
+  }
+
   void style(boolean on) {
     recording = on;
     if(!on)hideOpeningGuide();
     Orientation.apply(this, on);
     settings.setVisibility(on ? 4 : 0);
     if(positionLabel!=null){positionLabel.setVisibility(on?4:0);positionLabel.setEnabled(!on&&!busy);}
-    GradientDrawable g = Options.bg(on ? 0xffdb394d : 0xffffc57c, dp(60));
-    g.setStroke(dp(4), 0xeeffffff);
-    shutter.setBackground(g);
+    overlayProminence(on);
     shutter.setTextColor(on ? -1 : 0xff221623);
     shutter.setText(on ? (session!=null&&session.demonstrating?"停止":"结束") : "点火");
     if (on) {
@@ -477,6 +489,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
       session = null;
     }
     recording = false;
+    overlayProminence(false);
     hideOpeningGuide();
     dragGesture.clear();
     shutter.setEnabled(false);

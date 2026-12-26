@@ -565,7 +565,7 @@ public class Options extends Activity {
     quickTitle.setTypeface(null,Typeface.BOLD);
     quickTitle.setPadding(0,0,0,dp(6));
     quick.addView(quickTitle);
-    TextView quickHelp=row("同时调整密集度、节奏、编排、方位和半径；退出当前烟花秀主题，其他设置不变。",14,0xffc5cde2);
+    TextView quickHelp=row("最热闹：地空同放，近景密集，500% 全城密度，远景最远 3200 米。标准：恢复日常编排。两种模式都会退出当前烟花秀主题，保留花型、画质、声音、录像和视角；实际密度受画质限制。",14,0xffc5cde2);
     quickHelp.setPadding(0,0,0,dp(10));
     quick.addView(quickHelp);
     LinearLayout quickButtons=new LinearLayout(this);
@@ -585,7 +585,6 @@ public class Options extends Activity {
     quickCard.bottomMargin=dp(8);
     settingsHome.addView(quick,quickCard);
     Runnable refreshQuick=()->{
-      quick.setVisibility(GroundShow.mode(a)==GroundShow.ONLY?View.GONE:View.VISIBLE);
       int mode=IntensityPreset.state(a);
       quickTitle.setText("一键燃放模式 · "+IntensityPreset.label(mode));
       hottest.setText((mode==IntensityPreset.HOT?"✓  ":"")+"最热闹\n除夕万家齐放");
@@ -596,8 +595,8 @@ public class Options extends Activity {
       standard.setTextColor(mode==IntensityPreset.STANDARD?0xff151a29:0xffe0e5f1);
       hottest.setSelected(mode==IntensityPreset.HOT);
       standard.setSelected(mode==IntensityPreset.STANDARD);
-      hottest.setContentDescription("最热闹，除夕万家齐放，密集节奏、盛典、1600米全环"+(mode==IntensityPreset.HOT?"，已选择":""));
-      standard.setContentDescription("标准，正常密集度、标准节奏、热闹编排、1200米全环"+(mode==IntensityPreset.STANDARD?"，已选择":""));
+      hottest.setContentDescription("最热闹，地空同放、近景环绕密集、500% 全城密度、1600米主区、3200米城市远景、360°环绕加头顶；实际密度受画质限制"+(mode==IntensityPreset.HOT?"，已选择":""));
+      standard.setContentDescription("标准，原有编排、自然近景和密集度、标准节奏、热闹编排、1200米全环"+(mode==IntensityPreset.STANDARD?"，已选择":""));
     };
     TextView[] categoryDetails=new TextView[settingsPages.length];
     for(int k=0;k<categoryDetails.length;k++)categoryDetails[k]=categoryCard(settingsHome,k);

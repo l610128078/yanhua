@@ -49,6 +49,11 @@ final class ScreenLayout {
       }
     }
   }
+  // Nonessential live chrome becomes quieter without reducing touch targets or text contrast.
+  static int overlaySurface(boolean live){return live?0x770b0e19:0x990b0e19;}
+  static int shutterSurface(boolean live){return live?0xe6b83046:0xffffc57c;}
+  static int shutterStroke(boolean live){return live?0xd9ffffff:0xeeffffff;}
+  static int shutterStrokeWidth(boolean live){return live?3:4;}
   static int settingsWidth(int widthDp){return Math.min(Math.max(1,widthDp),680);}
   static boolean splitPreview(int widthDp,int heightDp){return widthDp>=500&&widthDp>heightDp*1.15f&&heightDp<620;}
   static int flowerColumns(int widthDp){return widthDp<330?2:widthDp>=750?8:4;}
