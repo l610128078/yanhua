@@ -23,10 +23,11 @@ final class ScreenLayout {
     double scale=Math.min(maxW/(double)Math.max(1,w),maxH/(double)Math.max(1,h));
     return new int[]{Math.max(1,Math.min(maxW,(int)Math.round(w*scale))),Math.max(1,Math.min(maxH,(int)Math.round(h*scale)))};
   }
-  static int[] recordSize(int w,int h){
+  static int[] recordSize(int w,int h){return recordSize(w,h,1280);}
+  static int[] recordSize(int w,int h,int edge){
     float ratio=w/(float)Math.max(1,h);
-    int rw=ratio>=1?1280:Math.max(160,Math.round(1280*ratio/16)*16);
-    int rh=ratio>=1?Math.max(160,Math.round(1280/ratio/16)*16):1280;
+    int rw=ratio>=1?edge:Math.max(160,Math.round(edge*ratio/16)*16);
+    int rh=ratio>=1?Math.max(160,Math.round(edge/ratio/16)*16):edge;
     return new int[]{rw,rh};
   }
   static void screenPose(float[] raw,int rotation,float[] out){

@@ -133,7 +133,7 @@ class Lens {
   void configureFrame(int w,int h,int rotation,int[] opt){
     frame=new Framing(w,h,cameraWidth,cameraHeight,(rotation+90*opt[9])%360,cameraFocal,opt[8]==1,opt[10]==1);
     fx=frame.fx;fy=frame.fy;
-    int[] size=ScreenLayout.recordSize(frame.width,frame.height);
+    int[] size=ScreenLayout.recordSize(frame.width,frame.height,Quality.recordingEdge(Quality.level(opt)));
     vw=size[0];vh=size[1];
     quad.clear();quad.put(frame.corners);quad.flip();
   }

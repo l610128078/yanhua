@@ -123,7 +123,8 @@ final class CityLayer {
       }
       float fall=(kind==2?2.9f:1.7f)*t*t;
       float drift=(show.wind+.9f)*t*.38f;
-      for(int j=0;j<n;j++) {
+      int step=Quality.cityStep(show.quality,distance,bound);
+      for(int j=0;j<n;j+=step) {
         int i=j*5;
         float a=t/(life*stars[i+3]);
         if(a>=1)continue;
@@ -136,7 +137,9 @@ final class CityLayer {
         float spark=kind==0?1.45f:1.38f;
         float df=.052f*2.65f*(1-f);
         show.stroke(px,py,pz,spark,color,1.65f*v,0,vx*df,vy*df,vz*df-.12f*t);
-        if(n>13 && j%2==0 && t>.10f) {
+        boolean tail=show.quality==Quality.HIGH?n>5&&j%2==0:
+            show.quality==Quality.LOW?n>19&&j%3==0:n>13&&j%2==0;
+        if(tail && t>.10f) {
           float previous=1-(float)Math.exp(-2.65f*Math.max(0,t-.11f*show.tail));
           show.stroke(x+vx*previous+drift*show.origin[0],y+vy*previous+drift*show.origin[3],
               z+vz*previous-fall, .82f, Realism.tailColor(color,.4f), .52f*v,0,vx*df,vy*df,vz*df);
@@ -167,7 +170,7 @@ final class CityLayer {
       float opacity=(show.smokeMode==2?.12f:.07f)*decay*transmission;
       show.cloud(x+drift*show.origin[0],y+drift*show.origin[3],z+t*.6f,
           radius*.66f+12+t*3f,color,opacity,phase);
-      show.cloud(x+radius*.36f+drift*show.origin[0],y-radius*.25f+drift*show.origin[3],z+t*.9f-4,
+      if(show.quality!=Quality.LOW)show.cloud(x+radius*.36f+drift*show.origin[0],y-radius*.25f+drift*show.origin[3],z+t*.9f-4,
           radius*.73f+8+t*2.7f,color,opacity*.71f,1-phase);
     }
   }
@@ -224,19 +227,20 @@ final class CityLayer {
       float strength=(show.smokeMode==2?.30f:.16f)*h;
       float drift=show.wind*2;
       show.cloud(x+drift*show.origin[0],y+drift*show.origin[3],8,bound*.115f,color,strength,(i*.137f)%1);
-      show.cloud(x*.91f,y*.91f,bound*.045f,bound*.085f,color,strength*.62f,(i*.293f)%1);
+      if(show.quality!=Quality.LOW)show.cloud(x*.91f,y*.91f,bound*.045f,bound*.085f,color,strength*.62f,(i*.293f)%1);
     }
     for(Burst b:bursts)b.smoke(now);
   }
 
   void lights(float now) {
     int start=show.points.position()/8;
+    int budget=show.quality==Quality.LOW?9000:MAX_POINTS;
     visible=0;visibleFar=0;
     for(Burst b:bursts)if(b.live(now) && b.visible()){
       visible++;if(b.far())visibleFar++;
       // Reserve enough of the original 70k-point budget for detailed foreground
       // flowers. A single low-cost burst can contribute at most 42 points.
-      if(show.points.position()/8-start+45<=MAX_POINTS)b.render(now);
+      if(show.points.position()/8-start+45<=budget)b.render(now);
     }
     lastPoints=show.points.position()/8-start;
   }
