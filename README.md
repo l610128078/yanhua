@@ -4,7 +4,7 @@
 
 **Android 10+ · Java · Camera2 · OpenGL ES 2.0 · 拍摄可离线**
 
-[下载 v1.7.1 签名 APK](https://github.com/l610128078/yanhua/raw/main/downloads/SkyBloom-1.7.1.apk) · [带声音的离线演示](https://github.com/l610128078/yanhua/raw/main/downloads/SkyBloom-1.5-Preview.mp4) · [项目交接与验收](HANDOVER.md) · [版本记录](CHANGELOG.md)
+[下载 v1.8.4 签名 APK](https://github.com/l610128078/yanhua/releases/tag/v1.8.4) · [带声音的离线演示](https://github.com/l610128078/yanhua/raw/main/downloads/SkyBloom-1.5-Preview.mp4) · [项目交接与验收](HANDOVER.md) · [版本记录](CHANGELOG.md)
 
 <img src="app/src/main/assets/author.jpg" width="56" alt="作者头像">
 
@@ -14,7 +14,7 @@
 
 v1.6 起，在设置页点击「检查更新」查看版本和更新内容。相机就绪且空闲时尝试自动检查，成功后 6 小时内不重复自动请求。检测到更高版本时可以直接下载到系统下载目录，或选择浏览器下载。下载后由你确认安装。更新检查访问 GitHub，拍摄和相册视频不会上传。v1.5 及更早版本请先手动安装最新版。
 
-## v1.8.4 候选版（可覆盖安装）
+## v1.8.4 正式版（可覆盖安装）
 
 - 48 种花型拥有各自的专属组合音效，长按预览可试听。极密和满天模式加强中远景可见度与高低层次。
 - 六档独立烟花密集度：零星到满天，控制同时绽放数量而非单纯加快节奏。修复绽放前亮点，花型页常驻长按提示。
@@ -24,7 +24,7 @@ v1.6 起，在设置页点击「检查更新」查看版本和更新内容。相
 - 「真实烟雾」关闭、自然、浓郁三档，烟雾随风漂移、消散。仲夏花火夜增加彩烟开场。
 - 「麦克风录音」默认关闭，开启并授予权限后，录像会混入现实现场声音；不做后台录音，不上传。建议使用耳机防止扬声器声音重复收录。
 
-[候选签名 APK](downloads/SkyBloom-1.8.4.apk)；正式在线更新仍为 1.7.1，等待发布确认。
+[本版签名 APK](downloads/SkyBloom-1.8.4.apk)；详见本版 Release 发布页。
 
 ## 48 种花型
 
@@ -71,4 +71,4 @@ bash scripts/check.sh
 - [提交问题](https://github.com/l610128078/yanhua/issues/new/choose)时请附机型、Android 版本与复现步骤，并遮盖隐私。
 - [Android 构建](https://github.com/l610128078/yanhua/actions/workflows/android.yml)配置为主分支推送、PR 和手动触发。CI 仅生成调试包。
 - [文件校验值](SHA256SUMS)对应 v1.2 至 v1.7.1 下载文件。源码、音频来源见 [交接文档](HANDOVER.md#资源与权限)。
-- 项目源码尚未指定对外授权协议。音效与 Gradle Wrapper 按各自来源条款使用。
+- **项目许可：** 软件采用 [PolyForm Noncommercial 1.0.0](LICENSE)，原创文档及原创演示素材采用 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)。允许非商业使用、学习、复制、修改、非商业再分发和二创；发布衍生作品必须保留 [作者署名与原项目链接（NOTICE）](NOTICE) 及相关许可证声明。商业用途须事先取得原作者另行授权。第三方资源仍依照[各自原许可](THIRD_PARTY_NOTICES.md)。由于限制商用，本项目为源代码可见的非商业许可项目，并非 OSI 定义的开放源代码许可。
