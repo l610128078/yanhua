@@ -1,6 +1,16 @@
 # 天幕烟花 Android 开发交接
 
-基线为 [l610128078/yanhua](https://github.com/l610128078/yanhua) 的 [v1.2 源码导入提交](https://github.com/l610128078/yanhua/commit/5880a6c32c199e9bf775ad2171304bc330e02bdc)。后续工程配置和交接文档以 main 为准。应用包名 cn.sky.bloom，v1.9.1 正式版，versionCode 21，最低 API 29，目标 API 35。项目无服务器、无账号体系，不依赖其他项目。
+维护仓库为 l610128078/yanhua，当前正式版 **v1.12.3（versionCode 30）**，应用包名 cn.sky.bloom，最低 API 29、目标 API 35。无账号、无需独立服务器。下方较早版本小节仅用于回溯，当前源码及本节优先。
+
+## 最新交接（2026-12-26）
+
+- v1.12.3 已正式发布：[Release](https://github.com/l610128078/yanhua/releases/tag/v1.12.3)；已核对源码检查点 `37221321ceab3b403e340d34f9b7a5bcd233c0dd` 与 APK SHA-256 `45bcb5519cddaf1b125e9823baed995c50b7a70d30a5c4911585b68c30826a99`。下版 versionCode 至少 31。
+- 现有48种空中、32种地面花型，远近分层与独立音效，画质、密集度预设、陀螺仪/拖动视角、平板布局、首秀及抬头提示、七类设置。1.12.3 修复江边和主题编排的实际360°全环/头顶覆盖；优化视角/粒子计算、GL 查找、三角函数和集合压缩，无新画质降低。
+- 34组回归通过；9个固定种子场景的粒子数、缓冲区和音效哈希一致；CPU基准改善约2–10%，未实测实体机帧率/录像或境内网络。
+- 已知未改：最热闹预设 HOT 的强度为400%，未强制全部远景扩展、地面+空中和近景密度，不是所有选项的最高组合；若用户要求增强，需要保留画质选择，新增预设完整性测试。
+- 软件许可证 PolyForm Noncommercial 1.0.0，原创资料 CC BY-NC 4.0；不能称 OSI 意义开源。保留 NOTICE、第三方许可。
+- 现有正式 PKCS12 别名 sky；作者私有备份文件名 SkyBloom-Preview.p12、SkyBloom-Recovery.txt，绝不要提交或打印内容。证书摘要见下表。
+- 分别走开发、精确提交检查、独立审查、正常受保护主分支 PR、正式签名、GitHub Release、实际下载验证及签名 update.properties 更新。不要把调试签名用于正式包，不要绕过 branch rules。详见当前仓库脚本和后续版本记录。
 
 ## 接手后先做什么
 
@@ -48,16 +58,16 @@ adb install -r out/update.apk
 |---|---|
 | 维护分支 | main |
 | 密钥容器和别名 | PKCS12，sky |
-| v1.2 至 v1.7.1 证书 SHA-256 | 45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211 |
+| 正式发布证书 SHA-256 | 45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211 |
 | v1.2 APK SHA-256 | 00d2a28dbc774816f97cf36a3b8e3139fdbf6fa68c4d16c61865f21521f5e321 |
 
 - 密钥和口令由所有者私下保管。口令与容器分开备份，切勿写进源码、工单、构建日志或压缩包。调试包与基线签名不同。遇到 INSTALL_FAILED_UPDATE_INCOMPATIBLE 时先检查包名和签名，避免直接卸载导致设置丢失。
-- 修改 app/build.gradle 的 versionCode 和 versionName。下一版 versionCode 至少为 15。跑回归、检查升级和相册视频，再更新 CHANGELOG。通过 apksigner verify --print-certs 核对证书，用 sha256sum 核对文件。
+- 修改 app/build.gradle 的 versionCode 和 versionName。下一版 versionCode 至少为 31。跑回归、检查升级和相册视频，再更新 CHANGELOG。通过 apksigner verify --print-certs 核对证书，用 sha256sum 核对文件。
 - 建议后续把签名包、校验值和变更记录作为对应 tag 的 Release 附件。基线文件只读保留。若出现回归，回退代码并用更高 versionCode 重打包，避免要求用户降级。
 
 ## 发布更新
 
-通过 main 根目录 update.properties 发布版本。每次发布同步修改 versionCode、versionName、notes，说明使用 UTF-8 单行文字与字面量 `\n` 换行，版本名为两段或三段数字。把同证书 APK 放到 downloads/SkyBloom-版本名.apk，更新 SHA256SUMS、README 和版本记录，运行 bash scripts/check.sh 后将清单与 APK 一起推送。普通提交、仅创建标签或 Release 不触发升级。
+当前更新流程：在正常 PR 中提交签名 APK 至 downloads、SHA256SUMS、README 及受限发布流水线；绿灯后合并并核对 GitHub Release、tag、公开 APK 摘要和版本化 CDN 下载。之后用 scripts/sign-update-manifest.sh 对 update.properties 签名并通过另一正常 PR 更新。不可先启用更新清单再上传 APK，也不可发布未验证签名的清单。CDN main 缓存可能延迟，需核对官方源和版本化镜像实际内容；境内网络未实测。普通源码提交不触发升级。
 
 Release.java 按 versionCode 比较，固定从本仓库派生下载地址。Updates.java 优先读 GitHub Raw，失败后尝试 GitHub Contents API。自动检查只在相机就绪且空闲时发起，成功后间隔 6 小时。手动检查不限间隔。作者名取自本次发布时的 GitHub 资料，改名后在 Updates.java 更新。头像内置于 app/src/main/assets/author.jpg，换头像后在下次构建前替换该文件。系统下载管理器负责直接下载，应用不会自动安装。真机分别核对更新弹窗、关闭网络、录制时无打扰、两条下载路径和覆盖升级。
 
