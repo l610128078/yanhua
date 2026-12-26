@@ -1,0 +1,63 @@
+name: Publish SkyBloom 1.8.5
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-1.8.5.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'l610128078/yanhua' && github.event.before == '53a19da244bb43dbb664b34ae16861fbfe7ffc3a'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify and publish v1.8.5 signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: l610128078/yanhua
+        run: |
+          set -euo pipefail
+          tag=v1.8.5
+          apk=SkyBloom-1.8.5.apk
+          expected=f231f26728d126a41ef1aa75018f8888cba1442f1382fc5c0fcc0f53831acfea
+          target="$GITHUB_SHA"
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          cp "downloads/$apk" "$dir/$apk"
+          cp LICENSE NOTICE THIRD_PARTY_NOTICES.md "$dir/"
+          printf '%s  %s\n' "$expected" "$apk" > "$dir/SHA256SUMS.txt"
+          (cd "$dir" && sha256sum -c SHA256SUMS.txt)
+          grep -Fx "  versionCode 15" app/build.gradle
+          grep -Fx '  versionName "1.8.5"' app/build.gradle
+          cat > "$dir/notes.md" <<'NOTES'
+          **Android 10 及以上**：下载 Assets 中的签名 APK，可覆盖安装此前同签名版本。
+
+          ### 更新内容
+          - 每个设置项均内置中文功能说明，清晰展示当前值、用途和效果；打开选项弹窗可再次查看说明。
+          - 主花距离受固定仰角控制时直接解释不可调原因及恢复方法；区域编排说明根据燃放半径调整。
+          - 保留 48 种烟花花型、21 套主题、六档密集度、专属音效、环境录音与真实烟雾。
+
+          ### 授权与验证
+          允许非商业使用、修改、二创及非商业分发；必须保留原作者繁星所爱之人（@l610128078）的署名和原项目链接。商业使用须另行取得授权。
+          软件采用 [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/)；原创文档及演示素材采用 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)。第三方资源遵循自身许可。
+          已通过全部13组回归测试、Android SDK 编译与原签名核验，真机界面和交互待实际体验。
+          NOTES
+          files=("$dir/$apk" "$dir/SHA256SUMS.txt" "$dir/LICENSE" "$dir/NOTICE" "$dir/THIRD_PARTY_NOTICES.md")
+          if gh release view "$tag" --repo "$GH_REPO" >/dev/null 2>&1; then
+            git fetch --no-tags origin "refs/tags/$tag:refs/tags/$tag"
+            [[ "$(git rev-parse "refs/tags/$tag^{}")" == "$target" ]]
+            mkdir "$dir/verified"
+            gh release download "$tag" --repo "$GH_REPO" --dir "$dir/verified" --pattern "$apk"
+            printf '%s  %s\n' "$expected" "$apk" | (cd "$dir/verified" && sha256sum -c -)
+            for asset in "${files[@]}"; do
+              if ! gh release view "$tag" --repo "$GH_REPO" --json assets --jq '.assets[].name' | grep -Fxq "$(basename "$asset")"; then
+                gh release upload "$tag" "$asset" --repo "$GH_REPO"
+              fi
+            done
+          else
+            gh release create "$tag" "${files[@]}" --repo "$GH_REPO" --target "$target" --title '天幕烟花 v1.8.5 · 全设置说明' --notes-file "$dir/notes.md" --latest=true
+          fi
+          gh release view "$tag" --repo "$GH_REPO" --json url,tagName,isDraft,isPrerelease,assets
