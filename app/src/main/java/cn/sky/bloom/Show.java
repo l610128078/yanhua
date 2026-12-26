@@ -24,7 +24,7 @@ class Show {
 
   static final float[] WIDTH = {.9f, 1, 1.35f, 1.60f, 1.85f};
   final float thickness;
-  final int coverage, field, density;
+  final int coverage, field, density, quality;
   final boolean cityMode;
   final Random cityRandom = new Random();
   CityLayer city;
@@ -66,6 +66,7 @@ class Show {
 
   Show(int[] o, float[] rotation, Sound s) {
     opt = o;
+    quality=Quality.level(o);
     cityMode=Density.level(o)==6;
     density=Math.min(5,Density.level(o)); // Keep original full-density foreground exactly as before.
     smokeMode=Presets.smoke(o); profile=Presets.active(o);
@@ -298,7 +299,8 @@ class Show {
       if (t < 0) {
         // Reject launch paths behind the camera before drawing their sparks.
         if (-(m[2] * x + m[5] * y) + Math.max(0, -m[8] * z) < -65 && Math.hypot(x, y) > 100) return;
-        for (int i = 0; i < 85; i++) {
+        int launchStep=quality==Quality.LOW&&distance>400?2:1;
+        for (int i = 0; i < 85; i+=launchStep) {
           float q = t - i * .006f;
           if (q < -delay) break;
           float h = (z + 1.5f) * (q / delay) * (.35f - .65f * q / delay),
@@ -313,7 +315,7 @@ class Show {
           // moving launch tracer burns out before the central flash.
           dot(a,b,c,i==0?1.35f:.80f,0xffad58,
               fade*(i==0?.72f:(.54f+.46f*sin(i*7.47+lean+t*12))*v*v*.62f),0);
-          if(i<5)dot(a,b,c,5,0xff8742,.065f*v*fade,1);
+          if(i<5&&(quality!=Quality.LOW||distance<500||i==0))dot(a,b,c,5,0xff8742,.065f*v*fade,1);
         }
         return;
       }
@@ -323,9 +325,9 @@ class Show {
       dot(x, y, z, 24 * scale, 0xffefc9, 2.7f * flash, 1);
       boolean willow = longTail(type);
       int ideal = (int) ((willow ? 39 : 23) * tail);
-      int count = Math.min(ideal, maxTrail);
-      if (distance > 800) count = Math.min(count, 10);
-      for (int i = 0; i < n; i++) {
+      int count = Quality.trailCap(quality,distance,ideal,maxTrail);
+      int starStep=Quality.starStep(quality,distance);
+      for (int i = 0; i < n; i+=starStep) {
         int j = i * 5;
         float seed = star[j + 4], age = t / star[j + 3];
         if (age >= 1) continue;
@@ -436,7 +438,8 @@ class Show {
           if (type == 14) c -= radius * .32f * q;
           if (type == 13) c -= radius * .23f * q * q;
           if (k == 0) {
-            dot(a,b,c,8.6f*thickness,color,.17f*bright,1);
+            if(quality!=Quality.LOW||distance<500)
+              dot(a,b,c,8.6f*thickness,color,.17f*bright,1);
             float speed = drag * (1 - f) * .022f;
             stroke(
                 a,
@@ -449,7 +452,8 @@ class Show {
                 star[j] * speed+curlDX,
                 star[j + 1] * speed+curlDY,
                 star[j + 2] * speed + (.1f - .17f * q)+curlDZ);
-            dot(a,b,c,.78f,0xfff8de,1.08f*bright,0);
+            if(quality!=Quality.LOW||distance<650||(i/starStep)%2==0)
+              dot(a,b,c,.78f,0xfff8de,1.08f*bright,0);
             if (type == 4 && strobe > .88f && t > .65f)
               dot(a, b, c, 4, 0xfff4ca, 1.42f * bright, 0);
           } else {
@@ -498,7 +502,7 @@ class Show {
     float dusk=Math.max(0,age);
     float drift=(wind==0?1.2f:wind)*dusk;
     float decay=(float)Math.exp(-dusk/(smokeMode==2?7f:4f));
-    int n=h.scale<.5?10:24;
+    int n=Quality.smokePuffs(quality,h.scale<.5?10:24,h.distance);
     float opacity=(smokeMode==2?.13f:.077f)*decay*h.transmission*Math.min(1,h.scale+.25f);
     float lit=Math.min(1,illumination*.85f+(float)Math.exp(-dusk*3)*.58f);
     int neutral=86+(int)(lit*94);
@@ -523,7 +527,7 @@ class Show {
     for(int i=0;i<11;i++){
       double bearing=heading+(i-5)*.09;
       float baseX=(float)Math.sin(bearing)*range,baseY=(float)Math.cos(bearing)*range;
-      for(int p=0;p<22;p++){
+      for(int p=0;p<22;p+=quality==Quality.LOW?2:1){
         float a=t-p*.20f-i*.04f;
         if(a<0||a>9)continue;
         float seed=(float)((i*31+p*17)%97)/97f;
@@ -779,8 +783,11 @@ class Show {
     }
     if(city!=null)city.lights(t);
     for (Shell s : shells)
-      if (t >= s.time && t - s.time < s.life * 1.13f && s.visible()) active += s.n;
-    maxTrail = Math.max(2, (51500-(city==null?0:city.lastPoints)) / Math.max(1, active) - 3);
+      if (t >= s.time && t - s.time < s.life * 1.13f && s.visible()) {
+        int step=Quality.starStep(quality,s.distance);
+        active+=(s.n+step-1)/step;
+      }
+    maxTrail = Math.max(2, (Quality.trailBudget(quality)-(city==null?0:city.lastPoints)) / Math.max(1, active) - 3);
     for (Iterator<Shell> it = shells.iterator(); it.hasNext(); ) {
       Shell s = it.next();
       if (t - s.time > Math.max(smokeMode==0?5.8:smokeLife(), s.distance / 343 + s.audioProfile.lastDelay + .25)) it.remove();

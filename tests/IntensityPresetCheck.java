@@ -2,7 +2,7 @@ package cn.sky.bloom;
 import java.util.Arrays;
 class IntensityPresetCheck {
  public static void main(String[] args) {
-  int[] original={6,0,2,3,0,2,0,2,1,3,1,3,4,1,3,1,3,4,2,1,5,0,1};
+  int[] original={6,0,2,3,0,2,0,2,1,3,1,3,4,1,3,1,3,4,2,1,5,0,1,0};
   int[] o=original.clone();
   IntensityPreset.apply(o,IntensityPreset.HOT);
   if(IntensityPreset.state(o)!=IntensityPreset.HOT||o[21]!=6||o[1]!=2||o[4]!=2||o[13]!=4||o[15]!=5||o[20]!=0)
