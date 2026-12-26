@@ -3,12 +3,16 @@ package cn.sky.bloom;
 import android.app.*;
 import android.content.*;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
 import android.net.Uri;
-import android.os.Environment;
+import android.provider.Settings;
 import android.widget.Toast;
 import java.io.*;
-import java.net.*;
-import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.security.PublicKey;
+import java.security.cert.CertificateFactory;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 final class Updates {
@@ -16,8 +20,7 @@ final class Updates {
   static final AtomicBoolean manualCheck = new AtomicBoolean();
   static final String AUTHOR = "繁星所爱之人";
   static final String ACCOUNT = "l610128078";
-  static final String API =
-      "https://api.github.com/repos/" + Release.REPO + "/contents/update.properties?ref=main";
+  static final AtomicBoolean downloading = new AtomicBoolean();
 
   static PackageInfo installed(Activity a) {
     try {
@@ -27,37 +30,48 @@ final class Updates {
     }
   }
 
-  static String fetch(String address) throws IOException {
-    HttpURLConnection c = (HttpURLConnection) new URL(address).openConnection();
+  static Signature signer(PackageInfo info) throws IOException {
+    if (info == null || info.signingInfo == null) throw new IOException("No certificate");
+    Signature[] signers = info.signingInfo.getApkContentsSigners();
+    if (signers == null || signers.length != 1) throw new IOException("Unexpected signers");
     try {
-      c.setConnectTimeout(5500);
-      c.setReadTimeout(6000);
-      c.setInstanceFollowRedirects(false);
-      c.setUseCaches(false);
-      c.setRequestProperty("User-Agent", "SkyBloom-Android");
-      c.setRequestProperty("Accept", "application/vnd.github.raw+json");
-      if (c.getResponseCode() != 200) throw new IOException();
-      try (InputStream in = c.getInputStream();
-          ByteArrayOutputStream b = new ByteArrayOutputStream()) {
-        byte[] block = new byte[2048];
-        int n;
-        while ((n = in.read(block)) != -1) {
-          if (b.size() + n > 32768) throw new IOException();
-          b.write(block, 0, n);
-        }
-        return new String(b.toByteArray(), StandardCharsets.UTF_8);
-      }
-    } finally {
-      c.disconnect();
+      if (!Release.CERT_SHA256.equals(Release.digest(signers[0].toByteArray())))
+        throw new IOException("Unexpected certificate");
+    } catch (GeneralSecurityException invalid) { throw new IOException(invalid); }
+    return signers[0];
+  }
+
+  static PublicKey trustedKey(Activity a) throws IOException {
+    try {
+      PackageInfo info = a.getPackageManager().getPackageInfo(a.getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
+      return CertificateFactory.getInstance("X.509")
+          .generateCertificate(new ByteArrayInputStream(signer(info).toByteArray())).getPublicKey();
+    } catch (GeneralSecurityException | PackageManager.NameNotFoundException error) {
+      throw new IOException(error);
     }
   }
 
-  static Release read() throws IOException {
-    try {
-      return new Release(fetch(Release.RAW + "update.properties"));
-    } catch (Exception failed) {
-      return new Release(fetch(API));
-    }
+  static Release read(Activity a) throws IOException {
+    PublicKey key = trustedKey(a);
+    return UpdateNetwork.check(UpdateNetwork::openHttp, key, installed(a).getLongVersionCode());
+  }
+
+  static void verifyArchive(Activity a, File file, Release r) throws IOException {
+    if (!file.isFile() || file.length() <= 0 || file.length() > UpdateNetwork.MAX_APK)
+      throw new IOException("Invalid file");
+    try (InputStream in = new FileInputStream(file)) {
+      MessageDigest hash = MessageDigest.getInstance("SHA-256");
+      byte[] buffer = new byte[32768];
+      int n;
+      while ((n = in.read(buffer)) != -1) hash.update(buffer, 0, n);
+      if (!Release.hex(hash.digest()).equals(r.sha256)) throw new IOException("Checksum mismatch");
+    } catch (GeneralSecurityException bad) { throw new IOException(bad); }
+    PackageInfo archive = a.getPackageManager().getPackageArchiveInfo(file.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES);
+    if (archive == null || !a.getPackageName().equals(archive.packageName)
+        || archive.getLongVersionCode() != r.code || !r.name.equals(archive.versionName)
+        || !r.newer(installed(a).getLongVersionCode()))
+      throw new IOException("Incorrect package or version");
+    signer(archive); // Android's parser verifies the signature; the signer must match SkyBloom's original certificate.
   }
 
   static void toast(Activity a, String s) {
@@ -73,25 +87,92 @@ final class Updates {
     }
   }
 
-  static void download(Activity a, Release r) {
-    try {
-      DownloadManager dm = (DownloadManager) a.getSystemService(Context.DOWNLOAD_SERVICE);
-      DownloadManager.Request req = new DownloadManager.Request(Uri.parse(r.download(false)));
-      req.setTitle("天幕烟花 v" + r.name)
-          .setDescription("下载完成后点通知，按系统提示安装")
-          .setMimeType("application/vnd.android.package-archive")
-          .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, r.apk())
-          .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-      dm.enqueue(req);
-      toast(a, "已提交系统下载，请在通知或下载目录查看");
-    } catch (RuntimeException e) {
-      new AlertDialog.Builder(a)
-          .setTitle("无法启动系统下载")
-          .setMessage("可以改用浏览器下载安装包。")
-          .setPositiveButton("浏览器下载", (d, w) -> open(a, r.download(true)))
-          .setNegativeButton("取消", null)
-          .show();
+  static void browserDownload(Activity a, Release r) {
+    new AlertDialog.Builder(a).setTitle("手动浏览器下载")
+        .setMessage("以下是官方文件及 CDN 备用线路。浏览器下载不经过本应用的完整性检查，请核对 SHA-256 后再按系统提示安装。\n\n" + r.sha256)
+        .setItems(new String[]{"GitHub 官方", "CDN 加速"}, (d, w) ->
+            open(a, w == 0 ? r.asset() : UpdateNetwork.cdn(UpdateNetwork.CDN[0], "v" + r.name, "downloads/" + r.apk())))
+        .setNegativeButton("取消", null).show();
+  }
+
+  static void install(Activity a, File file, Release r) {
+    if (!a.getPackageManager().canRequestPackageInstalls()) {
+      new AlertDialog.Builder(a).setTitle("允许安装应用更新")
+          .setMessage("安装包已校验通过。Android 需要允许天幕烟花安装更新；回到本应用后再点击直接下载即可继续，无需重下。")
+          .setPositiveButton("前往设置", (d,w) -> {
+            try { a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:" + a.getPackageName()))); }
+            catch (RuntimeException unsupported) { toast(a, "请在系统设置中允许此应用安装未知来源应用"); }
+          })
+          .setNegativeButton("稍后", null).show();
+      return;
     }
+    try {
+      Intent prompt = new Intent(Intent.ACTION_VIEW);
+      prompt.setDataAndType(UpdateFileProvider.uri(file), UpdateFileProvider.MIME);
+      prompt.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+      a.startActivity(prompt);
+    } catch (RuntimeException unavailable) { toast(a, "无法打开系统安装器，请稍后重试"); }
+  }
+
+  static void download(Activity a, Release r) {
+    if (!downloading.compareAndSet(false, true)) { toast(a, "正在下载更新"); return; }
+    AtomicBoolean cancel = new AtomicBoolean();
+    ProgressDialog dialog = new ProgressDialog(a);
+    dialog.setTitle("下载并校验 v" + r.name);
+    dialog.setMessage("准备连接，官方线路失败会自动切换 CDN…");
+    dialog.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
+    dialog.setIndeterminate(true);
+    dialog.setCancelable(false);
+    dialog.setButton(DialogInterface.BUTTON_NEGATIVE, "取消下载", (d,w) -> cancel.set(true));
+    dialog.show();
+    new Thread(() -> {
+      File dir = UpdateFileProvider.directory(a);
+      File part = new File(dir, "partial-" + r.apk());
+      File verified = new File(dir, r.apk());
+      String route = null;
+      try {
+        PublicKey key = trustedKey(a);
+        long installed = installed(a).getLongVersionCode();
+        if (!r.authentic(key) || !r.newer(installed)) throw new IOException("Untrusted manifest");
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Storage unavailable");
+        if (verified.exists()) {
+          try { verifyArchive(a, verified, r); route = "已校验的本地安装包"; }
+          catch (IOException bad) { if (!verified.delete()) throw bad; }
+        }
+        if (route == null) {
+          route = UpdateNetwork.download(UpdateNetwork::openHttp, r, key, installed, part,
+              (source, bytes, total) -> a.runOnUiThread(() -> {
+                if (a.isDestroyed() || !dialog.isShowing()) return;
+                dialog.setMessage(source + " · " + (bytes / 1024) + " KB，失败自动切换");
+                dialog.setIndeterminate(total <= 0);
+                if (total > 0) { dialog.setMax(100); dialog.setProgress((int)Math.min(100, bytes * 100 / total)); }
+              }), () -> cancel.get() || a.isFinishing() || a.isDestroyed());
+          if (cancel.get() || a.isFinishing() || a.isDestroyed()) throw new InterruptedIOException();
+          verifyArchive(a, part, r);
+          if (!part.renameTo(verified)) throw new IOException("Cannot save verified APK");
+        }
+      } catch (Exception failed) { route = null; }
+      finally { if (part.exists()) part.delete(); downloading.set(false); }
+      final String source = route;
+      a.runOnUiThread(() -> {
+        if (a.isFinishing() || a.isDestroyed()) return;
+        dialog.dismiss();
+        if (cancel.get()) { toast(a, "已取消更新下载"); return; }
+        if (source == null) {
+          new AlertDialog.Builder(a).setTitle("下载或安全校验失败")
+              .setMessage("已尝试官方及备用 CDN 线路。未通过完整性校验的安装包不会安装；请检查网络后重试。")
+              .setPositiveButton("重试", (d,w) -> download(a, r))
+              .setNeutralButton("浏览器下载", (d,w) -> browserDownload(a, r))
+              .setNegativeButton("稍后", null).show();
+        } else {
+          new AlertDialog.Builder(a).setTitle("下载完成，已通过安全校验")
+              .setMessage("线路：" + source + "\n已验证 APK SHA-256、原作者证书、包名与版本。安装由 Android 系统确认，不会自动安装。")
+              .setPositiveButton("安装", (d,w) -> install(a, verified, r))
+              .setNegativeButton("稍后", null).show();
+        }
+      });
+    }, "SkyBloomDownload").start();
   }
 
   static boolean available(Activity a) {
@@ -112,12 +193,12 @@ final class Updates {
       if (manual) toast(a, "正在检查，请稍后再试");
       return;
     }
-    if (manual) toast(a, "正在检查 GitHub 更新…");
+    if (manual) toast(a, "正在检查 GitHub 更新，必要时切换 CDN…");
     new Thread(
             () -> {
               Release result;
               try {
-                result = read();
+                result = read(a);
               } catch (Exception error) {
                 result = null;
               }
@@ -130,7 +211,7 @@ final class Updates {
                       if (manual && available(a))
                         new AlertDialog.Builder(a)
                             .setTitle("检查更新失败")
-                            .setMessage("未能读取 GitHub 版本信息，请检查网络后重试。")
+                            .setMessage("未能从 GitHub 或备用 CDN 安全读取版本信息，请检查网络后重试。")
                             .setPositiveButton("重试", (d, w) -> check(a, true))
                             .setNeutralButton(
                                 "打开仓库", (d, w) -> open(a, Release.WEB + "tree/main/downloads"))
@@ -153,16 +234,16 @@ final class Updates {
                                   + r.name
                                   + "\n\n本次更新\n"
                                   + r.notes
-                                  + "\n\n下载后请按系统提示安装。")
+                                  + "\n\n直接下载会自动切换备用 CDN，并校验签名与完整性后交给系统安装。")
                           .setPositiveButton("直接下载", (d, w) -> download(a, r))
-                          .setNeutralButton("浏览器下载", (d, w) -> open(a, r.download(true)))
+                          .setNeutralButton("浏览器下载", (d, w) -> browserDownload(a, r))
                           .setNegativeButton("稍后", null);
                     } else {
                       box.setTitle("已是最新版本 v" + local.versionName)
                           .setMessage(
                               r.code == local.getLongVersionCode()
                                   ? "本次更新\n" + r.notes
-                                  : "当前版本高于 GitHub 发布版")
+                                  : "当前版本高于已查询的发布版；CDN 可能有短暂缓存。")
                           .setPositiveButton("知道了", null);
                     }
                     box.show();

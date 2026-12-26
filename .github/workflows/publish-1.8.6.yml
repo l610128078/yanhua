@@ -1,0 +1,67 @@
+name: Publish SkyBloom 1.8.6
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-1.8.6.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'l610128078/yanhua' && github.event.before == 'b839232ff58c9189114c436aa3ffd37efc643635'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify and publish v1.8.6 signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: l610128078/yanhua
+        run: |
+          set -euo pipefail
+          tag=v1.8.6
+          apk=SkyBloom-1.8.6.apk
+          expected=40104de1ad44fa38b604cb98168877985ad1f10bfdf1c2e348d90468252eadd4
+          target="$GITHUB_SHA"
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          cp "downloads/$apk" "$dir/$apk"
+          cp LICENSE NOTICE THIRD_PARTY_NOTICES.md "$dir/"
+          printf '%s  %s\n' "$expected" "$apk" > "$dir/SHA256SUMS.txt"
+          (cd "$dir" && sha256sum -c SHA256SUMS.txt)
+          grep -Fx "  versionCode 16" app/build.gradle
+          grep -Fx '  versionName "1.8.6"' app/build.gradle
+          cat > "$dir/notes.md" <<'NOTES'
+          **Android 10 及以上**：首次更新到 v1.8.6，可下载本 Release 中的签名 APK 或下方 CDN 备选地址，覆盖安装原版。无须卸载原应用。
+
+          - [备用线路（jsDelivr）](https://cdn.jsdelivr.net/gh/l610128078/yanhua@v1.8.6/downloads/SkyBloom-1.8.6.apk)
+          - [备用线路（Fastly）](https://fastly.jsdelivr.net/gh/l610128078/yanhua@v1.8.6/downloads/SkyBloom-1.8.6.apk)
+          - [备用线路（Gcore）](https://gcore.jsdelivr.net/gh/l610128078/yanhua@v1.8.6/downloads/SkyBloom-1.8.6.apk)
+
+          ### 更新内容
+          - 更新检查、直接下载增加多条 HTTPS CDN 备用线路，失败自动切换，支持进度、取消。
+          - 使用原作者签名的清单验证 SHA-256，并检查安装包包名、版本和原签名证书，确认完整后才提示系统安装。
+          - 保留所有设置、花型、专属音效、录像及现有隐私功能。
+
+          ### 授权与验证
+          允许非商业使用、修改、二创及非商业分发；必须保留原作者繁星所爱之人（@l610128078）的署名和原项目链接。商业使用须另行取得授权。
+          软件采用 [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/)；原创文档及演示素材采用 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)。第三方资源遵循自身许可。
+          已通过 14 组自动测试、Android SDK 编译和原签名核验。云环境实测旧版 APK 的官方及三条 CDN 下载完整一致；尚未进行中国大陆真机网络与安装流程验证。
+          NOTES
+          files=("$dir/$apk" "$dir/SHA256SUMS.txt" "$dir/LICENSE" "$dir/NOTICE" "$dir/THIRD_PARTY_NOTICES.md")
+          if gh release view "$tag" --repo "$GH_REPO" >/dev/null 2>&1; then
+            git fetch --no-tags origin "refs/tags/$tag:refs/tags/$tag"
+            [[ "$(git rev-parse "refs/tags/$tag^{}")" == "$target" ]]
+            mkdir "$dir/verified"
+            gh release download "$tag" --repo "$GH_REPO" --dir "$dir/verified" --pattern "$apk"
+            printf '%s  %s\n' "$expected" "$apk" | (cd "$dir/verified" && sha256sum -c -)
+            for asset in "${files[@]}"; do
+              if ! gh release view "$tag" --repo "$GH_REPO" --json assets --jq '.assets[].name' | grep -Fxq "$(basename "$asset")"; then
+                gh release upload "$tag" "$asset" --repo "$GH_REPO"
+              fi
+            done
+          else
+            gh release create "$tag" "${files[@]}" --repo "$GH_REPO" --target "$target" --title '天幕烟花 v1.8.6 · 更新下载加速' --notes-file "$dir/notes.md" --latest=true
+          fi
+          gh release view "$tag" --repo "$GH_REPO" --json url,tagName,isDraft,isPrerelease,assets
