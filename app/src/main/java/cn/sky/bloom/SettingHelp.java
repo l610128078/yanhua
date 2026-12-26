@@ -2,7 +2,7 @@ package cn.sky.bloom;
 
 /** User-visible explanations of the virtual show and camera settings. */
 final class SettingHelp {
-  static final int[] ORDER = {23, 22, 25, 26,27,28,29,30,31,36,37,20, 0, 21,39,38,32,33,34,35,18, 24, 19, 15, 13, 1, 12, 14, 11, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+  static final int[] ORDER = {40,41,44,42,43,23, 22, 25, 26,27,28,29,30,31,36,37,20, 0, 21,39,38,32,33,34,35,18, 24, 19, 15, 13, 1, 12, 14, 11, 2, 3, 4, 5, 6, 7, 8, 9, 10};
 
   private static final String[] TEXT = {
     "选你喜欢的烟花。点击多选，长按可以看效果、听声音。",
@@ -44,10 +44,17 @@ final class SettingHelp {
     "自动利用本机相机缩小画面与姿态估算天际线，尽量避免盖住前景。夜间识别不了时减弱遮挡；可手动校准或关闭。",
     "手动移动几何水平线。也可在取景页点击观景位置，再选水平线校准；辅助线不会录入视频。",
     "单独调整万家齐放的街区燃放频率。省电档会限制上限，近景数量不变。",
-    "选择街区烟花是否延伸到燃放半径以外。地面发射效果可单独关闭。"
+    "选择街区烟花是否延伸到燃放半径以外。地面发射效果可单独关闭。",
+    "只放地面时，镜头对准前方空地。地空同放会保留原来的空中编排。",
+    "可以单选或多选，长按名称看预览、听声音。未选时默认轮放全部花型。",
+    "选择地面烟花离你的距离。高处观景会适当拉远，江畔会放在对岸。",
+    "调整整组地面烟花的宽度和高度，不影响空中花型。",
+    "可以在一个位置轮放，也可以左右交替、整排齐放、波浪推进或环绕燃放。烟花秀会依次切换编排。"
   };
 
   static String describe(int key, int[] options) {
+    if(key==GroundShow.RANGE)return TEXT[key]+" 当前约 "+Math.round(GroundShow.range(options))+" 米。";
+    if(key==GroundEffects.DENSITY&&GroundShow.active(options))return "调整整排、波浪和环绕时的燃放点数量。单点和左右交替保持原位。";
     if(key==15){
       String extra=Density.level(options)>=5 && Density.extended(options)
           ? "城市远景另算，最远 "+Density.farLimit(options)+" 米。" : "";

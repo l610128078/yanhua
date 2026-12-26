@@ -23,7 +23,7 @@ final class FlowerPreview extends GLSurfaceView {
     super(c);
     app=c.getApplicationContext();volume=options[6];
     setEGLContextClientVersion(2);
-    renderer=new Demo(FlowerInfo.previewOptions(options,flower),flower,volume);
+    renderer=new Demo(flower<0?GroundShow.preview(options,-flower-1):FlowerInfo.previewOptions(options,flower),flower,volume);
     setRenderer(renderer);
     setRenderMode(RENDERMODE_WHEN_DIRTY);
     setContentDescription("单朵烟花动态预览，自动循环");
@@ -72,6 +72,13 @@ final class FlowerPreview extends GLSurfaceView {
       show=new Show(options,pose,null);
       show.random.setSeed(6031L+id*11);
       fx=2.35f;fy=fx*width/Math.max(1f,height);
+      if(id<0){
+        fx=Math.min(3f,4.3f*height/Math.max(1f,width));fy=fx*width/Math.max(1f,height);
+        show.sound=audio;startAt=0;duration=4.5f;
+        start=SystemClock.elapsedRealtimeNanos();
+        if(audio!=null)audio.startAt(start);
+        return;
+      }
       show.frame(0,pose,fx,fy);
       show.next=Float.MAX_VALUE;
       Show.Shell h=show.shells.get(0);
