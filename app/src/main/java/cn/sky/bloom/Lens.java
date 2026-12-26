@@ -14,8 +14,9 @@ class Lens {
   EGLConfig config;
   EGLSurface screen, record;
   int camera, lights, clouds, texture, width, height, vw, vh;
+  float detail;
   final int cameraWidth,cameraHeight;
-  final float cameraFocal;
+  float cameraFocal;
   static final int MASK_SIZE=64;
   int skyFbo,skyTexture;
   boolean maskDisabled,maskPending;
@@ -130,8 +131,15 @@ class Lens {
             "attribute vec4 a;uniform mat4 m;varying vec2 uv;void"
                 + " main(){gl_Position=vec4(a.xy,0.,1.);uv=(m*vec4(a.zw,0.,1.)).xy;}",
             "#extension GL_OES_EGL_image_external : require\n"
-                + "precision mediump float;varying vec2 uv;uniform samplerExternalOES tex;void"
-                + " main(){gl_FragColor=texture2D(tex,uv);}");
+                + "precision mediump float;varying vec2 uv;uniform samplerExternalOES tex;uniform vec3 detail;void"
+                + " main(){vec4 p=texture2D(tex,uv);if(detail.z>0.){"
+                + " vec2 x=vec2(detail.x,0.),y=vec2(0.,detail.y);"
+                + " vec3 avg=.25*(texture2D(tex,uv+x).rgb+texture2D(tex,uv-x).rgb"
+                + " +texture2D(tex,uv+y).rgb+texture2D(tex,uv-y).rgb);"
+                + " float edge=dot(p.rgb-avg,vec3(.299,.587,.114));"
+                + " float gain=smoothstep(.018,.07,abs(edge))*smoothstep(.04,.22,dot(p.rgb,vec3(.299,.587,.114)));"
+                + " p.rgb=clamp(p.rgb+clamp(.32*edge,-.026,.026)*gain*detail.z,0.,1.);}"
+                + " gl_FragColor=p;}");
     lights=lightProgram();
     clouds=program(
       "attribute vec3 a;attribute vec3 rgb;attribute vec2 delta;uniform float w;varying vec3 c;varying vec2 v;void main(){gl_Position=vec4(a.xy,0.,1.);gl_PointSize=clamp(a.z*w,2.,400.);c=rgb;v=delta;}",
@@ -187,7 +195,7 @@ class Lens {
         }else glBindFramebuffer(GL_FRAMEBUFFER,skyFbo);
         glViewport(0,0,MASK_SIZE,MASK_SIZE);glDisable(GL_BLEND);
         glActiveTexture(GL_TEXTURE0);glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,texture);
-        glUseProgram(camera);glUniformMatrix4fv(glGetUniformLocation(camera,"m"),1,false,matrix,0);
+        glUseProgram(camera);glUniform3f(glGetUniformLocation(camera,"detail"),0,0,0);glUniformMatrix4fv(glGetUniformLocation(camera,"m"),1,false,matrix,0);
         attr(camera,"a",quad,0,4,16);glDrawArrays(GL_TRIANGLE_STRIP,0,4);
         skyPixels.clear();glReadPixels(0,0,MASK_SIZE,MASK_SIZE,GL_RGBA,GL_UNSIGNED_BYTE,skyPixels);
         final byte[] tiny=new byte[MASK_SIZE*MASK_SIZE*4];skyPixels.position(0);skyPixels.get(tiny);
@@ -237,6 +245,7 @@ class Lens {
         h);
     glDisable(GL_BLEND);
     glUseProgram(camera);
+    glUniform3f(glGetUniformLocation(camera,"detail"),1f/cameraWidth,1f/cameraHeight,detail);
     glActiveTexture(GL_TEXTURE0);glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,texture);
     glUniformMatrix4fv(glGetUniformLocation(camera, "m"), 1, false, matrix, 0);
     attr(camera, "a", quad, 0, 4, 16);

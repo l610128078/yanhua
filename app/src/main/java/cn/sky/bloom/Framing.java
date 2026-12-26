@@ -27,6 +27,29 @@ final class Framing {
       }
   }
 
+  // Ask the camera for detail first. The remainder is a centered texture crop.
+  static float cameraZoom(float target,float min,float max){
+    return Math.max(min,Math.min(max,target));
+  }
+  static float cropZoom(float target,float delivered){
+    // A lens still zoomed in cannot supply pixels outside its current frame.
+    return Math.max(1f,target/delivered);
+  }
+  // Compare horizontal field of view, not focal length alone: sensors differ in size.
+  static float lensRatio(float focal,float width,float reference){
+    float r=focal/width/reference;
+    return Float.isFinite(r)&&r>=.15f&&r<=20f?r:1;
+  }
+  static float limit(float strongest,float supported){
+    return Math.max(4,Math.min(10,Math.min(supported,strongest*1.04f)));
+  }
+  static float detail(float ratio,float nativeRatio){
+    float t=Math.max(0,Math.min(1,(ratio-1)/1.5f));
+    float crop=ratio/Math.max(.15f,nativeRatio);
+    float rolloff=Math.max(0,Math.min(1,(crop-2.5f)/1.5f));
+    return t*t*(3-2*t)*(1-.25f*rolloff*rolloff);
+  }
+
   // Camera2 producers can already include a quarter turn. Retain the buffer
   // crop, but apply sensor orientation only once in the quad above.
   static void zoom(float[] t, float factor) {

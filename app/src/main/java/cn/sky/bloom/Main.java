@@ -31,7 +31,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
   void setZoom(float requested) {
     if (!Float.isFinite(requested)) return;
     float minimum = session == null ? 1 : session.minimum;
-    zoom = Math.max(minimum, Math.min(4, requested));
+    zoom = Math.max(minimum, Math.min(session==null?4:session.zoomLimit, requested));
     zoomLabel.setText(String.format(java.util.Locale.ROOT, "%.2f×", zoom));
     if (session != null) session.requestZoom();
   }
