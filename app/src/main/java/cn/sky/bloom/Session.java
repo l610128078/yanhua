@@ -311,17 +311,13 @@ class Session implements SensorEventListener {
             Math.abs(diff) <= 4
                 ? "已对准 · " + targetPitch + "°"
                 : (diff > 0 ? "↑ 抬高 " : "↓ 降低 ") + Math.abs(diff) + "°";
-        if (settings[13] == 4) guide = pitch > 72 ? "头顶花区" : "360° · 可抬头";
-        else if (settings[13] == 3) guide = "环绕 · " + targetPitch + "°";
         if (settings[15] > 0)
-          guide =
-              "方圆 "
-                  + Show.FIELD[settings[15]]
-                  + " 米 · "
-                  + (pitch > 72 && settings[13] == 4 ? "头顶" : pitch < 8 ? "抬高镜头" : "远近多层");
-        if(Density.level(settings)==6)
-          guide=pitch>45?"除夕 · 主花与头顶":"除夕 · 地平线万家齐放";
-        if(settings[Presets.PRESET]==5&&Density.level(settings)>0)
+          guide = "方圆 "+Show.FIELD[settings[15]]+" 米 · "+guide;
+        if(Density.cityEnabled(settings)&&Density.extended(settings))
+          guide="远景 "+Density.farLimit(settings)+" 米 · "+guide;
+        if(Show.adjusted(settings))
+          guide="实际 "+targetPitch+"° · "+(Math.abs(diff)<=4?"已对准":(diff>0?"抬高 ":"降低 ")+Math.abs(diff)+"°");
+        if(settings[Presets.PRESET]==5&&Density.level(settings)>0&&Observation.mode(settings)==Observation.GROUND)
           guide=pitch>31?"稍微压低镜头":pitch<12?"稍微抬高镜头":"仲夏花火夜";
         if(dragging)guide="手指视角 · "+guide;
         String hint = guide + "　·　轻触点火";

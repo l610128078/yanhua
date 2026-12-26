@@ -49,10 +49,28 @@ class Show {
   final double heading;
   int wave;
 
+  // Main bursts use a common altitude above the valley floor. Local terrain
+  // changes launch height, not the target that the viewfinder points at.
+  static float mainRise(int[] o) {
+    return HEIGHT[o[11]] - Observation.eye(o);
+  }
+
+  static float targetRange(int[] o) {
+    if (Observation.mode(o)==Observation.CUSTOM || o.length<=14 || o[14]==0 || mainRise(o)<=0)
+      return mainRange(o);
+    float desired=o[14]==3 ? 0 : (float)(mainRise(o)/Math.tan(Math.toRadians(45+15*o[14])));
+    if(field(o)>0) desired=Math.min(desired,field(o));
+    return Observation.range(o,desired);
+  }
+
   static double elevation(int[] o) {
-    if(Presets.active(o)==Presets.all[4]&&Density.level(o)>0&&Observation.mode(o)==Observation.GROUND)return Math.toRadians(21);
-    if (Observation.mode(o)!=Observation.CUSTOM&&o.length > 14 && o[14] != 0) return Math.toRadians(o[14] == 1 ? 60 : o[14] == 2 ? 75 : 90);
-    return Math.atan2(HEIGHT[o[11]] - Observation.eye(o), mainRange(o));
+    if(Presets.active(o)==Presets.all[4] && Density.level(o)>0 && Observation.mode(o)==Observation.GROUND) return Math.toRadians(21);
+    return Math.atan2(mainRise(o),targetRange(o));
+  }
+
+  static boolean adjusted(int[] o) {
+    return o.length>14 && o[14]>0 && (Observation.mode(o)==Observation.CUSTOM ||
+        Math.abs(Math.toDegrees(elevation(o))-(45+15*o[14]))>.5);
   }
 
   static float[] upright(double a, double pitch) {
@@ -80,7 +98,7 @@ class Show {
   Show(int[] o, float[] rotation, Sound s) {
     opt = o;
     quality=Quality.level(o);
-    cityMode=Density.level(o)==6||(o.length>Density.CUSTOM_KEY&&Density.level(o)==5);
+    cityMode=Density.cityEnabled(o);
     density=Math.min(5,Density.level(o)); // Keep original full-density foreground exactly as before.
     smokeMode=Presets.smoke(o); profile=Presets.active(o);
     bag = o[0] == CUSTOM ? new Bag(mask(o) == 0 ? 1 : mask(o)) : null;
@@ -97,10 +115,7 @@ class Show {
     thickness = WIDTH[o.length > 12 ? o[12] : 2];
     origin = upright(azimuth, elevation(o));
     sound = s;
-    dist = Observation.range(o,
-        Observation.mode(o)!=Observation.CUSTOM&&o.length > 14 && o[14] > 0
-            ? (o[14] == 3 ? 0 : (float) (height / Math.tan(elevation(o))))
-            : mainRange(o));
+    dist = targetRange(o);
     wind = new float[] {0, -5, 5}[o[7]];
     tail = .58f + .42f * o[5];
     volume = o[6] * .41f;
@@ -214,7 +229,7 @@ class Show {
       x = basis[0] * side - basis[3] * range;
       y = basis[3] * side + basis[0] * range;
       groundZ=Observation.relativeGround(opt,launchX(-delay),launchY(-delay),heading);
-      z=groundZ+Math.max(5,height+level+1.5f);
+      z=level==0 && side==0 && scale==1 ? mainRise(opt) : groundZ+Math.max(5,height+level+1.5f);
       distance = Math.max(1,(float)Math.sqrt(x*x+y*y+z*z));
       n = type == 5 ? 312 : type == 3 ? 324 : type == 2 ? 440 : 608;
       transmission = field == 0 ? 1 : (float)Math.exp(-Math.max(0,distance-300)*(density>=4?.00027:.00043));
@@ -826,8 +841,8 @@ class Show {
       double center = heading + shift + (coverage >= 3 ? i : i - (sectors - 1) * .5) * step;
       float phase = i == 0 ? 0 : rand() * period * .71f;
       boolean primary = coverage >= 3 ? i % stride == 0 : i == sectors / 2;
-      if (primary && (dist != 0 || coverage >= 3)) {
-        float range = dist == 0 ? height * .56f : dist;
+      if (primary) {
+        float range = dist == 0 && i != 0 && coverage >= 3 ? height * .56f : dist;
         shells.add(
             new Shell(
                 t + (coverage >= 3 ? phase : 0), 0, 0, coverage >= 3 ? center : heading, range));
@@ -877,7 +892,7 @@ class Show {
         }
       }
     }
-    if (coverage == 4 || dist == 0)
+    if (coverage == 4 && dist != 0)
       shells.add(new Shell(t + .7f + rand() * .65f, 0, 0, heading + wave * 1.7, 0));
   }
 
@@ -941,7 +956,7 @@ class Show {
         }
         if (around) period = Math.max(3.35f, period);
       }
-      if(density>=3&&(field==0||coverage<=1||profile!=null&&profile.pattern!=0))fillDensity(t,period);
+      if(density>=3&&(field>0||opt.length<=Density.FAR_KEY)&&(field==0||coverage<=1||profile!=null&&profile.pattern!=0))fillDensity(t,period);
       if(profile!=null&&profile.pattern!=0)themedFarCurtain(t,period);
       wave++;
       next = t + period + rand() * .33f;

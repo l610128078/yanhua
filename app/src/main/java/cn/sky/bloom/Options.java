@@ -11,7 +11,7 @@ import android.widget.*;
 public class Options extends Activity {
   static String[] labels = {
     "花型", "编排", "主花距离", "配色", "燃放节奏", "拖尾", "音效", "风向", "取景", "方向校正", "镜像", "绽放直径", "火星粗细", "方位",
-    "主花仰角", "燃放半径", "", "", "真实烟雾", "麦克风录音", "烟花秀", "烟花密集度", "视角控制", "画质", "声画同步", "观景位置", "地面相对高度", "楼顶相对高度", "山顶相对高度", "江畔相对高度", "自定义相对高度", "自定义主花距离", "地面发射效果", "近景燃放密度", "发射烟雾", "发射光照", "天际线遮挡", "手动水平校准", "全城密集度"
+    "主花仰角", "燃放半径", "", "", "真实烟雾", "麦克风录音", "烟花秀", "烟花密集度", "视角控制", "画质", "声画同步", "观景位置", "地面相对高度", "楼顶相对高度", "山顶相对高度", "江畔相对高度", "自定义相对高度", "自定义主花距离", "地面发射效果", "近景燃放密度", "发射烟雾", "发射光照", "天际线遮挡", "手动水平校准", "全城密集度", "城市远景"
   };
   static String[][] choices = {
     Flowers.names,
@@ -29,9 +29,9 @@ public class Options extends Activity {
     {"纤细 · 0.90×", "原版 · 1.00×", "自然 · 1.35×", "丰厚 · 1.60×", "浓烈 · 1.85×"},
     {"正前方", "90° 扇形", "180° 半环", "360° 环绕", "360° 环绕＋头顶"},
     {"随距离自动", "60° 高空", "75° 近顶", "90° 正上方"},
-    {"关闭 · 仅主花编排", "方圆 300 米", "方圆 500 米", "方圆 800 米", "方圆 1200 米", "方圆 1600 米"}, {}, {}, {"关闭", "自然", "浓郁"}, {"关闭（仅烟花声）", "开启（录像混入环境声）"}, {}, Density.names, {"跟随手机", "手指拖动"}, Quality.names, AudioTiming.names, Observation.names, Observation.heights(0), Observation.heights(1), Observation.heights(2), Observation.heights(3), Observation.heights(4), Observation.ranges(), GroundEffects.switching, GroundEffects.densityNames, GroundEffects.switching, GroundEffects.switching, HorizonMask.names, HorizonMask.offsets, Density.factors()
+    {"关闭 · 仅主花编排", "方圆 300 米", "方圆 500 米", "方圆 800 米", "方圆 1200 米", "方圆 1600 米"}, {}, {}, {"关闭", "自然", "浓郁"}, {"关闭（仅烟花声）", "开启（录像混入环境声）"}, {}, Density.names, {"跟随手机", "手指拖动"}, Quality.names, AudioTiming.names, Observation.names, Observation.heights(0), Observation.heights(1), Observation.heights(2), Observation.heights(3), Observation.heights(4), Observation.ranges(), GroundEffects.switching, GroundEffects.densityNames, GroundEffects.switching, GroundEffects.switching, HorizonMask.names, HorizonMask.offsets, Density.factors(), {"限于燃放半径","延伸到远处"}
   };
-  static int[] def = {0, 1, 1, 0, 1, 1, 2, 0, 0, 0, 0, 2, 2, 4, 0, 4, 0, 0, 0, 0, 0, Density.DEFAULT, ViewControl.PHONE, Quality.STANDARD, AudioTiming.SYNC, Observation.GROUND,0,1,2,0,1,2,1,1,1,1,HorizonMask.AUTO,3,Density.DEFAULT_FACTOR};
+  static int[] def = {0, 1, 1, 0, 1, 1, 2, 0, 0, 0, 0, 2, 2, 4, 0, 4, 0, 0, 0, 0, 0, Density.DEFAULT, ViewControl.PHONE, Quality.STANDARD, AudioTiming.SYNC, Observation.GROUND,0,1,2,0,1,2,1,1,1,1,HorizonMask.AUTO,3,Density.DEFAULT_FACTOR,1};
 
   static int[] load(Context c) {
     int[] a = def.clone();
@@ -70,6 +70,15 @@ public class Options extends Activity {
 
   static String[] items(int j, int[] a) {
     if (j == 1 && a[15] > 0) return new String[] {"疏朗", "热闹", "盛典"};
+    if(j==14){
+      String[] labels=choices[j].clone();
+      int[] candidate=a.clone();
+      for(int i=1;i<labels.length;i++){
+        candidate[14]=i;
+        if(Show.adjusted(candidate)) labels[i]+="（实际 "+Math.round(Math.toDegrees(Show.elevation(candidate)))+"°）";
+      }
+      return labels;
+    }
     return choices[j];
   }
 
@@ -540,10 +549,13 @@ public class Options extends Activity {
       rows[j] =
           () -> {
             String value = j==Density.KEY?Density.label(a): j == 20 ? (Presets.active(a)==null?"自定义":Presets.active(a).name) : j == 0 ? Flowers.label(a[0]) : items(j, a)[a[j]];
+            if(j==14 && Show.adjusted(a)) value="自动 · "+Math.round(Math.toDegrees(Show.elevation(a)))+"°";
+            if(j==Density.FAR_KEY && Density.extended(a)) value="延伸至 "+Density.farLimit(a)+" 米";
             boolean visible=!(j>=Observation.GROUND_HEIGHT&&j<=Observation.CUSTOM_HEIGHT&&j!=Observation.heightKey(a))
                 &&(j!=Observation.CUSTOM_RANGE||Observation.mode(a)==Observation.CUSTOM)
                 &&(j!=HorizonMask.OFFSET||HorizonMask.mode(a)==HorizonMask.MANUAL)
-                &&(j!=Density.CUSTOM_KEY||Density.level(a)==6);
+                &&(j!=Density.CUSTOM_KEY||Density.level(a)==6)
+                &&(j!=Density.FAR_KEY||Density.level(a)>=5);
             t.setVisibility(visible?View.VISIBLE:View.GONE);
             if (j == 0 && a[0] == Flowers.CUSTOM) {
               long selected = Flowers.mask(a);
@@ -553,7 +565,7 @@ public class Options extends Activity {
                       : "自选混合 · " + Long.bitCount(selected) + " 种";
             }
             if(j==2&&Observation.mode(a)==Observation.CUSTOM)value="自定义观景距离";
-            else if (j == 2 && a[14] > 0) value = "按仰角计算";
+            else if (j == 2 && a[14] > 0) value = Math.round(Show.targetRange(a))+" 米（实际）";
             else if (j == 2 && Show.mainRange(a) < Show.RANGE[a[2]])
               value = (int) Show.mainRange(a) + " 米（受半径限制）";
             t.setEnabled((j!=2||(a[14]==0&&Observation.mode(a)!=Observation.CUSTOM))&&(j!=14||Observation.mode(a)!=Observation.CUSTOM));

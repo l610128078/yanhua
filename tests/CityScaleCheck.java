@@ -7,9 +7,9 @@ final class CityScaleCheck {
   }
   static Metrics run(boolean enhanced,int quality){
     int[] old=DensityCheck.opts(6,4,5);old[6]=0;old[18]=0;
-    int[] o=Arrays.copyOf(old,enhanced?39:24);
+    int[] o=Arrays.copyOf(old,enhanced?40:24);
     o[Quality.KEY]=quality;
-    if(enhanced){o[Density.CUSTOM_KEY]=25;o[Observation.KEY]=Observation.GROUND;}
+    if(enhanced){o[Density.FAR_KEY]=1;o[Density.CUSTOM_KEY]=25;o[Observation.KEY]=Observation.GROUND;}
     Show s=new Show(o,Show.upright(0,.13),null);s.random.setSeed(570);s.cityRandom.setSeed(9173);
     long[] durations=new long[600];
     Runtime rt=Runtime.getRuntime();rt.gc();

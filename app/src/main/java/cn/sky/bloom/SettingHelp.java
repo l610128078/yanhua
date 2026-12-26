@@ -2,7 +2,7 @@ package cn.sky.bloom;
 
 /** User-visible explanations of the virtual show and camera settings. */
 final class SettingHelp {
-  static final int[] ORDER = {23, 22, 25, 26,27,28,29,30,31,36,37,20, 0, 21,38,32,33,34,35,18, 24, 19, 15, 13, 1, 12, 14, 11, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+  static final int[] ORDER = {23, 22, 25, 26,27,28,29,30,31,36,37,20, 0, 21,39,38,32,33,34,35,18, 24, 19, 15, 13, 1, 12, 14, 11, 2, 3, 4, 5, 6, 7, 8, 9, 10};
 
   private static final String[] TEXT = {
     "选你喜欢的烟花。点击多选，长按可以看效果、听声音。",
@@ -43,22 +43,27 @@ final class SettingHelp {
     "让发射点附近产生短暂暖光，不会把整个画面闪白。",
     "自动利用本机相机缩小画面与姿态估算天际线，尽量避免盖住前景。夜间识别不了时减弱遮挡；可手动校准或关闭。",
     "手动移动几何水平线。也可在取景页点击观景位置，再选水平线校准；辅助线不会录入视频。",
-    "单独调整万家齐放的街区燃放频率，远景延伸至数公里。省电档会限制上限，近景数量不变。"
+    "单独调整万家齐放的街区燃放频率。省电档会限制上限，近景数量不变。",
+    "选择街区烟花是否延伸到燃放半径以外。地面发射效果可单独关闭。"
   };
 
   static String describe(int key, int[] options) {
-    if (Density.level(options)==6) {
-      if (key == 21)
-        return "万家齐放会在四周连续放起几公里范围的街区烟花。建议用一倍或超广角，也可以调节全城密集度。";
-      if (key == 13)
-        return "除夕的远景烟花始终在四周，这一项只调主花和主题的方向。";
-      if (key == 15 && options[15] == 0)
-        return "配花已关闭，不过万家齐放的城市远景仍会延伸至数公里。全城密集度可单独调整。";
+    if(key==15){
+      String extra=Density.level(options)>=5 && Density.extended(options)
+          ? "城市远景另算，最远 "+Density.farLimit(options)+" 米。" : "";
+      return "限制主花和配花的水平距离。关闭后保留主花编排。"+extra+"地面发射效果可单独关闭。";
+    }
+    if(Density.level(options)>=5){
+      if(key==21)return "街区烟花会在四周交错燃放。可在城市远景中选择是否限制距离。";
+      if(key==13&&Density.cityEnabled(options))return "街区烟花分布在四周，这一项只调主花和主题的方向。";
+      if(key==Density.FAR_KEY)return "选限于燃放半径后，关闭配花也会关闭街区烟花。选延伸时最远 "+Density.farLimit(options)+" 米。";
     }
     if (key == 1 && options[15] > 0)
       return "疏朗放得比较开，热闹会多放一些配花，盛典让远近多处交错燃放。";
     if(key==14&&Observation.mode(options)==Observation.CUSTOM)return "自定义观景位置按相对高度和主花距离自动计算角度。";
     if(key==2&&Observation.mode(options)==Observation.CUSTOM)return "自定义观景距离已开启，请在自定义主花距离中调整。";
+    if((key==14||key==2)&&Show.adjusted(options))
+      return "当前位置达不到所选仰角，按实际高度和距离取景。换回原位置会恢复所选角度。";
     if (key == 2 && AudioTiming.mode(options)==AudioTiming.PROPAGATION && options[14]==0)
       return "主花离你越近，看起来越大，声音也来得越快。距离不能超过燃放半径。";
     if (key == 2 && options[14] > 0)

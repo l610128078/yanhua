@@ -37,7 +37,7 @@ final class CityLayer {
       index%=PER_SECTOR;
       float fraction=index<8?.58f+.40f*rand():index<13?.25f+.39f*rand():.11f+.22f*rand();
       float desired=bound*fraction;
-      if(factor>1){
+      if(factor>1 && bound>=1800){
         // Do not turn all added fireworks into imperceptible far pinpoints.
         // Preserve close/middle districts while extending the distant layer.
         float r=rand();
@@ -77,7 +77,7 @@ final class CityLayer {
     Burst(Site site,float when) {
       time = when; sector = site.sector;
       double bearing = site.bearing + (rand() - .5) * .038;
-      range = Math.min(bound * .99f, site.range * (.91f + .13f * rand()));
+      range = Math.min(bound * .99f, Observation.range(show.opt,site.range * (.91f + .13f * rand())));
       x = (float)Math.sin(bearing) * range;
       y = (float)Math.cos(bearing) * range;
       float altitude=site.elevation+(rand()-.5f)*Math.min(30f,bound*.035f)+1.5f;
@@ -196,7 +196,9 @@ final class CityLayer {
     this.show=show;
     this.random=random;
     factor=Density.cityFactor(show.opt);
-    bound=factor<=1?(show.field>0?show.field:DEFAULT_RANGE):Math.max(show.field,Density.level(show.opt)==5?1800f:3200f);
+    bound=show.opt.length>Density.FAR_KEY
+        ? (Density.extended(show.opt)?Density.farLimit(show.opt):show.field)
+        : factor<=1?(show.field>0?show.field:DEFAULT_RANGE):Density.farLimit(show.opt);
     perSector=Math.max(PER_SECTOR,Math.round(PER_SECTOR*factor));
     eventCap=factor<=1?MAX_EVENTS:Math.min(6400,Math.round(MAX_EVENTS*factor*.72f));
     sites=new Site[SECTORS*perSector];

@@ -2,6 +2,13 @@ package cn.sky.bloom;
 
 /** Virtual simultaneous-burst density, separate from the cadence and spark widths. */
 final class Density {
+ static final int FAR_KEY=39;
+ static boolean extended(int[] o){return o.length<=FAR_KEY||o[FAR_KEY]==1;}
+ static boolean cityEnabled(int[] o){
+   return (level(o)==6||o.length>CUSTOM_KEY&&level(o)==5)
+       && (extended(o)||Show.field(o)>0);
+ }
+ static int farLimit(int[] o){return level(o)==5?1800:3200;}
  static final int KEY=21, DEFAULT=2, MAX=6, CUSTOM_KEY=38, DEFAULT_FACTOR=25;
  static final int[] UI_LEVELS={0,2,3,4,5,6};
  static final String[] uiNames={"零星","自然","热闹","盛典","全城沸腾","万家齐放"};

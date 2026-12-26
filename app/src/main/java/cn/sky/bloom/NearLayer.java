@@ -19,7 +19,7 @@ final class NearLayer {
       bearing=Observation.bearing(s.opt,s.heading,s.heading+(i+.12+rng.nextFloat()*.72)*Math.PI*2/count);
       int mode=Observation.mode(s.opt);
       float r=(mode==Observation.MOUNTAIN?180:24)+rng.nextFloat()*(mode==Observation.MOUNTAIN?270:116);
-      range=Observation.range(s.opt,r);
+      range=Observation.range(s.opt,s.field>0?Math.min(r,s.field):r);
       x=range*(float)Math.sin(bearing);y=range*(float)Math.cos(bearing);
       z=Observation.relativeGround(s.opt,x,y,s.heading);
       phase=rng.nextFloat();kind=i%3;next=.2f+i*.22f+rng.nextFloat()*.55f;
