@@ -21,6 +21,27 @@ class Session implements SensorEventListener {
   Sound demo;
   long demoWaitUntil,exitAt,videoStart;
   volatile boolean demonstrating,waitingForVideo;
+  String lastOpeningGuide="";
+  int lastOpeningAlpha=0;
+  long nextOpeningGuide;
+  // Keep UI work bounded; the fade is sampled from the same cinematic clock.
+  // Stop and non-aerial modes clear immediately, regardless of the throttle.
+  void updateOpeningGuide(long now,float time,float vertical,boolean dragging){
+    float alpha=opening==null||exitAt!=0?0:opening.guideAlpha(time,pose,vertical,dragging);
+    int step=Math.round(alpha*20);
+    String text=step==0?"":opening.guideText(time,pose,vertical,dragging);
+    if(step==0){clearOpeningGuide();return;}
+    if(now<nextOpeningGuide && text.equals(lastOpeningGuide))return;
+    if(step==lastOpeningAlpha && text.equals(lastOpeningGuide))return;
+    nextOpeningGuide=now+40000000L;
+    lastOpeningAlpha=step;lastOpeningGuide=text;
+    ui.openingGuide(this,text,step/20f);
+  }
+  void clearOpeningGuide(){
+    if(lastOpeningAlpha==0 && lastOpeningGuide.isEmpty())return;
+    lastOpeningAlpha=0;lastOpeningGuide="";nextOpeningGuide=0;
+    ui.openingGuide(this,"",0);
+  }
 
   boolean beginDemo(){
     android.content.SharedPreferences prefs=ui.getSharedPreferences("show",0);
@@ -41,6 +62,7 @@ class Session implements SensorEventListener {
     }
   }
   void endDemo(){
+    clearOpeningGuide();
     demo.close();demo=null;
     demonstrating=false;exitAt=start=0;
     opening=null;show=null;lens.reveal=lens.brightness=1;
@@ -50,6 +72,7 @@ class Session implements SensorEventListener {
   void fadeDemo(long now){
     if(exitAt!=0)return;
     exitAt=now;demo.fadeStart=now;
+    clearOpeningGuide();
   }
   volatile boolean closed, ready;
   boolean realTime;
@@ -477,6 +500,7 @@ class Session implements SensorEventListener {
         float elapsed=(now-start)*1e-9f;
         n=opening==null?show.frame(elapsed,pose,horizontal,vertical)
           :opening.frame(elapsed,pose,horizontal,vertical,currentMask);
+        updateOpeningGuide(now,elapsed,vertical,dragging);
         lens.reveal=opening==null?1:opening.reveal;
         if(opening!=null&&elapsed<.34f)lens.reveal=1-Opening.smooth(elapsed/.34f);
         if(demo!=null){
@@ -550,6 +574,7 @@ class Session implements SensorEventListener {
 
   void stop() {
     if (movie == null) return;
+    clearOpeningGuide();
     waitingForVideo=false;
     if(videoStart==0){
       lens.detach();
@@ -576,6 +601,7 @@ class Session implements SensorEventListener {
 
   void fail(Exception e) {
     if (closed) return;
+    clearOpeningGuide();
     Log.e("Sky", "camera", e);
     ui.update(this, 2, "相机或录制中断，点此重试");
     shutdown();

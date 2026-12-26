@@ -14,7 +14,7 @@ import android.widget.*;
 public class Main extends Activity implements SurfaceHolder.Callback {
   SurfaceView view;
   Session session;
-  TextView status, settings, shutter;
+  TextView status, settings, shutter, openingHint;
   boolean resumed, busy, requesting, recording;
   long started;
   TextView zoomLabel, viewModeLabel,positionLabel;
@@ -176,6 +176,14 @@ public class Main extends Activity implements SurfaceHolder.Callback {
     status.setMaxWidth(dp(Math.min(Math.max(100,aw-2*l.side),580)));
     status.setMaxLines(2);
     status.setLayoutParams(statusP);
+    if(openingHint!=null){
+      FrameLayout.LayoutParams openingP=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+      openingP.topMargin=dp(insetT+(l.compact?22:36));
+      openingHint.setTranslationX(dp((insetL-insetR)/2));
+      openingHint.setMaxWidth(dp(Math.min(Math.max(100,aw-2*l.side),420)));
+      openingHint.setTextSize(l.compact?14:15);
+      openingHint.setLayoutParams(openingP);
+    }
   }
 
   WindowInsets updateInsets(View root,WindowInsets insets){
@@ -277,6 +285,13 @@ public class Main extends Activity implements SurfaceHolder.Callback {
     refreshViewMode();
     positionLabel=chip(root,"地面⌄",Gravity.BOTTOM|Gravity.RIGHT,0,44);compactControl(positionLabel);positionLabel.setOnClickListener(v->choosePosition());refreshPosition();
     status = chip(root, "正在打开相机…", 81, 0, 158);
+    openingHint=chip(root,"",Gravity.TOP|Gravity.CENTER_HORIZONTAL,0,36);
+    openingHint.setTextColor(0xfff8f1e9);
+    openingHint.setPadding(dp(16),dp(8),dp(16),dp(8));
+    openingHint.setBackground(Options.bg(0xa61a1d27,dp(22)));
+    openingHint.setMaxLines(2);
+    openingHint.setClickable(false);openingHint.setFocusable(false);
+    openingHint.setAlpha(0);openingHint.setVisibility(View.GONE);
     shutter = chip(root, "点火", 81, 88, 52);
     shutter.setTextSize(18);
     style(false);
@@ -306,8 +321,26 @@ public class Main extends Activity implements SurfaceHolder.Callback {
     });
   }
 
+  void openingGuide(Session s,String text,float alpha){
+    runOnUiThread(()->{
+      if(s!=session||openingHint==null)return;
+      if(!recording||text.isEmpty()||alpha<=0){hideOpeningGuide();return;}
+      if(!text.contentEquals(openingHint.getText()))openingHint.setText(text);
+      openingHint.setAlpha(alpha);
+      openingHint.setVisibility(View.VISIBLE);
+    });
+  }
+  void hideOpeningGuide(){
+    if(openingHint!=null){
+      openingHint.setVisibility(View.GONE);
+      openingHint.setAlpha(0);
+      openingHint.setText("");
+    }
+  }
+
   void style(boolean on) {
     recording = on;
+    if(!on)hideOpeningGuide();
     Orientation.apply(this, on);
     settings.setVisibility(on ? 4 : 0);
     if(positionLabel!=null){positionLabel.setVisibility(on?4:0);positionLabel.setEnabled(!on&&!busy);}
@@ -444,6 +477,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
       session = null;
     }
     recording = false;
+    hideOpeningGuide();
     dragGesture.clear();
     shutter.setEnabled(false);
   }
