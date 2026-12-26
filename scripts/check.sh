@@ -34,3 +34,4 @@ java -cp out/check cn.sky.bloom.HorizonCheck
 java -cp out/check cn.sky.bloom.CityScaleCheck
 java -cp out/check cn.sky.bloom.TargetRangeCheck
 java -cp out/check cn.sky.bloom.DownwardCheck
+java -cp out/check cn.sky.bloom.CityAudioCheck

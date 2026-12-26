@@ -8,7 +8,8 @@ import java.util.*;
 class Mix {
   static final int RATE = 44100;
   static final int[] SOURCE_IDS={0,1,2,3,4,5,6,7,8,9,10,11,12,18,19,20,21};
-  final short[][] samples = new short[22][];
+  static final int ATTACK=22;
+  final short[][] samples = new short[ATTACK*2][];
 
   static class Hit {
     int start, id, end;
@@ -26,6 +27,13 @@ class Mix {
       short[] raw = new short[buf.length / 2];
       ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(raw);
       short[] s = samples[id] = trimOnset(raw);
+      // Short direct reports for simultaneous street bursts. Reuse the real
+      // recorded attack, fading out before the shared city reverberation.
+      short[] attack=samples[ATTACK+id]=Arrays.copyOf(s,Math.min(s.length,RATE/5));
+      for(int j=attack.length/3;j<attack.length;j++){
+        float k=(attack.length-1-j)/(float)(attack.length-attack.length/3);
+        attack[j]=(short)(attack[j]*k*k*(3-2*k));
+      }
       if (id >= 1 && id <= 5) {
         // Spread field-recorded low frequencies across a bank of damped reflections.
         short[] tail = samples[12 + id] = new short[RATE * 3];
