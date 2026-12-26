@@ -14,6 +14,17 @@ class Lens {
   EGLConfig config;
   EGLSurface screen, record;
   int camera, lights, clouds, texture, width, height, vw, vh;
+  final int cameraA,cameraMatrix,cameraOpening,cameraDetail;
+  final ParticleLocations lightLocations,cloudLocations;
+  // GL locations are immutable until relink. Each GL context owns its own copy.
+  static final class ParticleLocations {
+    final int a,rgb,delta,w,clip;
+    ParticleLocations(int program){
+      a=glGetAttribLocation(program,"a");rgb=glGetAttribLocation(program,"rgb");
+      delta=glGetAttribLocation(program,"delta");w=glGetUniformLocation(program,"w");
+      clip=glGetUniformLocation(program,"clipLine");
+    }
+  }
   float detail,reveal=1,brightness=1;
   final int cameraWidth,cameraHeight;
   float cameraFocal;
@@ -145,6 +156,9 @@ class Lens {
     clouds=program(
       "attribute vec3 a;attribute vec3 rgb;attribute vec2 delta;uniform float w;varying vec3 c;varying vec2 v;void main(){gl_Position=vec4(a.xy,0.,1.);gl_PointSize=clamp(a.z*w,2.,400.);c=rgb;v=delta;}",
       "precision mediump float;varying vec3 c;varying vec2 v;uniform vec3 clipLine;void main(){if(dot(clipLine,vec3(gl_FragCoord.xy,1.))<0.)discard;vec2 d=2.*gl_PointCoord-1.;float r=dot(d,d);float noise=.71+.16*sin(d.x*7.+v.y*15.+sin(d.y*9.))+.11*cos(d.y*12.-v.y*8.+sin(d.x*8.))+.08*cos((d.x+d.y)*23.+v.y*19.);float a=max(0.,1.-r);gl_FragColor=vec4(c,v.x*a*a*noise);}");
+    cameraA=glGetAttribLocation(camera,"a");cameraMatrix=glGetUniformLocation(camera,"m");
+    cameraOpening=glGetUniformLocation(camera,"opening");cameraDetail=glGetUniformLocation(camera,"detail");
+    lightLocations=new ParticleLocations(lights);cloudLocations=new ParticleLocations(clouds);
     glGenTextures(1, tmp, 0);
     texture = tmp[0];
     int ext = GLES11Ext.GL_TEXTURE_EXTERNAL_OES;
@@ -196,8 +210,8 @@ class Lens {
         }else glBindFramebuffer(GL_FRAMEBUFFER,skyFbo);
         glViewport(0,0,MASK_SIZE,MASK_SIZE);glDisable(GL_BLEND);
         glActiveTexture(GL_TEXTURE0);glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,texture);
-        glUseProgram(camera);glUniform1f(glGetUniformLocation(camera,"opening"),1);glUniform3f(glGetUniformLocation(camera,"detail"),0,0,0);glUniformMatrix4fv(glGetUniformLocation(camera,"m"),1,false,matrix,0);
-        attr(camera,"a",quad,0,4,16);glDrawArrays(GL_TRIANGLE_STRIP,0,4);
+        glUseProgram(camera);glUniform1f(cameraOpening,1);glUniform3f(cameraDetail,0,0,0);glUniformMatrix4fv(cameraMatrix,1,false,matrix,0);
+        attr(cameraA,quad,0,4,16);glDrawArrays(GL_TRIANGLE_STRIP,0,4);
         skyPixels.clear();glReadPixels(0,0,MASK_SIZE,MASK_SIZE,GL_RGBA,GL_UNSIGNED_BYTE,skyPixels);
         final byte[] tiny=new byte[MASK_SIZE*MASK_SIZE*4];skyPixels.position(0);skyPixels.get(tiny);
         final float[] sampled=physical.clone();
@@ -217,15 +231,13 @@ class Lens {
     return latest==null?null:latest.aligned(physical,horizontal,vertical,now);
   }
 
-  static void attr(int p, String name, FloatBuffer b, int offset, int size, int stride) {
-    int loc = glGetAttribLocation(p, name);
+  static void attr(int loc, FloatBuffer b, int offset, int size, int stride) {
     b.position(offset);
     glEnableVertexAttribArray(loc);
     glVertexAttribPointer(loc, size, GL_FLOAT, false, stride, b);
   }
 
-  void clip(int program,HorizonMask mask,boolean video,int w,int h){
-    int location=glGetUniformLocation(program,"clipLine");
+  void clip(int location,HorizonMask mask,boolean video,int w,int h){
     if(mask==null||!mask.manual){glUniform3f(location,0,0,0);return;}
     int left=video?0:(width-w)/2,bottom=video?0:(height-h)/2;
     float x=2*mask.a/w,y=2*mask.b/h;
@@ -246,11 +258,11 @@ class Lens {
         h);
     glDisable(GL_BLEND);
     glUseProgram(camera);
-    glUniform1f(glGetUniformLocation(camera,"opening"),reveal);
-    glUniform3f(glGetUniformLocation(camera,"detail"),1f/cameraWidth,1f/cameraHeight,detail);
+    glUniform1f(cameraOpening,reveal);
+    glUniform3f(cameraDetail,1f/cameraWidth,1f/cameraHeight,detail);
     glActiveTexture(GL_TEXTURE0);glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,texture);
-    glUniformMatrix4fv(glGetUniformLocation(camera, "m"), 1, false, matrix, 0);
-    attr(camera, "a", quad, 0, 4, 16);
+    glUniformMatrix4fv(cameraMatrix, 1, false, matrix, 0);
+    attr(cameraA, quad, 0, 4, 16);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     if(show!=null&&show.smokeCount>0){
       // Demo-only fade: preview has no second draw on an encoder surface.
@@ -258,11 +270,11 @@ class Lens {
         show.smokePoints.put(i,show.smokePoints.get(i)*brightness);
       glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
       glUseProgram(clouds);
-      clip(clouds,show.horizon,video,w,h);
-      glUniform1f(glGetUniformLocation(clouds,"w"),w*.5f);
-      attr(clouds,"a",show.smokePoints,0,3,32);
-      attr(clouds,"rgb",show.smokePoints,3,3,32);
-      attr(clouds,"delta",show.smokePoints,6,2,32);
+      clip(cloudLocations.clip,show.horizon,video,w,h);
+      glUniform1f(cloudLocations.w,w*.5f);
+      attr(cloudLocations.a,show.smokePoints,0,3,32);
+      attr(cloudLocations.rgb,show.smokePoints,3,3,32);
+      attr(cloudLocations.delta,show.smokePoints,6,2,32);
       glDrawArrays(GL_POINTS,0,show.smokeCount);
     }
     if (n > 0) {
@@ -270,11 +282,11 @@ class Lens {
       glBlendColor(0,0,0,brightness);
       glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE);
       glUseProgram(lights);
-      clip(lights,show.horizon,video,w,h);
-      glUniform1f(glGetUniformLocation(lights, "w"), w * .5f);
-      attr(lights, "a", show.points, 0, 3, 32);
-      attr(lights, "rgb", show.points, 3, 3, 32);
-      attr(lights, "delta", show.points, 6, 2, 32);
+      clip(lightLocations.clip,show.horizon,video,w,h);
+      glUniform1f(lightLocations.w, w * .5f);
+      attr(lightLocations.a, show.points, 0, 3, 32);
+      attr(lightLocations.rgb, show.points, 3, 3, 32);
+      attr(lightLocations.delta, show.points, 6, 2, 32);
       glDrawArrays(GL_POINTS, 0, n);
     }
     if (video) EGLExt.eglPresentationTimeANDROID(display, target, ns);

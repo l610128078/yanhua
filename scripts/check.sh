@@ -11,6 +11,7 @@ java -cp out/check cn.sky.bloom.OpeningCheck
 java -cp out/check cn.sky.bloom.OpeningGuideCheck
 java -cp out/check cn.sky.bloom.Check
 java -cp out/check cn.sky.bloom.DomeCheck
+java -cp out/check cn.sky.bloom.Coverage360Check
 java -cp out/check cn.sky.bloom.FieldCheck
 java -cp out/check cn.sky.bloom.FlowersCheck
 java -cp out/check cn.sky.bloom.ReleaseCheck
