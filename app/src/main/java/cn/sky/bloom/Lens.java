@@ -14,7 +14,7 @@ class Lens {
   EGLConfig config;
   EGLSurface screen, record;
   int camera, lights, clouds, texture, width, height, vw, vh;
-  float detail,reveal=1;
+  float detail,reveal=1,brightness=1;
   final int cameraWidth,cameraHeight;
   float cameraFocal;
   static final int MASK_SIZE=64;
@@ -253,6 +253,9 @@ class Lens {
     attr(camera, "a", quad, 0, 4, 16);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     if(show!=null&&show.smokeCount>0){
+      // Demo-only fade: preview has no second draw on an encoder surface.
+      if(brightness<1)for(int i=6;i<show.smokeCount*8;i+=8)
+        show.smokePoints.put(i,show.smokePoints.get(i)*brightness);
       glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
       glUseProgram(clouds);
       clip(clouds,show.horizon,video,w,h);
@@ -264,7 +267,8 @@ class Lens {
     }
     if (n > 0) {
       glEnable(GL_BLEND);
-      glBlendFunc(GL_ONE, GL_ONE);
+      glBlendColor(0,0,0,brightness);
+      glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE);
       glUseProgram(lights);
       clip(lights,show.horizon,video,w,h);
       glUniform1f(glGetUniformLocation(lights, "w"), w * .5f);

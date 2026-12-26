@@ -13,6 +13,8 @@ class Sound extends Mix {
   volatile AudioTrack activeTrack;
   volatile int committed;
   volatile boolean ready;
+  volatile long fadeStart;
+  int exportOffset;
   static final int BLOCK=256;
   // Give the renderer enough time to register a first-visible-frame anchor
   // before its samples are mixed. This is not distance-dependent delay.
@@ -87,6 +89,11 @@ class Sound extends Mix {
           if(pos<now-RATE/5)pos=Math.max(0,Math.min(committed-BLOCK,now-GUARD-BLOCK));
           if(pos+BLOCK>committed||pos+BLOCK+GUARD>now){android.os.SystemClock.sleep(2);continue;}
           render(pos,BLOCK,data);
+          long fade=fadeStart;
+          if(fade!=0){
+            float gain=1-Opening.smooth((android.os.SystemClock.elapsedRealtimeNanos()-fade)*1e-9f/Opening.EXIT);
+            for(int j=0;j<data.length;j++)data[j]=(short)(data[j]*gain);
+          }
           pos+=BLOCK;
         }
         int off=0;
@@ -133,7 +140,7 @@ class Sound extends Mix {
           b.clear();
           b.order(ByteOrder.nativeOrder());
           int n = Math.min(Math.min(1024, b.remaining() / 4), end - pos);
-          render(pos, n, block);
+          render(pos+exportOffset, n, block);
           MicMix.add(mic,block,n);
           b.asShortBuffer().put(block, 0, n * 2);
           done = n == 0;

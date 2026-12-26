@@ -86,7 +86,7 @@ class Show {
 
   final float[] origin;
   Sound sound;
-  float audioOffset; // preview starts partway through the lift; recordings use zero
+  float audioOffset; // negative for a recorded lead-in, positive for a flower preview
   void audioCue(float at,int id,float gain,float pan,float speed){
     if(sound!=null&&gain>0)sound.play(Math.max(0,at-audioOffset),id,gain,pan,speed);
   }

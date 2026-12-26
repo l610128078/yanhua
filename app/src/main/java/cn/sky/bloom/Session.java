@@ -18,6 +18,39 @@ class Session implements SensorEventListener {
   Movie movie;
   Show show;
   Opening opening;
+  Sound demo;
+  long demoWaitUntil,exitAt,videoStart;
+  volatile boolean demonstrating,waitingForVideo;
+
+  boolean beginDemo(){
+    android.content.SharedPreferences prefs=ui.getSharedPreferences("show",0);
+    if(!Opening.autoPlay(prefs.getBoolean(Opening.SEEN,false),prefs.getBoolean(Opening.REPLAY,false)))return false;
+    try{
+      demo=new Sound(ui);
+      demo.prepare();
+      demoWaitUntil=SystemClock.elapsedRealtimeNanos()+250000000L;
+      demonstrating=true;
+      start=exitAt=0;
+      ui.update(this,3,"首次烟花秀 · 仅预览");
+      return true;
+    }catch(Exception e){
+      if(demo!=null)demo.close();
+      demo=null;
+      Log.w("Sky","demo unavailable",e);
+      return false;
+    }
+  }
+  void endDemo(){
+    demo.close();demo=null;
+    demonstrating=false;exitAt=start=0;
+    opening=null;show=null;lens.reveal=lens.brightness=1;
+    nextGuide=0;
+    if(!closed)ui.update(this,0,"对准天空，轻触点火");
+  }
+  void fadeDemo(long now){
+    if(exitAt!=0)return;
+    exitAt=now;demo.fadeStart=now;
+  }
   volatile boolean closed, ready;
   boolean realTime;
   long start;
@@ -407,7 +440,7 @@ class Session implements SensorEventListener {
         }
         if(dragging)guide="手指视角 · "+guide;
         String hint = guide + "　·　轻触点火";
-        if (ready && movie == null)
+        if (ready && movie == null && demo==null)
           ui.runOnUiThread(
               () -> {
                 if (ui.session == this && !ui.busy && !ui.recording && ui.shutter.isEnabled())
@@ -420,19 +453,24 @@ class Session implements SensorEventListener {
       HorizonMask currentMask=lens.horizon(settings,physical,horizontal,vertical,now);
       int[] fit=ScreenLayout.fit(screenWidth,screenHeight,lens.frame.width,lens.frame.height);
       ui.calibrationLine(physical,horizontal,vertical,fit[0],fit[1]);
-      if (movie != null) {
-        if (start == 0) {
-          // Prepare the output route before the first recorded frame. A device
-          // without a working audio route must never block the camera.
-          if(settings[6]>0&&!movie.audio.ready&&now<movie.audioWaitUntil){
-            lens.draw(false,null,0,0);
-            return;
+      if(!ready){
+        ready=true;
+        if(!beginDemo())ui.update(this,0,dragging?"手指拖动烟花视角，轻触点火":tracked?"对准天空，轻触点火":"缺少姿态传感器，可切换手指拖动");
+      }
+      Sound audio=demo!=null?demo:movie!=null?movie.audio:null;
+      if(audio!=null){
+        if(start==0){
+          long deadline=demo!=null?demoWaitUntil:movie.audioWaitUntil;
+          if(settings[6]>0&&!audio.ready&&now<deadline){
+            lens.draw(false,null,0,0);return;
           }
-          start = now;
-          movie.audio.startAt(start);
-          if(movie.micRequested && !movie.startMic()) ui.runOnUiThread(()->android.widget.Toast.makeText(ui,"麦克风不可用，将仅录制烟花音效",android.widget.Toast.LENGTH_LONG).show());
-          show = new Show(settings, pose, movie.audio);
-          opening=settings[Opening.KEY]==1?new Opening(show):null;
+          int[] active=demo!=null?Opening.demoOptions(settings):settings;
+          show=new Show(active,pose,audio);
+          opening=active[Opening.KEY]==1?new Opening(show):null;
+          if(demo!=null)opening.showcase();
+          now=SystemClock.elapsedRealtimeNanos();
+          start=now;
+          audio.startAt(start);
         }
         show.horizon=currentMask;
         show.zoomDetail=resolvedDetail;
@@ -440,20 +478,40 @@ class Session implements SensorEventListener {
         n=opening==null?show.frame(elapsed,pose,horizontal,vertical)
           :opening.frame(elapsed,pose,horizontal,vertical,currentMask);
         lens.reveal=opening==null?1:opening.reveal;
+        if(opening!=null&&elapsed<.34f)lens.reveal=1-Opening.smooth(elapsed/.34f);
+        if(demo!=null){
+          if(elapsed>=180)fadeDemo(now);
+          if(exitAt!=0){
+            float fade=Opening.smooth((now-exitAt)*1e-9f/Opening.EXIT);
+            lens.brightness=1-fade;
+            lens.reveal+=(1-lens.reveal)*fade;
+          }
+        }
       }
-      lens.draw(false, show, n, 0);
-      if (movie != null) {
-        movie.audio.commitFrame((now-start)*1e-9f);
-        movie.drain(false);
-        lens.draw(true, show, n, now - start + 1000000000L);
-        show.reportFrameCost((SystemClock.elapsedRealtimeNanos()-now)*1e-6f);
-        if (now - start > 180000000000L) stop();
+      lens.draw(false,show,n,0);
+      if(audio!=null){
+        audio.commitFrame((now-start)*1e-9f);
+        if(demo!=null){
+          if(now==start)ui.getSharedPreferences("show",0).edit()
+            .putBoolean(Opening.SEEN,true).remove(Opening.REPLAY).apply();
+          if(exitAt!=0&&lens.brightness<=0)endDemo();
+        }else if(Opening.writeFrame(settings,opening==null?1:opening.reveal)){
+          if(videoStart==0){
+            videoStart=now;
+            movie.audio.exportOffset=Opening.sampleOffset(videoStart-start);
+            if(waitingForVideo){
+              waitingForVideo=false;
+              ui.runOnUiThread(()->{if(ui.session==this&&ui.recording)ui.started=SystemClock.elapsedRealtime();});
+            }
+            if(movie.micRequested&&!movie.startMic())ui.runOnUiThread(()->android.widget.Toast.makeText(ui,"麦克风不可用，将仅录制烟花音效",android.widget.Toast.LENGTH_LONG).show());
+          }
+          movie.drain(false);
+          lens.draw(true,show,n,now-videoStart+1000000000L);
+          if(now-videoStart>180000000000L){stop();return;}
+        }
+        if(show!=null)show.reportFrameCost((SystemClock.elapsedRealtimeNanos()-now)*1e-6f);
       }
-      if (!ready) {
-        ready = true;
-        ui.update(this, 0, dragging ? "手指拖动烟花视角，轻触点火" : tracked ? "对准天空，轻触点火" : "缺少姿态传感器，可切换手指拖动");
-      }
-    } catch (Exception e) {
+    }catch(Exception e){
       fail(e);
     }
   }
@@ -462,6 +520,7 @@ class Session implements SensorEventListener {
     handler.post(
         () -> {
           if (!ready || closed) return;
+          if(demo!=null){fadeDemo(SystemClock.elapsedRealtimeNanos());return;}
           if (movie != null) {
             stop();
             return;
@@ -470,7 +529,8 @@ class Session implements SensorEventListener {
             applyScreenSize();
             movie = new Movie(ui, lens.vw, lens.vh, settings[Presets.MIC]==1);
             lens.record = lens.window(movie.surface);
-            start = 0;
+            start=videoStart=0;
+            waitingForVideo=!Opening.writeFrame(settings,0);
             ui.update(this, 1, "");
           } catch (Exception e) {
             discard();
@@ -490,6 +550,14 @@ class Session implements SensorEventListener {
 
   void stop() {
     if (movie == null) return;
+    waitingForVideo=false;
+    if(videoStart==0){
+      lens.detach();
+      discard();
+      show=null;opening=null;lens.reveal=1;
+      if(!closed){applyScreenSize();ui.update(this,0,"已停止，未录制片头");}
+      return;
+    }
     Movie m = movie;
     movie = null;
     show = null;
@@ -519,6 +587,7 @@ class Session implements SensorEventListener {
     ready = false;
     if (sm != null) sm.unregisterListener(this);
     if (device != null) device.close();
+    if(demo!=null)endDemo();
     if (movie != null) stop();
     if (lens != null) lens.close();
     thread.quitSafely();

@@ -16,7 +16,7 @@ class OpeningCheck {
   }
   static void sampleClock() throws Exception {
     for(int timing=0;timing<=1;timing++){
-      int[] o=Arrays.copyOf(DensityCheck.opts(2,0,0),46);
+      int[] o=Arrays.copyOf(DensityCheck.opts(2,0,0),47);
       o[0]=2;o[6]=2;o[24]=timing;
       float[] pose=Show.upright(0,Show.elevation(o));
       SceneReviewDemo.Track track=new SceneReviewDemo.Track();
@@ -37,8 +37,29 @@ class OpeningCheck {
   }
   public static void main(String[] args) throws Exception {
     sampleClock();
+    check(Opening.autoPlay(false,false)&&Opening.autoPlay(true,true)&&!Opening.autoPlay(true,false),"first run or replay");
+    int[] saved=Arrays.copyOf(DensityCheck.opts(2,0,0),47);
+    saved[Presets.MIC]=1;
+    int[] copy=saved.clone(),demo=Opening.demoOptions(saved);
+    check(Arrays.equals(saved,copy)&&demo[Presets.MIC]==0&&demo[45]==1&&demo[46]==0,"private preview");
+    check(Density.level(demo)==6&&demo[38]==40&&demo[39]==1&&GroundShow.mode(demo)==2,"showcase");
+    float[] front=Show.upright(0,Show.elevation(demo));
+    Show hot=new Show(demo,front,null);
+    Opening intro=new Opening(hot);
+    intro.showcase();
+    check(hot.shells.size()==15,"opening pairs");
+    for(int i=0;i<120;i++){
+      int n=intro.frame(i*.1f,front,2.36f,1.3275f,null);
+      check(n>0&&n<=70000,"showcase particle budget");
+    }
+    check(Opening.writeFrame(saved,0),"no opening");
+    saved[45]=1;
+    check(!Opening.writeFrame(saved,0)&&!Opening.writeFrame(saved,.999f)&&Opening.writeFrame(saved,1),"trim at reveal");
+    saved[46]=1;
+    check(Opening.writeFrame(saved,0)&&Opening.sampleOffset(5500000000L)==242550,"preserve intro and offset");
+    for(int i=0;i<100;i++)check(Opening.smooth(i/100f)<=Opening.smooth((i+1)/100f),"monotonic fade");
     for(int mode:new int[]{0,1,2,3})for(int audio:new int[]{0,1,2})for(boolean wide:new boolean[]{false,true}){
-      int[] o=Arrays.copyOf(DensityCheck.opts(2,0,0),46);
+      int[] o=Arrays.copyOf(DensityCheck.opts(2,0,0),47);
       o[40]=mode;o[45]=1;o[6]=audio;o[18]=2;o[24]=audio==1?1:0;
       float[] pose=Show.upright(.3,Show.elevation(o));
       Log log=new Log();

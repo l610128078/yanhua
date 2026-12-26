@@ -2,7 +2,27 @@ package cn.sky.bloom;
 
 /** Recording-only camera move. All time is derived from the movie clock. */
 final class Opening {
-  static final int KEY=45;
+  static final int KEY=45, SAVE=46;
+  static final String SEEN="openingDemoSeen", REPLAY="openingDemoRequested";
+  static final float EXIT=.42f;
+  static boolean autoPlay(boolean seen,boolean replay){return !seen||replay;}
+  static int[] demoOptions(int[] saved){
+    int[] o=saved.clone();
+    IntensityPreset.apply(o,IntensityPreset.HOT);
+    o[0]=0;o[3]=0;o[5]=2;o[11]=3;o[14]=0;o[18]=1;
+    o[Density.CUSTOM_KEY]=40;o[Density.FAR_KEY]=1;
+    o[Presets.MIC]=0;o[GroundShow.MODE]=GroundShow.BOTH;
+    o[GroundShow.MASK]=-1;o[GroundShow.PATTERN]=5;
+    o[GroundEffects.DENSITY]=2;o[AudioTiming.KEY]=AudioTiming.SYNC;
+    o[KEY]=1;o[SAVE]=0;
+    return o;
+  }
+  static boolean writeFrame(int[] o,float reveal){
+    return o[KEY]==0||o[SAVE]==1||reveal>=1;
+  }
+  static int sampleOffset(long ns){
+    return (int)Math.round(ns*(Mix.RATE/1e9));
+  }
   static final float FUSE=1.52f, RELEASE=.87f;
   final Show s;
   final Show.Shell first;
@@ -20,6 +40,24 @@ final class Opening {
       first.up=true; // the close tracking shot owns the lift sound
       s.shells.add(first);
       s.next=RELEASE;s.maxTrail=36;
+      // Build the city before the flash. Its events can then enter in small
+      // groups during the reveal instead of all landing on one frame.
+      if(s.cityMode)s.city=new CityLayer(s,s.cityRandom);
+    }
+  }
+  // The main district takes a few seconds to climb. Bridge that gap with
+  // staggered pairs already in flight when the first flower opens.
+  void showcase(){
+    for(int i=0;i<7;i++){
+      float range=new float[]{420,585,285,490,370,610,310}[i];
+      float altitude=new float[]{305,152,480,390,135,285,420}[i];
+      for(int side=-1;side<=1;side+=2){
+        Show.Shell pair=s.new Shell(0,side*(83+noise(i+90)*72),altitude-s.height,
+          s.heading,range,.37f+.26f*noise(i+side+41));
+        pair.time=.58f+i*.57f+(side>0?.16f:0);
+        pair.up=true;
+        s.shells.add(pair);
+      }
     }
   }
   static float smooth(float t){
@@ -191,12 +229,15 @@ final class Opening {
     if(first!=null&&t<RELEASE){
       float[] tracked=follow(pose,reveal);
       float lens=1+(1-reveal)*(Math.min(6f,first.distance/first.radius*1.8f)/Math.max(Math.abs(fx),fy)-1);
-      s.points.clear();s.smokePoints.clear();s.m=tracked;s.fx=fx*lens;s.fy=fy*lens;
-      s.horizon=null;s.illumination=(float)Math.exp(-3.7*t);
-      s.drawSmoke(first,t);
-      first.draw(t);
-      light(0,0,2.9f,0xffe4b5,.85f*(float)Math.exp(-16*t));
-      return s.finishFrame();
+      s.horizon=null;
+      int count=s.frame(t,tracked,fx*lens,fy*lens);
+      if(t<.32f&&count<70000){
+        s.points.limit(s.points.capacity()).position(count*8);
+        light(0,0,2.9f,0xffe4b5,.85f*(float)Math.exp(-16*t));
+        count=s.points.position()/8;
+        s.points.flip();
+      }
+      return count;
     }
     s.horizon=mask;
     return s.frame(t,pose,fx,fy);

@@ -315,7 +315,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
     g.setStroke(dp(4), 0xeeffffff);
     shutter.setBackground(g);
     shutter.setTextColor(on ? -1 : 0xff221623);
-    shutter.setText(on ? "结束" : "点火");
+    shutter.setText(on ? (session!=null&&session.demonstrating?"停止":"结束") : "点火");
     if (on) {
       started = SystemClock.elapsedRealtime();
       clock();
@@ -323,9 +323,10 @@ public class Main extends Activity implements SurfaceHolder.Callback {
   }
 
   void clock() {
-    if (!recording) return;
+    if (!recording||session==null||session.demonstrating) return;
     long t = (SystemClock.elapsedRealtime() - started) / 1000;
-    status.setText(
+    if(session.waitingForVideo)status.setText("片头播放中 · 暂未录制");
+    else status.setText(
         (session != null ? session.guide + "   " : "")
             + String.format("🔴  %02d:%02d  /  03:00", t / 60, t % 60));
     status.postDelayed(this::clock, 1000);
@@ -335,11 +336,11 @@ public class Main extends Activity implements SurfaceHolder.Callback {
     runOnUiThread(
         () -> {
           if (s != session) return;
-          style(state == 1);
+          style(state == 1||state==3);
           if (state == 0 && s.ready)
             status.postDelayed(
                 () -> {
-                  if (s == session && Updates.available(this)) Updates.check(this, false);
+                  if (s == session && !recording && !busy && Updates.available(this)) Updates.check(this, false);
                 },
                 1200);
           if (state != 1) status.setText(msg);
