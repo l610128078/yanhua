@@ -24,6 +24,7 @@ class Show {
   long totalShells;
   float loadPressure;
   NearLayer near;
+  GroundShow ground;
   // Japan Pyrotechnics Association, Hanabi Nyumon (2026), p.17.
   static final int[] HEIGHT = {200, 280, 300, 450},
       DIAMETER = {150, 250, 280, 450},
@@ -64,6 +65,7 @@ class Show {
   }
 
   static double elevation(int[] o) {
+    if(GroundShow.mode(o)==GroundShow.ONLY)return GroundShow.elevation(o);
     if(Presets.active(o)==Presets.all[4] && Density.level(o)>0 && Observation.mode(o)==Observation.GROUND) return Math.toRadians(21);
     return Math.atan2(mainRise(o),targetRange(o));
   }
@@ -916,6 +918,11 @@ class Show {
     m = rotation;
     fx = horizontal;
     fy = vertical;
+    if(GroundShow.active(opt)){
+      if(ground==null)ground=new GroundShow(this);
+      ground.frame(t);
+      if(GroundShow.mode(opt)==GroundShow.ONLY)return finishFrame();
+    }
     if (t >= next) {
       int n = new int[] {1, 3, 6}[opt[1]];
       if(density==1)n=Math.max(1,(n+1)/2);
@@ -999,7 +1006,7 @@ class Show {
       colorMist(t);
     }
     if(city!=null)city.lights(t);
-    if(GroundEffects.enabled(opt)){if(near==null)near=new NearLayer(this);near.frame(t);}
+    if(GroundShow.mode(opt)==GroundShow.ORIGINAL&&GroundEffects.enabled(opt)){if(near==null)near=new NearLayer(this);near.frame(t);}
     for (Shell s : shells)
       if (t >= s.time && t - s.time < s.life * 1.13f && s.visible()) {
         int step=Quality.starStep(quality,s.distance);
@@ -1011,6 +1018,9 @@ class Show {
       if (t - s.time > Math.max(smokeMode==0?5.8:smokeLife(), AudioTiming.travel(opt,s.distance) + s.audioProfile.lastDelay + .25)) it.remove();
       else s.draw(t);
     }
+    return finishFrame();
+  }
+  int finishFrame(){
     int n = points.position() / 8;
     points.flip();
     smokeCount=smokePoints.position()/8; smokePoints.flip();

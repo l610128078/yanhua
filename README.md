@@ -4,6 +4,14 @@
 
 **Android 10+ · Java · Camera2 · OpenGL ES 2.0 · 拍摄可离线**
 
+## 地面烟花（1.11.0）
+
+在「设置 → 燃放类型」选「只放地面」或「地空同放」，再打开「地面花型」。点按选择喜欢的花型，长按看效果、听声音。空中和地面各自保存选项。升级后默认沿用原有编排。
+
+想看近景，可以试试 12 米的金色喷泉。想看一整排，选 24 米或 45 米，搭配孔雀开屏和波浪推进。地面距离有 12、24、45、80 米四档，较高的观景位置会自动调整距离。地面规模可选小型、标准或大型。
+
+地面编排可选单点轮放、左右交替、整排齐放、波浪推进、环绕燃放或地面烟花秀。环绕模式下转动手机就能看身后。点火和保存视频的操作与空中烟花相同。
+
 [下载 v1.10.1 签名 APK](https://github.com/l610128078/yanhua/releases/tag/v1.10.1) · [CDN 下载备用](https://cdn.jsdelivr.net/gh/l610128078/yanhua@v1.10.1/downloads/SkyBloom-1.10.1.apk) · [带声音的离线演示](https://github.com/l610128078/yanhua/raw/main/downloads/SkyBloom-1.5-Preview.mp4) · [项目交接与验收](HANDOVER.md) · [版本记录](CHANGELOG.md)
 
 <img src="app/src/main/assets/author.jpg" width="56" alt="作者头像">

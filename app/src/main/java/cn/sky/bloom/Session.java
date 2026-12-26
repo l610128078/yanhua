@@ -44,6 +44,7 @@ class Session implements SensorEventListener {
       if(closed||settings==null||movie!=null)return;
       settings[Observation.KEY]=mode;
       targetPitch=(int)Math.round(Math.toDegrees(Show.elevation(settings)));
+      if(!tracked)pose=Show.upright(0,Show.elevation(settings));
       nextGuide=0;
     });
   }
@@ -319,6 +320,9 @@ class Session implements SensorEventListener {
           guide="实际 "+targetPitch+"° · "+(Math.abs(diff)<=4?"已对准":(diff>0?"抬高 ":"降低 ")+Math.abs(diff)+"°");
         if(settings[Presets.PRESET]==5&&Density.level(settings)>0&&Observation.mode(settings)==Observation.GROUND)
           guide=pitch>31?"稍微压低镜头":pitch<12?"稍微抬高镜头":"仲夏花火夜";
+        if(GroundShow.mode(settings)==GroundShow.ONLY){
+          guide="地面烟花 · "+(Math.abs(diff)<=5?"已对准":(diff>0?"抬高 ":"降低 ")+Math.abs(diff)+"°");
+        }
         if(dragging)guide="手指视角 · "+guide;
         String hint = guide + "　·　轻触点火";
         if (ready && movie == null)

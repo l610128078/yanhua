@@ -65,6 +65,7 @@ final class FlowerInfo {
    if(o.length>Observation.KEY)o[Observation.KEY]=Observation.GROUND;
    if(o.length>GroundEffects.ENABLE)o[GroundEffects.ENABLE]=0;
    if(o.length>HorizonMask.KEY)o[HorizonMask.KEY]=HorizonMask.OFF;
+   if(o.length>GroundShow.MODE)o[GroundShow.MODE]=0;
    return o;
  }
 }
