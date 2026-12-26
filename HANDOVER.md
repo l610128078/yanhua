@@ -1,6 +1,6 @@
 # 天幕烟花 Android 开发交接
 
-基线为 [l610128078/yanhua](https://github.com/l610128078/yanhua) 的 [v1.2 源码导入提交](https://github.com/l610128078/yanhua/commit/5880a6c32c199e9bf775ad2171304bc330e02bdc)。后续工程配置和交接文档以 main 为准。应用包名 cn.sky.bloom，v1.5，versionCode 6，最低 API 29，目标 API 35。项目无服务器、无账号体系，不依赖其他项目。
+基线为 [l610128078/yanhua](https://github.com/l610128078/yanhua) 的 [v1.2 源码导入提交](https://github.com/l610128078/yanhua/commit/5880a6c32c199e9bf775ad2171304bc330e02bdc)。后续工程配置和交接文档以 main 为准。应用包名 cn.sky.bloom，v1.6，versionCode 7，最低 API 29，目标 API 35。项目无服务器、无账号体系，不依赖其他项目。
 
 ## 接手后先做什么
 
@@ -48,12 +48,18 @@ adb install -r out/update.apk
 |---|---|
 | 维护分支 | main |
 | 密钥容器和别名 | PKCS12，sky |
-| v1.2 至 v1.5 证书 SHA-256 | 45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211 |
+| v1.2 至 v1.6 证书 SHA-256 | 45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211 |
 | v1.2 APK SHA-256 | 00d2a28dbc774816f97cf36a3b8e3139fdbf6fa68c4d16c61865f21521f5e321 |
 
 - 密钥和口令由所有者私下保管。口令与容器分开备份，切勿写进源码、工单、构建日志或压缩包。调试包与基线签名不同。遇到 INSTALL_FAILED_UPDATE_INCOMPATIBLE 时先检查包名和签名，避免直接卸载导致设置丢失。
-- 修改 app/build.gradle 的 versionCode 和 versionName。下一版 versionCode 至少为 7。跑回归、检查升级和相册视频，再更新 CHANGELOG。通过 apksigner verify --print-certs 核对证书，用 sha256sum 核对文件。
+- 修改 app/build.gradle 的 versionCode 和 versionName。下一版 versionCode 至少为 8。跑回归、检查升级和相册视频，再更新 CHANGELOG。通过 apksigner verify --print-certs 核对证书，用 sha256sum 核对文件。
 - 建议后续把签名包、校验值和变更记录作为对应 tag 的 Release 附件。基线文件只读保留。若出现回归，回退代码并用更高 versionCode 重打包，避免要求用户降级。
+
+## 发布更新
+
+通过 main 根目录 update.properties 发布版本。每次发布同步修改 versionCode、versionName、notes，说明使用 UTF-8 单行文字与字面量 `\n` 换行，版本名为两段或三段数字。把同证书 APK 放到 downloads/SkyBloom-版本名.apk，更新 SHA256SUMS、README 和版本记录，运行 bash scripts/check.sh 后将清单与 APK 一起推送。普通提交、仅创建标签或 Release 不触发升级。
+
+Release.java 按 versionCode 比较，固定从本仓库派生下载地址。Updates.java 优先读 GitHub Raw，失败后尝试 GitHub Contents API。自动检查只在相机就绪且空闲时发起，成功后间隔 6 小时。手动检查不限间隔。作者名取自本次发布时的 GitHub 资料，改名后在 Updates.java 更新。系统下载管理器负责直接下载，应用不会自动安装。真机分别核对更新弹窗、关闭网络、录制时无打扰、两条下载路径和覆盖升级。
 
 ## 代码导航
 
@@ -132,7 +138,7 @@ Show.district 按方位划分 1、3、6 或 12 区。每轮在各区按距离分
 
 ## 资源与权限
 
-相机是唯一请求的危险权限。应用不采集麦克风音频，不请求 GPS，不用网络。视频合成前暂存于应用缓存，失败重试时需要保留临时文件。请在分享截图和日志前删除可识别个人的信息。
+相机是唯一请求的危险权限。应用不采集麦克风音频，不请求 GPS，仅检查更新和下载时需要网络，作者主页由外部应用打开。视频合成前暂存于应用缓存，失败重试时需要保留临时文件。请在分享截图和日志前删除可识别个人的信息。
 
 - [Kamakura underwater fireworks 2.webm](https://commons.wikimedia.org/wiki/File:Kamakura_underwater_fireworks_2.webm)，CC0，重制时命名为 ref4.webm。
 - [Fireworks.ogg](https://commons.wikimedia.org/wiki/File:Fireworks.ogg)，PDSounds 公有领域，重制时命名为 ref0.ogg。

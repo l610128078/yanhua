@@ -2,9 +2,15 @@
 
 用 Android 后置相机拍一场虚拟烟花。点火后转动手机，烟花留在原来的方向。双指缩放查看细节，再点一次结束，选择是否把画面和烟花声保存到相册。
 
-**Android 10+ · Java · Camera2 · OpenGL ES 2.0 · 离线运行**
+**Android 10+ · Java · Camera2 · OpenGL ES 2.0 · 拍摄可离线**
 
-[下载 v1.5 签名 APK](https://github.com/l610128078/yanhua/raw/main/downloads/SkyBloom-1.5.apk) · [带声音的离线演示](https://github.com/l610128078/yanhua/raw/main/downloads/SkyBloom-1.5-Preview.mp4) · [项目交接与验收](HANDOVER.md) · [版本记录](CHANGELOG.md)
+[下载 v1.6 签名 APK](https://github.com/l610128078/yanhua/raw/main/downloads/SkyBloom-1.6.apk) · [带声音的离线演示](https://github.com/l610128078/yanhua/raw/main/downloads/SkyBloom-1.5-Preview.mp4) · [项目交接与验收](HANDOVER.md) · [版本记录](CHANGELOG.md)
+
+作者 [繁星所爱之人 · @l610128078](https://github.com/l610128078)
+
+## 检查更新
+
+v1.6 起，在设置页点击「检查更新」查看版本和更新内容。相机就绪且空闲时尝试自动检查，成功后 6 小时内不重复自动请求。检测到更高版本时可以直接下载到系统下载目录，或选择浏览器下载。下载后由你确认安装。更新检查访问 GitHub，拍摄和相册视频不会上传。旧版本需要先手动安装一次 v1.6。
 
 ## 48 种花型
 
@@ -50,5 +56,5 @@ bash scripts/check.sh
 
 - [提交问题](https://github.com/l610128078/yanhua/issues/new/choose)时请附机型、Android 版本与复现步骤，并遮盖隐私。
 - [Android 构建](https://github.com/l610128078/yanhua/actions/workflows/android.yml)配置为主分支推送、PR 和手动触发。CI 仅生成调试包。
-- [文件校验值](SHA256SUMS)对应 v1.2 至 v1.5 下载文件。源码、音频来源见 [交接文档](HANDOVER.md#资源与权限)。
+- [文件校验值](SHA256SUMS)对应 v1.2 至 v1.6 下载文件。源码、音频来源见 [交接文档](HANDOVER.md#资源与权限)。
 - 项目源码尚未指定对外授权协议。音效与 Gradle Wrapper 按各自来源条款使用。

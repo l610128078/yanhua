@@ -1,8 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<uses-permission android:name="android.permission.INTERNET"/>
 <uses-permission android:name="android.permission.CAMERA"/>
 <uses-feature android:name="android.hardware.camera"/>
 <uses-feature android:glEsVersion="0x00020000" android:required="true"/>
-<application android:label="天幕烟花" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" android:allowBackup="false" android:icon="@drawable/bloom">
+<application android:usesCleartextTraffic="false" android:label="天幕烟花" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" android:allowBackup="false" android:icon="@drawable/bloom">
 <activity android:name="cn.sky.bloom.Main" android:screenOrientation="portrait" android:exported="true" android:launchMode="singleTop">
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
 <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts"/>

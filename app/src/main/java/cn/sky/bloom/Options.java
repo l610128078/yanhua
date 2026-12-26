@@ -156,6 +156,14 @@ public class Options extends Activity {
     scroll.addView(box);
     setContentView(scroll);
     box.addView(row("烟花设置", 30, -1));
+    TextView author =
+        row("作者　" + Updates.AUTHOR + "  ·  @" + Updates.ACCOUNT + "  ›", 14, 0xffffce92);
+    author.setOnClickListener(v -> Updates.open(this, "https://github.com/" + Updates.ACCOUNT));
+    box.addView(author);
+    TextView check = row("检查更新　　 当前 v" + Updates.installed(this).versionName + "  ›", 16, -1);
+    check.setBackground(bg(0xff273450, dp(16)));
+    check.setOnClickListener(v -> Updates.check(this, true));
+    box.addView(check);
     box.addView(row("半径以你为中心。选「盛典」看远近多层齐放。主花距离不能超过半径，固定仰角时按高度计算，其他烟花分布在不同高度。", 14, 0xffaeb7cb));
     int[] a = load(this);
     Runnable[] rows = new Runnable[a.length];

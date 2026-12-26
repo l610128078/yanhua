@@ -114,6 +114,12 @@ public class Main extends Activity implements SurfaceHolder.Callback {
         () -> {
           if (s != session) return;
           style(state == 1);
+          if (state == 0 && s.ready)
+            status.postDelayed(
+                () -> {
+                  if (s == session && Updates.available(this)) Updates.check(this, false);
+                },
+                1200);
           if (state != 1) status.setText(msg);
           shutter.setEnabled(state != 2 && !busy);
           status.setOnClickListener(
