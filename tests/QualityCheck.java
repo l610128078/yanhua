@@ -44,7 +44,7 @@ class QualityCheck {
      ok(Math.max(low[0],low[1])==960&&low[0]%16==0&&low[1]%16==0,"low codec size");
      ok(Math.abs(low[0]/(double)low[1]-size[0]/(double)size[1])/(size[0]/(double)size[1])<.04,"low recording aspect");
    }
-   int[] o=new int[24];o[Quality.KEY]=Quality.HIGH;IntensityPreset.apply(o,IntensityPreset.HOT);ok(o[Quality.KEY]==Quality.HIGH,"hot preserves quality");
+   int[] o=new int[47];o[Quality.KEY]=Quality.HIGH;IntensityPreset.apply(o,IntensityPreset.HOT);ok(o[Quality.KEY]==Quality.HIGH,"hot preserves quality");
    IntensityPreset.apply(o,IntensityPreset.STANDARD);ok(o[Quality.KEY]==Quality.HIGH,"standard preserves quality");
    System.out.println("Quality defaults, preserved density/locations, geometry equivalence, LOD/budgets, encoder aspect and presets passed.");
  }
