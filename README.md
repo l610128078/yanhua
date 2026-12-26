@@ -4,7 +4,7 @@
 
 **Android 10+ · Java · Camera2 · OpenGL ES 2.0 · 拍摄可离线**
 
-[下载 v1.10.0 签名 APK](https://github.com/l610128078/yanhua/releases/tag/v1.10.0) · [CDN 下载备用](https://cdn.jsdelivr.net/gh/l610128078/yanhua@v1.10.0/downloads/SkyBloom-1.10.0.apk) · [带声音的离线演示](https://github.com/l610128078/yanhua/raw/main/downloads/SkyBloom-1.5-Preview.mp4) · [项目交接与验收](HANDOVER.md) · [版本记录](CHANGELOG.md)
+[下载 v1.10.1 签名 APK](https://github.com/l610128078/yanhua/releases/tag/v1.10.1) · [CDN 下载备用](https://cdn.jsdelivr.net/gh/l610128078/yanhua@v1.10.1/downloads/SkyBloom-1.10.1.apk) · [带声音的离线演示](https://github.com/l610128078/yanhua/raw/main/downloads/SkyBloom-1.5-Preview.mp4) · [项目交接与验收](HANDOVER.md) · [版本记录](CHANGELOG.md)
 
 <img src="app/src/main/assets/author.jpg" width="56" alt="作者头像">
 
