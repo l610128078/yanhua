@@ -74,7 +74,7 @@ final class CityLayer {
   final class Burst {
     final float x,y,z,range,distance,time,radius,life,transmission,phase;
     final int col, kind, n, sector, audioId;
-    final float audioGain, speed;
+    final float audioGain, speed, keep;
     final boolean hazeSource, audible;
     final float[] stars; // xyz direction, individual lifetime multiplier, seed
     boolean audioPlayed;
@@ -101,6 +101,10 @@ final class CityLayer {
       n=factor<=1?base:distance>900?Math.max(4,base/2):Math.max(6,(int)(base*.76f));
       hazeSource = kind != 0 && rand() < .13f;
       audible = rand() < (distance > bound*.55f ? .065f : .09f)/((factor<=1)?1:(float)Math.sqrt(factor));
+      float expiry=life;
+      if(audible)expiry=Math.max(expiry,AudioTiming.travel(show.opt,distance)+.7f);
+      if(hazeSource&&show.smokeMode>0)expiry=Math.max(expiry,show.smokeMode==2?10f:6.5f);
+      keep=expiry;
       int flower = kind == 2 ? 2 : kind == 3 ? 4 : 1;
       if (show.opt[0] > 0 && show.opt[0] < Flowers.names.length) flower=show.opt[0];
       FlowerAudio.Cue cue = FlowerAudio.get(flower).burst[0];
@@ -132,9 +136,9 @@ final class CityLayer {
     boolean visible() {
       return centerVisible(show.m,show.fx,show.fy,.16f);
     }
-    void render(float now) {
+    // lights() already checked lifetime and visibility in this same frame.
+    void renderVisible(float now) {
       float t=age(now);
-      if(t<0 || t>=life || !visible())return;
       // Flashes begin only at the explosion time. Far stars use small, dim dots and
       // at most one cheap elongated tail; no stationary pre-ignition anchor.
       float f=1f-(float)Math.exp(-2.65f*t);
@@ -147,6 +151,9 @@ final class CityLayer {
       float drift=(show.wind+.9f)*t*.38f;
       int step=Quality.cityStep(show.quality,distance,bound);
       if(factor>1&&distance>550&&show.loadPressure>.40f)step=Math.max(step,show.loadPressure>.72f?3:2);
+      float df=.052f*2.65f*(1-f);
+      boolean hasTail=t>.10f&&(show.quality==Quality.HIGH?n>5:show.quality==Quality.LOW?n>19:n>13);
+      float previous=hasTail?1-(float)Math.exp(-2.65f*Math.max(0,t-.11f*show.tail)):0;
       for(int j=0;j<n;j+=step) {
         int i=j*5;
         float a=t/(life*stars[i+3]);
@@ -158,12 +165,8 @@ final class CityLayer {
         float px=x+vx*f+drift*show.origin[0],py=y+vy*f+drift*show.origin[3],pz=z+vz*f-fall;
         int color = show.opt[3]==0 && j%7==0 ? 0xffe3aa : col;
         float spark=kind==0?1.45f:1.38f;
-        float df=.052f*2.65f*(1-f);
         show.stroke(px,py,pz,spark,color,1.65f*v,0,vx*df,vy*df,vz*df-.12f*t);
-        boolean tail=show.quality==Quality.HIGH?n>5&&j%2==0:
-            show.quality==Quality.LOW?n>19&&j%3==0:n>13&&j%2==0;
-        if(tail && t>.10f) {
-          float previous=1-(float)Math.exp(-2.65f*Math.max(0,t-.11f*show.tail));
+        if(hasTail&&j%(show.quality==Quality.LOW?3:2)==0) {
           show.stroke(x+vx*previous+drift*show.origin[0],y+vy*previous+drift*show.origin[3],
               z+vz*previous-fall, .82f, Realism.tailColor(color,.4f), .52f*v,0,vx*df,vy*df,vz*df);
         }
@@ -251,13 +254,14 @@ final class CityLayer {
     last=now;
     float blink=(float)Math.exp(-elapsed*5);
     for(int i=0;i<SECTORS;i++)flash[i]*=blink;
-    for (Iterator<Burst> it=bursts.iterator();it.hasNext();) {
-      Burst b=it.next();
-      float keep=b.life;
-      if(b.audible)keep=Math.max(keep,AudioTiming.travel(show.opt,b.distance)+.7f);
-      if(b.hazeSource && show.smokeMode>0)keep=Math.max(keep,show.smokeMode==2?10f:6.5f);
-      if(b.age(now)>keep)it.remove();
+    int kept=0,oldCount=bursts.size();
+    for(int i=0;i<oldCount;i++){
+      Burst b=bursts.get(i);
+      if(b.age(now)>b.keep)continue;
+      if(kept!=i)bursts.set(kept,b);
+      kept++;
     }
+    if(kept<oldCount)bursts.subList(kept,oldCount).clear();
     for(Site site:sites)if(now>=site.next){
       if(bursts.size()<eventCap){
         // Do not backfill many old bursts when the render loop stalls.
@@ -297,7 +301,7 @@ final class CityLayer {
       visible++;if(b.far())visibleFar++;
       // Reserve enough of the original 70k-point budget for detailed foreground
       // flowers. A single low-cost burst can contribute at most 42 points.
-      if(show.points.position()/8-start+45<=budget)b.render(now);
+      if(show.points.position()/8-start+45<=budget)b.renderVisible(now);
       else if(factor>1&&show.points.position()/8-start<budget&&now-b.time<.45f)show.dot(b.x,b.y,b.z,1.4f,b.col,.62f*b.transmission,0);
     }
     lastPoints=show.points.position()/8-start;

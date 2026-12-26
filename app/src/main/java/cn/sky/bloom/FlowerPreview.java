@@ -62,6 +62,7 @@ final class FlowerPreview extends GLSurfaceView {
     volatile Sound audition;
     Show show;float[] pose;float fx,fy,startAt,duration;
     long start;int program,width=1,height=1;
+    Lens.ParticleLocations locations;
     Demo(int[] options,int id,int volume){this.options=options;this.id=id;this.volume=volume;}
     synchronized void stopAudio(){Sound old=audition;audition=null;if(old!=null)old.close();}
     synchronized void reset(Sound audio){
@@ -94,7 +95,7 @@ final class FlowerPreview extends GLSurfaceView {
       if(audio!=null)audio.startAt(start);
     }
     @Override public void onSurfaceCreated(GL10 gl,EGLConfig config){
-      program=Lens.lightProgram();
+      program=Lens.lightProgram();locations=new Lens.ParticleLocations(program);
       glClearColor(.016f,.028f,.068f,1);glEnable(GL_BLEND);glBlendFunc(GL_ONE,GL_ONE);
     }
     @Override public void onSurfaceChanged(GL10 gl,int w,int h){width=w;height=h;glViewport(0,0,w,h);reset(null);}
@@ -104,11 +105,11 @@ final class FlowerPreview extends GLSurfaceView {
       if(time>=duration){reset(null);time=0;}
       int count=show.frame(startAt+time,pose,fx,fy);
       glClear(GL_COLOR_BUFFER_BIT);glUseProgram(program);
-      glUniform1f(glGetUniformLocation(program,"w"),width*.5f);
+      glUniform1f(locations.w,width*.5f);
       if(count>0){
-        Lens.attr(program,"a",show.points,0,3,32);
-        Lens.attr(program,"rgb",show.points,3,3,32);
-        Lens.attr(program,"delta",show.points,6,2,32);
+        Lens.attr(locations.a,show.points,0,3,32);
+        Lens.attr(locations.rgb,show.points,3,3,32);
+        Lens.attr(locations.delta,show.points,6,2,32);
         glDrawArrays(GL_POINTS,0,count);
       }
       Sound audio=audition;if(audio!=null)audio.commitFrame(time);

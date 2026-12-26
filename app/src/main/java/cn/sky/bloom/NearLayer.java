@@ -10,7 +10,8 @@ final class NearLayer {
   long fired;
   static final int MAX_POINTS=3200;
   final class Station {
-    final float x,y,z,range,phase;
+    final float x,y,z,range,phase,bsin,bcos;
+    final float[] fountainSin=new float[36],fountainCos=new float[36];
     final double bearing;
     float next,start=-100;
     int kind;
@@ -20,9 +21,13 @@ final class NearLayer {
       int mode=Observation.mode(s.opt);
       float r=(mode==Observation.MOUNTAIN?180:24)+rng.nextFloat()*(mode==Observation.MOUNTAIN?270:116);
       range=Observation.range(s.opt,s.field>0?Math.min(r,s.field):r);
-      x=range*(float)Math.sin(bearing);y=range*(float)Math.cos(bearing);
+      bsin=(float)Math.sin(bearing);bcos=(float)Math.cos(bearing);
+      x=range*bsin;y=range*bcos;
       z=Observation.relativeGround(s.opt,x,y,s.heading);
       phase=rng.nextFloat();kind=i%3;next=.2f+i*.22f+rng.nextFloat()*.55f;
+      for(int j=0;j<fountainSin.length;j++){
+        fountainSin[j]=ShowSin(j*2.39996+phase);fountainCos[j]=(float)Math.cos(j*2.39996+phase);
+      }
     }
     void fire(float t){
       start=t;kind=(kind+1+epoch%2)%3;sounded=false;fired++;
@@ -62,14 +67,14 @@ final class NearLayer {
         if(kind==0){ // fan
           side=u*at*22;along=0;up=GroundEffects.sparkHeight(at,11+8*(1-Math.abs(u)*2));
         }else if(kind==1){ // fountain with radial spread
-          side=ShowSin(i*2.39996+phase)*at*(3+i%4);
-          along=(float)Math.cos(i*2.39996+phase)*at*(3+i%4);
+          side=fountainSin[i]*at*(3+i%4);
+          along=fountainCos[i]*at*(3+i%4);
           up=GroundEffects.sparkHeight(at,7+i%6);
         }else{ // low mixed arcs
           side=u*at*13;along=at*(2+i%5);up=GroundEffects.sparkHeight(at,14+i%4);
         }
-        float px=x+side*(float)Math.cos(bearing)+along*(float)Math.sin(bearing);
-        float py=y-side*(float)Math.sin(bearing)+along*(float)Math.cos(bearing);
+        float px=x+side*bcos+along*bsin;
+        float py=y-side*bsin+along*bcos;
         float brightness=(1-at/1.16f)*(.65f+.35f*ShowSin(i*12.8+at*43));
         s.dot(px,py,z+up+.2f,.20f,kind==1?0xffe6b6:0xffae58,brightness,0);
         if(s.quality!=Quality.LOW&&i%3==0)s.dot(px,py,z+up+.2f,.92f,0xffb76b,brightness*.15f,1);

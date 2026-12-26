@@ -97,6 +97,14 @@ class Show {
   int soundIndex;
   int maxTrail;
   float[] m;
+  private float angleFx=Float.NaN,angleFy=Float.NaN,viewHalfAngle;
+  float viewHalfAngle(){
+    if(angleFx!=fx||angleFy!=fy){
+      angleFx=fx;angleFy=fy;
+      viewHalfAngle=(float)Math.atan(Math.hypot(1/fx,1/fy));
+    }
+    return viewHalfAngle;
+  }
 
   Show(int[] o, float[] rotation, Sound s) {
     opt = o;
@@ -199,6 +207,9 @@ class Show {
     final FlowerAudio.Profile audioProfile;
     float[] basis;
     float scale, transmission, flashPower;
+    final float angularMargin;
+    float visibilityAngle=Float.NaN;
+    double visibleDepth;
     boolean curtain;
     float cross;
 
@@ -211,7 +222,8 @@ class Show {
     }
     Shell(float start,float side,float level,double bearing,float range,float scale,int fixed) {
       this.scale = scale;
-      bearing=Observation.bearing(opt,heading,bearing);range=Observation.range(opt,range);
+      bearing=Observation.bearing(opt,heading,bearing);
+      range=coverage==4&&range==0?0:Observation.range(opt,range);
       basis = upright(bearing, Math.atan2(height+level+1.5f-eye, range));
       totalShells++;
       crackDelay = .24f + rand() * .56f;
@@ -245,6 +257,7 @@ class Show {
       groundZ=Observation.relativeGround(opt,launchX(-delay),launchY(-delay),heading);
       z=level==0 && side==0 && scale==1 ? mainRise(opt) : groundZ+Math.max(5,height+level+1.5f);
       distance = Math.max(1,(float)Math.sqrt(x*x+y*y+z*z));
+      angularMargin=(float)Math.asin(Math.min(.98f,(radius*1.18f+24)/distance));
       n = type == 5 ? 312 : type == 3 ? 324 : type == 2 ? 440 : 608;
       transmission = field == 0 ? 1 : (float)Math.exp(-Math.max(0,distance-300)*(density>=4?.00027:.00043));
       if (scale < 1)
@@ -318,10 +331,12 @@ class Show {
 
     boolean visible() {
       float depth = -(m[2] * x + m[5] * y + m[8] * z);
-      float angle =
-          (float) Math.atan(Math.hypot(1 / fx, 1 / fy))
-              + (float) Math.asin(Math.min(.98f, (radius * 1.18f + 24) / distance));
-      return depth > distance * Math.cos(angle);
+      float angle = viewHalfAngle()+angularMargin;
+      if(visibilityAngle!=angle){
+        visibilityAngle=angle;
+        visibleDepth=distance*Math.cos(angle);
+      }
+      return depth>visibleDepth;
     }
 
     void silverRain(float t){
@@ -399,15 +414,18 @@ class Show {
       float t = now - time;
 
       if (t < -delay) return;
-      float pan = (m[0] * x + m[3] * y + m[6] * z) / distance;
-      float gain =
-          volume
-              * (.91f + .013f * lean)
-              * Math.min(1.16f, (float) Math.sqrt(390 / distance))
-              * (coverage >= 3 ? .68f : opt[1] == 2 ? .74f : .91f);
-      if (field > 0) gain *= scale * transmission * (coverage >= 3 ? .78f : .86f);
-      if(density>=4)gain*=density==5?.69f:.83f;
-      if(sound!=null && volume>0){
+      int secondary=AudioTiming.secondaryIndex(type);
+      if(sound!=null && volume>0 && (!up||(!mainAudio&&t>=0)||
+          (!secondaryAudio&&secondary<audioProfile.burst.length&&t>=splitTime(type)))){
+        float pan = (m[0] * x + m[3] * y + m[6] * z) / distance;
+        float gain =
+            volume
+                * (.91f + .013f * lean)
+                * Math.min(1.16f, (float) Math.sqrt(390 / distance))
+                * (coverage >= 3 ? .68f : opt[1] == 2 ? .74f : .91f);
+        if (field > 0) gain *= scale * transmission * (coverage >= 3 ? .78f : .86f);
+        if(density>=4)gain*=density==5?.69f:.83f;
+
         // Anchor to the frame that actually shows the transition, including
         // irregular camera frames. Schedule the whole cue group immediately;
         // delayed cues are NOT quantized to a later rendering callback.
@@ -425,7 +443,7 @@ class Show {
               audioCue(at,12,liftGain*.13f,liftPan,.83f*rate);
           }
         }
-        int secondary=AudioTiming.secondaryIndex(type);
+
         if(!mainAudio&&t>=0){
           mainAudio=true;mainAudioAnchor=now;
           scheduleCues(now,0,Math.min(secondary,audioProfile.burst.length),gain,pan);
@@ -464,6 +482,8 @@ class Show {
       int ideal = (int) ((willow ? 39 : 23) * tail);
       int count = Quality.trailCap(quality,distance,ideal,maxTrail);
       int starStep=Quality.starStep(quality,distance);
+      boolean spinner=Realism.spinner(type);
+      boolean usesStrobe=type==4||type==12||type==20||type==28;
       for (int i = 0; i < n; i+=starStep) {
         int j = i * 5;
         float seed = star[j + 4], age = t / star[j + 3];
@@ -478,7 +498,7 @@ class Show {
           continue;
         }
         float bright = transmission * Realism.brightness(age,seed,t);
-        float strobe = (float) Math.sin(seed * 120 + t * (18 + seed * 24));
+        float strobe = usesStrobe?(float) Math.sin(seed * 120 + t * (18 + seed * 24)):0;
         if (type == 4 && t > .52f && strobe < .34f) bright *= .055f;
         int color = i % 6 == 0 && type != 3 ? 0xffdda1 : col;
         if (type >= 6) color = col;
@@ -495,11 +515,12 @@ class Show {
             color = colors[(i % (type == 18 ? 13 : type == 22 ? 7 : 12)) % 7];
           if (type == 35 || type == 37 || type == 40) color = colors[(boom + i % 3) % 7];
         }
-        if (type >= 26 && type <= 33) bright *= Realism.spinner(type)?1.7f:1.46f;
+        if (type >= 26 && type <= 33) bright *= spinner?1.7f:1.46f;
         if (type == 12 || type == 20 || type == 28) bright *= .25f + .9f * Math.abs(strobe);
         if (type == 20 && t > waitTime(type, i)) bright *= strobe > .23f ? 2.1f : .12f;
+        float wait=child==null?0:waitTime(type,i);
         if (child != null
-            && t < waitTime(type, i)
+            && t < wait
             && i
                 >= (type == 19
                     ? 16
@@ -518,7 +539,7 @@ class Show {
             || type == 16
             || type == 30
             || type == 31
-            || type == 29) history *= Realism.spinner(type)?1.45f:1.65f;
+            || type == 29) history *= spinner?1.45f:1.65f;
         if (type == 13) bright *= .42f;
         if (type == 14 || type == 13) history *= 1.55f;
         float drag = (willow ? 1.21f : 1.72f)*(.90f+.20f*seed);
@@ -535,8 +556,8 @@ class Show {
               b = y + star[j + 1] * f + origin[3] * (drift + wobble),
               c = z + star[j + 2] * f + origin[6] * (drift + wobble) - fall * q * q + q * 4.7f;
           if (child != null) {
-            float age2 = q - waitTime(type, i);
-            if (age2 < 0 && t >= waitTime(type, i)) break;
+            float age2 = q - wait;
+            if (age2 < 0 && t >= wait) break;
             if (age2 >= 0) {
               float sub = 1 - (float) Math.exp(-3.65f * age2);
               a += child[3 * i] * sub;
@@ -560,7 +581,7 @@ class Show {
               sx = .062f * sin(phase + q * 3);
               sy = -.19f * q + .055f * cos(phase + q * 4);
             }
-            if (Realism.spinner(type)) {
+            if (spinner) {
               Realism.curl(type,i,seed,q,curlNow);
               Realism.curl(type,i,seed,Math.max(0,q-.022f),curlBefore);
               // Each tiny curl is in local burst coordinates, not a rigid arm.
@@ -788,9 +809,11 @@ class Show {
     int count=coverage>=3?2:1;
     for(int i=0;i<count;i++){
       double span=Math.toRadians(coverage==1?90:coverage==2?180:coverage>=3?360:0);
-      double bearing=heading+(i==0?(coverage==0?0:Math.sin(wave*1.3)*span*.24):Math.PI+wave*.39);
+      double bearing=coverage>=3
+          ?heading+wave*Math.PI/6+i*Math.PI
+          :heading+(coverage==0?0:Math.sin(wave*1.3)*span*.24);
       float range=dist==0?0:Math.min(field==0?dist:field,dist);
-      if(i==1&&range==0)range=Math.min(field==0?height*.6f:field,height*.6f);
+      if(coverage>=3&&range==0)range=Math.min(field==0?height*.6f:field,height*.6f);
       if(coverage==4&&wave%3==2&&i==1)range=0;
       shells.add(new Shell(t+i*period*.38f,0,0,bearing,range));
     }
@@ -842,6 +865,19 @@ class Show {
         shells.add(new Shell(at,0,h-height,bearing,range,scale));
       }
     }
+  }
+
+  // A frontal themed motif may keep its main stage; a selected full ring still
+  // needs companion bursts around the other directions at ordinary density.
+  void themedSurround(float t,float period){
+    int n=density<=1?4:8;
+    float bound=field==0?Math.max(120,dist):field;
+    float range=Math.min(bound,Math.max(80,dist));
+    for(int i=0;i<n;i++){
+      double bearing=heading+(i+.5)*Math.PI*2/n;
+      shells.add(new Shell(t+period*(.18f+.48f*rand()),0,-height*.18f,bearing,range,.52f));
+    }
+    if(coverage==4)shells.add(new Shell(t+.75f,0,0,heading,0));
   }
 
   // Stratify ground positions so every sector gets depth, even on the first wave.
@@ -960,7 +996,7 @@ class Show {
               heading
                   + Math.toRadians(
                       around
-                          ? offset + (i * 3 % 8) * 45
+                          ? offset + (i * 3 % stations) * 360f/stations
                           : (i % 2 == 0 ? 1 : -1) * ((i + 1) / 2) * span / (stations - 1));
           float at =
               t
@@ -977,7 +1013,10 @@ class Show {
         if (around) period = Math.max(3.35f, period);
       }
       if(density>=3&&(field>0||opt.length<=Density.FAR_KEY)&&(field==0||coverage<=1||profile!=null&&profile.pattern!=0))fillDensity(t,period);
-      if(profile!=null&&profile.pattern!=0)themedFarCurtain(t,period);
+      if(profile!=null&&profile.pattern!=0){
+        themedFarCurtain(t,period);
+        if(density>0&&coverage>=3&&(density<3||field==0))themedSurround(t,period);
+      }
       wave++;
       next = t + period + rand() * .33f;
     }
@@ -1018,11 +1057,15 @@ class Show {
         active+=(s.n+step-1)/step;
       }
     maxTrail = Math.max(2, (Quality.trailBudget(quality)-(city==null?0:city.lastPoints)) / Math.max(1, active) - 3);
-    for (Iterator<Shell> it = shells.iterator(); it.hasNext(); ) {
-      Shell s = it.next();
-      if (t - s.time > Math.max(smokeMode==0?5.8:smokeLife(), AudioTiming.travel(opt,s.distance) + s.audioProfile.lastDelay + .25)) it.remove();
-      else s.draw(t);
+    int kept=0,oldCount=shells.size();
+    for(int i=0;i<oldCount;i++){
+      Shell s=shells.get(i);
+      if(t-s.time>Math.max(smokeMode==0?5.8:smokeLife(), AudioTiming.travel(opt,s.distance)+s.audioProfile.lastDelay+.25))continue;
+      if(kept!=i)shells.set(kept,s);
+      kept++;
+      s.draw(t);
     }
+    if(kept<oldCount)shells.subList(kept,oldCount).clear();
     return finishFrame();
   }
   int finishFrame(){

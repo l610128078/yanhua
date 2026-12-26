@@ -57,6 +57,26 @@ final class GroundShow {
     return o;
   }
 
+  // Ground emission direction and seeded scatter never change between frames.
+  // Same float expressions as the original hot loop, computed once.
+  private static final int STAR_COUNT=320,STATION_COUNT=12;
+  private static final float[] ANGLE_SIN=new float[STAR_COUNT],ANGLE_COS=new float[STAR_COUNT],
+      HEART_COS3=new float[STAR_COUNT],HEART_COS4=new float[STAR_COUNT];
+  private static final float[][] SEED=new float[STATION_COUNT][STAR_COUNT],SCATTER=new float[STATION_COUNT][STAR_COUNT];
+  static{
+    for(int i=0;i<STAR_COUNT;i++){
+      float angle=i*2.399963f;
+      ANGLE_SIN[i]=(float)Math.sin(angle);ANGLE_COS[i]=(float)Math.cos(angle);
+      HEART_COS3[i]=(float)Math.cos(3*angle);HEART_COS4[i]=(float)Math.cos(4*angle);
+      for(int station=0;station<STATION_COUNT;station++){
+        int hash=(i+station*353+1)*0x45d9f3b;
+        hash=(hash^(hash>>>16))*0x45d9f3b;
+        SEED[station][i]=(hash>>>16)/65536f;
+        SCATTER[station][i]=(hash&65535)/65536f;
+      }
+    }
+  }
+
   final Show s;
   final int bits,pattern;
   final float range,scale,period;
@@ -79,7 +99,7 @@ final class GroundShow {
         float u=i-(count-1)*.5f;
         double angle=s.heading+(p==4?i*Math.PI*2/count:Math.atan2(u*6*scale,range));
         float at=now+(p==1?i*.76f:p==3?i*.15f:0);
-        stations[i].begin(pick(bits,first+(p==2||p==3?0:i)),at,angle,i);
+        stations[i].begin(pick(bits,first+(p==2||p==3?0:i)),at,angle,i,p==4);
       }
       wave++;next=now+period;
     }
@@ -89,8 +109,9 @@ final class GroundShow {
   final class Station {
     float x,y,z,right,forward,start=-1,distance;
     int kind,index,cue;
-    void begin(int id,float t,double bearing,int station){
-      bearing=Observation.bearing(s.opt,s.heading,bearing);
+    void begin(int id,float t,double bearing,int station,boolean ring){
+      // Ground layout has its own explicit ring, independent of aerial coverage.
+      bearing=Observation.bearing(s.opt,s.heading,bearing,ring);
       right=(float)Math.cos(bearing);forward=(float)Math.sin(bearing);
       x=range*forward;y=range*right;z=Observation.relativeGround(s.opt,x,y,s.heading);
       distance=(float)Math.sqrt(range*range+z*z);
@@ -125,14 +146,10 @@ final class GroundShow {
       int n=s.quality==Quality.LOW?108:s.quality==Quality.HIGH?320:200;
       int trails=s.quality==Quality.LOW?2:3+s.opt[5];
       for(int i=0;i<n;i++){
-        int hash=(i+index*353+1)*0x45d9f3b;
-        hash=(hash^(hash>>>16))*0x45d9f3b;
-        float seed=(hash>>>16)/65536f;
-        float scatter=(hash&65535)/65536f;
+        float seed=SEED[index][i],scatter=SCATTER[index][i];
         float emission=(float)Math.floor((age-seed)*1.0)+seed;
         if(emission<0||emission>3.15f)continue;
-        float angle=i*2.399963f;
-        float u=(float)Math.sin(angle),v=(float)Math.cos(angle);
+        float u=ANGLE_SIN[i],v=ANGLE_COS[i];
         float k=(i%7-3)/3f, spin=emission*6.8f+(i%2)*3.141593f;
         int col=tint;
         if(s.opt[3]==0){
@@ -199,7 +216,7 @@ final class GroundShow {
             case 25:a=k*r*.66f+u*.45f*t;h=q*(7-2*Math.abs(k))+v*.6f*t;break;
             case 26:a=u*(2+1.6f*(float)Math.cos(4*emission));h=4+v*2+Math.abs(a)*.45f;break;
             case 27:a=u*(2.6f-.55f*t);h=4+emission+Math.abs(v)*1.7f-3*t;break;
-            case 28:a=3.6f*u*u*u;h=4+.23f*(13*v-5*(2*v*v-1)-2*(float)Math.cos(3*angle)-(float)Math.cos(4*angle));break;
+            case 28:a=3.6f*u*u*u;h=4+.23f*(13*v-5*(2*v*v-1)-2*HEART_COS3[i]-HEART_COS4[i]);break;
             case 29:a=u*r;h=4+v*r*.8f;break;
             case 30:a=(float)Math.cos(spin)*r*.65f;b=(float)Math.sin(spin)*r*.65f;h=emission*2.3f+t;break;
             default:a=5*u;h=Math.abs(v)*(5+i%6*.36f);break;

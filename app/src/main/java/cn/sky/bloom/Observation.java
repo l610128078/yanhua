@@ -28,9 +28,12 @@ final class Observation {
     return terrain-eye(o);
   }
   static double bearing(int[] o,double heading,double requested){
-    if(mode(o)!=RIVER)return requested;
+    return bearing(o,heading,requested,o.length>13&&o[13]>=3);
+  }
+  static double bearing(int[] o,double heading,double requested,boolean fullCircle){
+    if(mode(o)!=RIVER||fullCircle)return requested;
     double delta=Math.atan2(Math.sin(requested-heading),Math.cos(requested-heading));
-    // Bend the virtual firing districts into a wide band across the water.
+    // Partial panoramas stay across the water. An explicit full ring takes priority.
     return heading+delta*.25;
   }
   static float range(int[] o,float requested){
