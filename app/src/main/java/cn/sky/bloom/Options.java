@@ -11,7 +11,7 @@ import android.widget.*;
 public class Options extends Activity {
   static String[] labels = {
     "花型", "编排", "主花距离", "配色", "燃放节奏", "拖尾", "音效", "风向", "取景", "方向校正", "镜像", "绽放直径", "火星粗细", "方位",
-    "主花仰角", "燃放半径", "", "", "真实烟雾", "麦克风录音", "烟花秀", "烟花密集度"
+    "主花仰角", "燃放半径", "", "", "真实烟雾", "麦克风录音", "烟花秀", "烟花密集度", "视角控制"
   };
   static String[][] choices = {
     Flowers.names,
@@ -29,9 +29,9 @@ public class Options extends Activity {
     {"纤细 · 0.90×", "原版 · 1.00×", "自然 · 1.35×", "丰厚 · 1.60×", "浓烈 · 1.85×"},
     {"正前方", "90° 扇形", "180° 半环", "360° 环绕", "360° 环绕＋头顶"},
     {"随距离自动", "60° 高空", "75° 近顶", "90° 正上方"},
-    {"关闭 · 仅主花编排", "方圆 300 米", "方圆 500 米", "方圆 800 米", "方圆 1200 米", "方圆 1600 米"}, {}, {}, {"关闭", "自然", "浓郁"}, {"关闭（仅烟花声）", "开启（录像混入环境声）"}, {}, Density.names
+    {"关闭 · 仅主花编排", "方圆 300 米", "方圆 500 米", "方圆 800 米", "方圆 1200 米", "方圆 1600 米"}, {}, {}, {"关闭", "自然", "浓郁"}, {"关闭（仅烟花声）", "开启（录像混入环境声）"}, {}, Density.names, {"跟随手机", "手指拖动"}
   };
-  static int[] def = {0, 1, 1, 0, 1, 1, 2, 0, 0, 0, 0, 2, 2, 4, 0, 4, 0, 0, 0, 0, 0, Density.DEFAULT};
+  static int[] def = {0, 1, 1, 0, 1, 1, 2, 0, 0, 0, 0, 2, 2, 4, 0, 4, 0, 0, 0, 0, 0, Density.DEFAULT, ViewControl.PHONE};
 
   static int[] load(Context c) {
     int[] a = def.clone();
@@ -118,21 +118,33 @@ public class Options extends Activity {
     if(flowerDialog!=null)flowerDialog.dismiss();
     Dialog dialog=new Dialog(this,android.R.style.Theme_Material_NoActionBar);
     flowerDialog=dialog;
+    int wd=getResources().getConfiguration().screenWidthDp, hd=getResources().getConfiguration().screenHeightDp;
+    boolean split=ScreenLayout.splitPreview(wd,hd),compact=hd<460;
     LinearLayout root=new LinearLayout(this);
-    root.setOrientation(1);root.setPadding(dp(16),dp(24),dp(16),dp(20));
+    root.setOrientation(split?0:1);
+    root.setPadding(dp(12),dp(compact?8:22),dp(12),dp(compact?8:18));
     root.setBackgroundColor(0xff090e1b);
-    TextView title=row(Flowers.names[id]+" · 动态预览",22,-1);
-    root.addView(title);
+    LinearLayout controls=split?new LinearLayout(this):root;
+    if(split){controls.setOrientation(1);controls.setPadding(dp(12),0,0,0);}
+    TextView title=row(Flowers.names[id]+" · 动态预览",compact?18:22,-1);
+    if(compact)title.setPadding(dp(8),dp(7),dp(8),dp(7));
+    controls.addView(title);
     FlowerPreview preview=new FlowerPreview(this,a,id);
     activePreview=preview;
-    root.addView(preview,new LinearLayout.LayoutParams(-1,0,1));
+    if(split){
+      root.addView(preview,new LinearLayout.LayoutParams(0,-1,11));
+      root.addView(controls,new LinearLayout.LayoutParams(0,-1,9));
+    }else root.addView(preview,new LinearLayout.LayoutParams(-1,0,1));
     TextView badge=row(FlowerInfo.stylized(id)?"创意花型 · 原创模拟":"实景灵感 · 视觉模拟",13,0xffffcb88);
-    root.addView(badge);
+    if(compact)badge.setPadding(dp(8),dp(5),dp(8),dp(5));
+    controls.addView(badge);
     ScrollView details=new ScrollView(this);
     details.setFillViewport(true);
     TextView desc=row(FlowerInfo.describe(id)+"\n\n音效特色："+FlowerAudio.get(id).description+"。\n单朵预览默认静音，可点试听音效。实际 AR 声音随距离延迟；预览不会改变已选花型。",15,0xffe0e5f1);
+    if(compact)desc.setPadding(dp(8),dp(5),dp(8),dp(5));
     details.addView(desc);
-    root.addView(details,new LinearLayout.LayoutParams(-1,dp(148)));
+    controls.addView(details,split?new LinearLayout.LayoutParams(-1,0,1):
+      new LinearLayout.LayoutParams(-1,dp(compact?Math.max(72,hd/4):148)));
     LinearLayout actions=new LinearLayout(this);
     TextView replay=row("重播",15,0xffffcb88), listen=row("试听音效",15,0xffffcb88), close=row("返回选择",15,0xff141a28);
     replay.setPadding(dp(8),dp(13),dp(8),dp(13));listen.setPadding(dp(8),dp(13),dp(8),dp(13));close.setPadding(dp(8),dp(13),dp(8),dp(13));
@@ -142,7 +154,7 @@ public class Options extends Activity {
     close.setOnClickListener(v->dialog.dismiss());
     actions.addView(replay,new LinearLayout.LayoutParams(0,-2,1));
     actions.addView(listen,new LinearLayout.LayoutParams(0,-2,1));
-    actions.addView(close,new LinearLayout.LayoutParams(0,-2,1));root.addView(actions);
+    actions.addView(close,new LinearLayout.LayoutParams(0,-2,1));controls.addView(actions);
     dialog.setContentView(root);
     dialog.setOnDismissListener(d->{stopAudition();preview.suspend();if(activePreview==preview){activePreview=null;flowerDialog=null;}});
     dialog.show();
@@ -155,15 +167,19 @@ public class Options extends Activity {
   void picker(int[] a, Runnable refresh) {
     Dialog dialog = new Dialog(this, android.R.style.Theme_Material_NoActionBar);
     LinearLayout root = new LinearLayout(this);
+    int wd=getResources().getConfiguration().screenWidthDp,hd=getResources().getConfiguration().screenHeightDp;
+    boolean compact=hd<450;
+    int columns=ScreenLayout.flowerColumns(wd);
     root.setOrientation(1);
-    root.setPadding(dp(12), dp(24), dp(12), dp(16));
+    root.setPadding(dp(12), dp(compact?8:24), dp(12), dp(compact?8:16));
     root.setBackgroundColor(0xff090e1b);
-    TextView back = row("‹   选择花型", 22, -1);
+    TextView back = row("‹   选择花型", compact?18:22, -1);
+    if(compact)back.setPadding(dp(7),dp(5),dp(7),dp(5));
     back.setOnClickListener(v -> dialog.dismiss());
     root.addView(back);
     TextView useHint=row("短按选中或取消 · 长按查看动态预览及说明\n可听每种花型专属音效，应用自选后只燃放已勾选花型。",14,0xffffce92);
     useHint.setBackground(bg(0xff1b263b,dp(12)));
-    useHint.setPadding(dp(10),dp(10),dp(10),dp(10));
+    useHint.setPadding(dp(10),dp(compact?4:10),dp(10),dp(compact?4:10));
     root.addView(useHint);
     long[] draft = {Flowers.mask(a)};
     if (a[0] > 0 && a[0] < Flowers.names.length) draft[0] = Flowers.bit(a[0]);
@@ -172,11 +188,17 @@ public class Options extends Activity {
         clear = row("清空", 15, 0xffffcb88),
         apply = row("", 15, 0xff101729);
     apply.setGravity(Gravity.CENTER);
+    if(compact){
+      all.setPadding(dp(12),dp(6),dp(12),dp(6));
+      clear.setPadding(dp(12),dp(6),dp(12),dp(6));
+      apply.setPadding(dp(12),dp(6),dp(12),dp(6));
+    }
     bar.addView(all);
     bar.addView(clear);
     bar.addView(apply, new LinearLayout.LayoutParams(0, -2, 1));
     root.addView(bar);
     TextView summary = row("", 13, 0xffc5cde8);
+    if(compact)summary.setPadding(dp(8),dp(3),dp(8),dp(3));
     summary.setSingleLine(true);
     summary.setEllipsize(android.text.TextUtils.TruncateAt.END);
     root.addView(summary);
@@ -249,7 +271,9 @@ public class Options extends Activity {
       int shuffle = Flowers.names.length + g;
       LinearLayout header = new LinearLayout(this);
       header.setGravity(Gravity.CENTER_VERTICAL);
-      header.addView(row(Flowers.group[g], 17, -1), new LinearLayout.LayoutParams(0, -2, 1));
+      TextView groupName=row(Flowers.group[g],wd<350?15:17,-1);
+      if(wd<350)groupName.setPadding(dp(5),dp(8),dp(5),dp(8));
+      header.addView(groupName, new LinearLayout.LayoutParams(0, -2, 1));
       int[] members = Flowers.ids[g];
       TextView batch = row("整组", 13, 0xffa9ddff);
       batch.setPadding(dp(7), dp(14), dp(7), dp(14));
@@ -265,15 +289,18 @@ public class Options extends Activity {
       paints.add(() -> batch.setText((draft[0] & groupMask) == groupMask ? "移除本组" : "选整组"));
       header.addView(batch);
       TextView mix = row(a[0] == shuffle ? "已选本组 ✓" : "本组随机", 14, 0xffffcb88);
+      if(wd<350)mix.setPadding(dp(5),dp(8),dp(5),dp(8));
       mix.setTag(shuffle);
       mix.setOnClickListener(choose);
       header.addView(mix);
       list.addView(header);
-      for (int r = 0; r < 2; r++) {
+      for (int r = 0; r < (members.length+columns-1)/columns; r++) {
         LinearLayout line = new LinearLayout(this);
         list.addView(line);
-        for (int k = 0; k < 4; k++) {
-          int ix = 4 * r + k, id = Flowers.ids[g][ix];
+        for (int k = 0; k < columns; k++) {
+          int ix = columns * r + k;
+          if(ix>=members.length)break;
+          int id = Flowers.ids[g][ix];
           LinearLayout tile = new LinearLayout(this);
           tile.setOrientation(1);
           tile.setGravity(Gravity.CENTER);
@@ -321,6 +348,7 @@ public class Options extends Activity {
     dialog.show();
   }
 
+  ScrollView settingsScroll;
   int[] currentOptions;
   Runnable refreshOptions;
   @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
@@ -334,14 +362,69 @@ public class Options extends Activity {
 
   public void onCreate(Bundle b) {
     super.onCreate(b);
-    ScrollView scroll = new ScrollView(this);
+    ScrollView scroll = new ScrollView(this); settingsScroll=scroll;
     scroll.setBackgroundColor(0xff0d101c);
     LinearLayout box = new LinearLayout(this);
     box.setOrientation(1);
-    box.setPadding(dp(16), dp(44), dp(16), dp(48));
-    scroll.addView(box);
+    int wd=getResources().getConfiguration().screenWidthDp,hd=getResources().getConfiguration().screenHeightDp;
+    box.setPadding(dp(wd<335?10:16), dp(hd<460?18:36), dp(wd<335?10:16), dp(32));
+    scroll.addView(box,new ScrollView.LayoutParams(dp(ScreenLayout.settingsWidth(wd)),-2,Gravity.CENTER_HORIZONTAL));
+    scroll.addOnLayoutChangeListener((v,l,t,r,bt,ol,ot,or,ob)->{
+      int desired=Math.min(r-l,dp(680));
+      if(desired>0&&box.getLayoutParams().width!=desired){
+        ScrollView.LayoutParams p=(ScrollView.LayoutParams)box.getLayoutParams();p.width=desired;box.setLayoutParams(p);
+      }
+    });
     setContentView(scroll);
     box.addView(row("烟花设置", 30, -1));
+    int[] a = load(this); currentOptions=a;
+    Runnable[] rows = new Runnable[a.length];
+    LinearLayout quick = new LinearLayout(this);
+    quick.setOrientation(1);
+    quick.setPadding(dp(18), dp(14), dp(18), dp(14));
+    quick.setBackground(bg(0xff273450,dp(16)));
+    TextView quickTitle=row("",18,-1);
+    quickTitle.setTypeface(null,Typeface.BOLD);
+    quickTitle.setPadding(0,0,0,dp(6));
+    quick.addView(quickTitle);
+    TextView quickHelp=row("一次点按即可切换密集度、节奏、编排、方位和半径，退出特殊烟花秀编排。保留花型、配色、声音、烟雾、录像及相机设置，可继续单独调整。",14,0xffc5cde2);
+    quickHelp.setPadding(0,0,0,dp(10));
+    quick.addView(quickHelp);
+    LinearLayout quickButtons=new LinearLayout(this);
+    quickButtons.setOrientation(0);
+    TextView hottest=row("",16,-1), standard=row("",16,-1);
+    hottest.setGravity(Gravity.CENTER);
+    standard.setGravity(Gravity.CENTER);
+    hottest.setPadding(dp(6),dp(14),dp(6),dp(14));
+    standard.setPadding(dp(6),dp(14),dp(6),dp(14));
+    hottest.setFocusable(true);standard.setFocusable(true);
+    LinearLayout.LayoutParams hotParams=new LinearLayout.LayoutParams(0,-2,1);
+    hotParams.rightMargin=dp(7);
+    quickButtons.addView(hottest,hotParams);
+    quickButtons.addView(standard,new LinearLayout.LayoutParams(0,-2,1));
+    quick.addView(quickButtons);
+    LinearLayout.LayoutParams quickCard = new LinearLayout.LayoutParams(-1,-2);
+    quickCard.bottomMargin=dp(8);
+    box.addView(quick,quickCard);
+    Runnable refreshQuick=()->{
+      int mode=IntensityPreset.state(a);
+      quickTitle.setText("一键燃放模式 · "+IntensityPreset.label(mode));
+      hottest.setText((mode==IntensityPreset.HOT?"✓  ":"")+"最热闹\n除夕万家齐放");
+      standard.setText((mode==IntensityPreset.STANDARD?"✓  ":"")+"标准\n日常自然密度");
+      hottest.setBackground(bg(mode==IntensityPreset.HOT?0xffffcb88:0xff18253d,dp(13)));
+      standard.setBackground(bg(mode==IntensityPreset.STANDARD?0xffffcb88:0xff18253d,dp(13)));
+      hottest.setTextColor(mode==IntensityPreset.HOT?0xff151a29:0xffffd1a0);
+      standard.setTextColor(mode==IntensityPreset.STANDARD?0xff151a29:0xffe0e5f1);
+      hottest.setSelected(mode==IntensityPreset.HOT);
+      standard.setSelected(mode==IntensityPreset.STANDARD);
+      hottest.setContentDescription("最热闹，除夕万家齐放，密集节奏、盛典、1600米全环"+(mode==IntensityPreset.HOT?"，已选择":""));
+      standard.setContentDescription("标准，旧版自然密度、标准节奏、热闹编排、1200米全环"+(mode==IntensityPreset.STANDARD?"，已选择":""));
+    };
+    Runnable refresh = () -> {refreshQuick.run();for(Runnable r:rows) if(r!=null) r.run();};
+    refreshOptions=refresh;
+    hottest.setOnClickListener(v->{IntensityPreset.apply(a,IntensityPreset.HOT);saveAll(a);refresh.run();});
+    standard.setOnClickListener(v->{IntensityPreset.apply(a,IntensityPreset.STANDARD);saveAll(a);refresh.run();});
+    refreshQuick.run();
     LinearLayout author = new LinearLayout(this);
     author.setGravity(Gravity.CENTER_VERTICAL);
     author.setPadding(dp(16), dp(13), dp(16), dp(13));
@@ -389,9 +472,6 @@ public class Options extends Activity {
     check.setOnClickListener(v -> Updates.check(this, true));
     box.addView(check);
     box.addView(row("点按任一设置可更改选项，下方文字解释功能和使用效果。",14,0xffaeb7cb));
-    int[] a = load(this); currentOptions=a;
-    Runnable[] rows = new Runnable[a.length];
-    Runnable refresh = () -> {for(Runnable r:rows) if(r!=null) r.run();}; refreshOptions=refresh;
     for (int i : SettingHelp.ORDER) {
       final int j = i;
       LinearLayout t = new LinearLayout(this);
@@ -469,5 +549,10 @@ public class Options extends Activity {
     done.setBackground(bg(0xffffcb88, dp(32)));
     done.setOnClickListener(v -> finish());
     box.addView(done);
+    if(b!=null)scroll.post(()->scroll.scrollTo(0,b.getInt("settingsScrollY")));
+  }
+  @Override public void onSaveInstanceState(Bundle b){
+    if(settingsScroll!=null)b.putInt("settingsScrollY",settingsScroll.getScrollY());
+    super.onSaveInstanceState(b);
   }
 }

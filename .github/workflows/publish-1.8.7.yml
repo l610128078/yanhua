@@ -1,0 +1,72 @@
+name: Publish SkyBloom 1.8.7
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-1.8.7.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'l610128078/yanhua' && github.event.before == '2ce4706525c7515763a03c620cc450e50c93c9d2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify and publish v1.8.7 signed APK and original preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: l610128078/yanhua
+        run: |
+          set -euo pipefail
+          tag=v1.8.7
+          apk=SkyBloom-1.8.7.apk
+          preview=SkyBloom-1.8.7-CityPreview.mp4
+          expected=deb327d33b8ed7e57901f0fbd781920b3ccd7cb8664c92c3441b5e01a0450d94
+          preview_expected=ddddfa033abdd269c7efd49ae2bc7f6c31e41aa6f207ea03bc6e37c6f3c117a5
+          target="$GITHUB_SHA"
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          cp "downloads/$apk" "downloads/$preview" "$dir/"
+          cp LICENSE NOTICE THIRD_PARTY_NOTICES.md "$dir/"
+          printf '%s  %s\n%s  %s\n' "$expected" "$apk" "$preview_expected" "$preview" > "$dir/SHA256SUMS.txt"
+          (cd "$dir" && sha256sum -c SHA256SUMS.txt)
+          grep -Fx "  versionCode 17" app/build.gradle
+          grep -Fx '  versionName "1.8.7"' app/build.gradle
+          cat > "$dir/notes.md" <<'NOTES'
+          **Android 10 及以上**：下载签名 APK，可覆盖安装此前同签名版本。
+
+          - [备用线路（jsDelivr）](https://cdn.jsdelivr.net/gh/l610128078/yanhua@v1.8.7/downloads/SkyBloom-1.8.7.apk)
+          - [备用线路（Fastly）](https://fastly.jsdelivr.net/gh/l610128078/yanhua@v1.8.7/downloads/SkyBloom-1.8.7.apk)
+          - [备用线路（Gcore）](https://gcore.jsdelivr.net/gh/l610128078/yanhua@v1.8.7/downloads/SkyBloom-1.8.7.apk)
+
+          ### 更新内容
+          - 第七档「除夕 · 万家齐放」：360°虚拟城市街区，远近错落、地平线低空持续活跃，独立随机燃放。
+          - 设置顶部新增「最热闹」／「标准」一键切换，保留花型、配色、声音、烟雾、录像与相机设置；单独更改后显示自定义。
+          - 「跟随手机」与「手指拖动」两种视角，主界面也可即时切换。手指只改变虚拟烟花视角，实际相机背景仍跟随手机；双指保持缩放。
+          - Android 手机、平板、折叠屏及多窗口横竖屏自适应，图鉴灵活列数、短横屏两栏预览。录像期间保留原输出比例。
+          - 保留更新下载 CDN 备用线路、开发者签名及 APK 安全校验。
+
+          ### 测试及预览
+          Assets 中有8秒静音原创对比演示（模拟粒子、示意城市背景，不是实拍）。固定种子12种视角中，平均同时可见花团16.5→70.1，远景13.7→45.2，低空0→39.1；新模式≥30朵覆盖100%，测试全局峰值27,603点，低于70,000预算。18组自动测试及 Android SDK 构建、旧证书核验通过；尚无大陆手机、平板或折叠屏真机测试，实际网络与设备兼容性有差异。
+
+          ### 授权
+          允许非商业使用、修改、二创及非商业分发；须保留原作者繁星所爱之人（@l610128078）的署名及原项目链接。商业使用须另行取得授权。软件采用 [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/)；原创文档、演示采用 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)。第三方资源依自身许可。
+          NOTES
+          files=("$dir/$apk" "$dir/$preview" "$dir/SHA256SUMS.txt" "$dir/LICENSE" "$dir/NOTICE" "$dir/THIRD_PARTY_NOTICES.md")
+          if gh release view "$tag" --repo "$GH_REPO" >/dev/null 2>&1; then
+            git fetch --no-tags origin "refs/tags/$tag:refs/tags/$tag"
+            [[ "$(git rev-parse "refs/tags/$tag^{}")" == "$target" ]]
+            mkdir "$dir/verified"
+            gh release download "$tag" --repo "$GH_REPO" --dir "$dir/verified" --pattern "$apk"
+            printf '%s  %s\n' "$expected" "$apk" | (cd "$dir/verified" && sha256sum -c -)
+            for asset in "${files[@]}"; do
+              if ! gh release view "$tag" --repo "$GH_REPO" --json assets --jq '.assets[].name' | grep -Fxq "$(basename "$asset")"; then
+                gh release upload "$tag" "$asset" --repo "$GH_REPO"
+              fi
+            done
+          else
+            gh release create "$tag" "${files[@]}" --repo "$GH_REPO" --target "$target" --title '天幕烟花 v1.8.7 · 除夕万家齐放' --notes-file "$dir/notes.md" --latest=true
+          fi
+          gh release view "$tag" --repo "$GH_REPO" --json url,tagName,isDraft,isPrerelease,assets

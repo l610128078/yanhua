@@ -14,6 +14,8 @@ class Lens {
   EGLConfig config;
   EGLSurface screen, record;
   int camera, lights, clouds, texture, width, height, vw, vh;
+  final int cameraWidth,cameraHeight;
+  final float cameraFocal;
   SurfaceTexture image;
   Surface input;
   float[] matrix = new float[16];
@@ -64,18 +66,9 @@ class Lens {
   }
 
   Lens(Surface out, int w, int h, int cw, int ch, int rotation, float focal, int[] opt) {
-    width = w;
-    height = h;
-    frame =
-        new Framing(w, h, cw, ch, (rotation + 90 * opt[9]) % 360, focal, opt[8] == 1, opt[10] == 1);
-    fx = frame.fx;
-    fy = frame.fy;
-    vh = 1280;
-    vw = Math.max(320, Math.round(vh * frame.width / (float) frame.height / 16) * 16);
-    if (vw > 1280) {
-      vh = Math.round(1280f * frame.height / frame.width / 16) * 16;
-      vw = 1280;
-    }
+    cameraWidth=cw;cameraHeight=ch;cameraFocal=focal;
+    width=w;height=h;
+    configureFrame(w,h,rotation,opt);
     display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
     int[] tmp = new int[2];
     eglInitialize(display, tmp, 0, tmp, 1);
@@ -135,8 +128,22 @@ class Lens {
     image = new SurfaceTexture(texture);
     image.setDefaultBufferSize(cw, ch);
     input = new Surface(image);
-    quad.put(frame.corners);
-    quad.flip();
+  }
+
+  void configureFrame(int w,int h,int rotation,int[] opt){
+    frame=new Framing(w,h,cameraWidth,cameraHeight,(rotation+90*opt[9])%360,cameraFocal,opt[8]==1,opt[10]==1);
+    fx=frame.fx;fy=frame.fy;
+    int[] size=ScreenLayout.recordSize(frame.width,frame.height);
+    vw=size[0];vh=size[1];
+    quad.clear();quad.put(frame.corners);quad.flip();
+  }
+
+  void resizeScreen(int w,int h,int rotation,int[] opt,boolean recording){
+    if(w<=0||h<=0)return;
+    width=w;height=h;
+    // Keep video projection and dimensions unchanged during a resize. The
+    // onscreen viewport is fitted to the new window without stretching.
+    if(!recording)configureFrame(w,h,rotation,opt);
   }
 
   static void attr(int p, String name, FloatBuffer b, int offset, int size, int stride) {
@@ -149,14 +156,15 @@ class Lens {
   void draw(boolean video, Show show, int n, long ns) {
     EGLSurface target = video ? record : screen;
     current(target);
-    int w = video ? vw : frame.width;
+    int[] fit=ScreenLayout.fit(width,height,frame.width,frame.height);
+    int w = video ? vw : fit[0], h=video?vh:fit[1];
     glClearColor(0, 0, 0, 1);
     glClear(GL_COLOR_BUFFER_BIT);
     glViewport(
         video ? 0 : (width - w) / 2,
-        video ? 0 : (height - frame.height) / 2,
+        video ? 0 : (height - h) / 2,
         w,
-        video ? vh : frame.height);
+        h);
     glDisable(GL_BLEND);
     glUseProgram(camera);
     glUniformMatrix4fv(glGetUniformLocation(camera, "m"), 1, false, matrix, 0);
