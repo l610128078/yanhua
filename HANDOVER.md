@@ -1,6 +1,6 @@
 # 天幕烟花 Android 开发交接
 
-基线为 [l610128078/yanhua](https://github.com/l610128078/yanhua) 的 [v1.2 源码导入提交](https://github.com/l610128078/yanhua/commit/5880a6c32c199e9bf775ad2171304bc330e02bdc)。后续工程配置和交接文档以 main 为准。应用包名 cn.sky.bloom，v1.4，versionCode 5，最低 API 29，目标 API 35。项目无服务器、无账号体系，不依赖其他项目。
+基线为 [l610128078/yanhua](https://github.com/l610128078/yanhua) 的 [v1.2 源码导入提交](https://github.com/l610128078/yanhua/commit/5880a6c32c199e9bf775ad2171304bc330e02bdc)。后续工程配置和交接文档以 main 为准。应用包名 cn.sky.bloom，v1.5，versionCode 6，最低 API 29，目标 API 35。项目无服务器、无账号体系，不依赖其他项目。
 
 ## 接手后先做什么
 
@@ -48,11 +48,11 @@ adb install -r out/update.apk
 |---|---|
 | 维护分支 | main |
 | 密钥容器和别名 | PKCS12，sky |
-| v1.2 至 v1.4 证书 SHA-256 | 45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211 |
+| v1.2 至 v1.5 证书 SHA-256 | 45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211 |
 | v1.2 APK SHA-256 | 00d2a28dbc774816f97cf36a3b8e3139fdbf6fa68c4d16c61865f21521f5e321 |
 
 - 密钥和口令由所有者私下保管。口令与容器分开备份，切勿写进源码、工单、构建日志或压缩包。调试包与基线签名不同。遇到 INSTALL_FAILED_UPDATE_INCOMPATIBLE 时先检查包名和签名，避免直接卸载导致设置丢失。
-- 修改 app/build.gradle 的 versionCode 和 versionName。下一版 versionCode 至少为 6。跑回归、检查升级和相册视频，再更新 CHANGELOG。通过 apksigner verify --print-certs 核对证书，用 sha256sum 核对文件。
+- 修改 app/build.gradle 的 versionCode 和 versionName。下一版 versionCode 至少为 7。跑回归、检查升级和相册视频，再更新 CHANGELOG。通过 apksigner verify --print-certs 核对证书，用 sha256sum 核对文件。
 - 建议后续把签名包、校验值和变更记录作为对应 tag 的 Release 附件。基线文件只读保留。若出现回归，回退代码并用更高 versionCode 重打包，避免要求用户降级。
 
 ## 代码导航
@@ -72,6 +72,14 @@ Java 根目录为 app/src/main/java/cn/sky/bloom/。
 | Movie.java | H.264 编码、临时视频、音视频交错封装及 MediaStore 写入。 |
 
 设置保存在 show，键名 k0 至 k11 依次对应花型、编排、水平距离、配色、燃放节奏、拖尾、音效、风向、取景、方向校正、镜像、直径。k12 至 k14 分别为火星粗细、水平范围、仰角，默认索引为 2、4、0。界面排序与存储下标无关。新增项应向后追加。删除或重排旧值要做迁移及越界保护。
+
+## 花型与图鉴
+
+k0 为 0 时全部混合，1–48 指定花型，49–54 对应六组随机。保留原来的 1–5 编号。新增花型前要迁移分组随机的存储编号，避免旧偏好错位。Flowers.java 负责分组、名称、抽样与局部坐标，Show.Shell 负责三维投影、速度、次级爆开和音效。全随机模式按权重抽取，远处配花不选图案。花型包含实景常见类别及原创变体，名称为应用显示名。
+
+在预览环境运行 bash scripts/atlas.sh 更新 app/src/main/assets/flowers.jpg，按 8 列 6 行排列。与视频脚本共用 out/particles，需分开执行。FlowersCheck 检查 48 种花型逐帧坐标、粒子预算和组内随机。真机需验证图片加载、滚动选择、重启保留和视频帧率。
+
+外观分类参考 [土浦花火大会](https://www.city.tsuchiura.lg.jp/page/page000275.html)、[PBS](https://www.pbs.org/a-capitol-fourth/fireworks-fun/name-that-firework/) 和 [效果词典](https://greatlakesfireworks.com/pages/glossary)。图鉴由本项目的渲染器生成。
 
 ## 区域燃放与验收
 

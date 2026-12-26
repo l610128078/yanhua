@@ -4,7 +4,13 @@
 
 **Android 10+ · Java · Camera2 · OpenGL ES 2.0 · 离线运行**
 
-[下载 v1.4 签名 APK](https://github.com/l610128078/yanhua/raw/main/downloads/SkyBloom-1.4.apk) · [带声音的离线演示](https://github.com/l610128078/yanhua/raw/main/downloads/SkyBloom-1.4-Preview.mp4) · [项目交接与验收](HANDOVER.md) · [版本记录](CHANGELOG.md)
+[下载 v1.5 签名 APK](https://github.com/l610128078/yanhua/raw/main/downloads/SkyBloom-1.5.apk) · [带声音的离线演示](https://github.com/l610128078/yanhua/raw/main/downloads/SkyBloom-1.5-Preview.mp4) · [项目交接与验收](HANDOVER.md) · [版本记录](CHANGELOG.md)
+
+## 48 种花型
+
+打开设置第一项「花型」，点缩略图固定一种，点「本组随机」只轮换该组，或选择「全部随机混合」。多段绽放适合看分裂与延时开花，长尾流光适合金色夜景。看图案时可以关闭燃放半径，选正前方、单发、450 米、1 倍，让轮廓完整展开。
+
+![六组花型的实际渲染帧](downloads/SkyBloom-1.5-Flowers.jpg)
 
 ## 第一次使用
 
@@ -44,5 +50,5 @@ bash scripts/check.sh
 
 - [提交问题](https://github.com/l610128078/yanhua/issues/new/choose)时请附机型、Android 版本与复现步骤，并遮盖隐私。
 - [Android 构建](https://github.com/l610128078/yanhua/actions/workflows/android.yml)配置为主分支推送、PR 和手动触发。CI 仅生成调试包。
-- [文件校验值](SHA256SUMS)对应 v1.2 至 v1.4 下载文件。源码、音频来源见 [交接文档](HANDOVER.md#资源与权限)。
+- [文件校验值](SHA256SUMS)对应 v1.2 至 v1.5 下载文件。源码、音频来源见 [交接文档](HANDOVER.md#资源与权限)。
 - 项目源码尚未指定对外授权协议。音效与 Gradle Wrapper 按各自来源条款使用。

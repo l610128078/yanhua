@@ -2,6 +2,7 @@ package cn.sky.bloom;
 
 import android.app.*;
 import android.content.*;
+import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
 import android.os.*;
 import android.view.*;
@@ -13,7 +14,7 @@ public class Options extends Activity {
     "主花仰角", "燃放半径"
   };
   static String[][] choices = {
-    {"随机混合", "牡丹", "金柳", "双环", "闪烁菊", "椰树"},
+    Flowers.names,
     {"单发", "三联", "盛典"},
     {"200 米", "300 米", "450 米"},
     {"缤纷", "香槟金", "冰蓝", "绯红", "青绿"},
@@ -65,6 +66,86 @@ public class Options extends Activity {
     return choices[j];
   }
 
+  void picker(int[] a, Runnable refresh) {
+    Dialog dialog = new Dialog(this, android.R.style.Theme_Material_NoActionBar);
+    LinearLayout root = new LinearLayout(this);
+    root.setOrientation(1);
+    root.setPadding(dp(12), dp(24), dp(12), dp(16));
+    root.setBackgroundColor(0xff090e1b);
+    TextView back = row("‹   选择花型", 22, -1);
+    back.setOnClickListener(v -> dialog.dismiss());
+    root.addView(back);
+    ScrollView scroll = new ScrollView(this);
+    root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+    LinearLayout list = new LinearLayout(this);
+    list.setOrientation(1);
+    scroll.addView(list);
+    View.OnClickListener choose =
+        v -> {
+          a[0] = (int) v.getTag();
+          getSharedPreferences("show", 0).edit().putInt("k0", a[0]).apply();
+          refresh.run();
+          dialog.dismiss();
+        };
+    TextView random = row("全部随机混合" + (a[0] == 0 ? "   ✓" : ""), 16, 0xffffcb88);
+    random.setBackground(bg(0xff222c40, dp(15)));
+    random.setTag(0);
+    random.setOnClickListener(choose);
+    list.addView(random);
+    Bitmap atlas = null;
+    try (java.io.InputStream stream = getAssets().open("flowers.jpg")) {
+      BitmapFactory.Options spec = new BitmapFactory.Options();
+      spec.inSampleSize = 2;
+      atlas = BitmapFactory.decodeStream(stream, null, spec);
+    } catch (java.io.IOException ignored) {
+    }
+    for (int g = 0; g < Flowers.ids.length; g++) {
+      int shuffle = Flowers.names.length + g;
+      LinearLayout header = new LinearLayout(this);
+      header.setGravity(Gravity.CENTER_VERTICAL);
+      header.addView(row(Flowers.group[g], 17, -1), new LinearLayout.LayoutParams(0, -2, 1));
+      TextView mix = row(a[0] == shuffle ? "已选本组 ✓" : "本组随机", 14, 0xffffcb88);
+      mix.setTag(shuffle);
+      mix.setOnClickListener(choose);
+      header.addView(mix);
+      list.addView(header);
+      for (int r = 0; r < 2; r++) {
+        LinearLayout line = new LinearLayout(this);
+        list.addView(line);
+        for (int k = 0; k < 4; k++) {
+          int ix = 4 * r + k, id = Flowers.ids[g][ix];
+          LinearLayout tile = new LinearLayout(this);
+          tile.setOrientation(1);
+          tile.setGravity(Gravity.CENTER);
+          tile.setTag(id);
+          tile.setOnClickListener(choose);
+          tile.setPadding(dp(3), dp(3), dp(3), dp(6));
+          boolean current = a[0] == id;
+          tile.setBackground(bg(current ? 0xffffcb88 : 0xff141c2c, dp(10)));
+          LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
+          params.setMargins(dp(2), dp(3), dp(2), dp(3));
+          line.addView(tile, params);
+          if (atlas != null) {
+            ImageView image = new ImageView(this);
+            int size = atlas.getWidth() / 8;
+            image.setImageBitmap(Bitmap.createBitmap(atlas, ix * size, g * size, size, size));
+            image.setAdjustViewBounds(true);
+            image.setMaxHeight(dp(116));
+            tile.addView(image, -1, -2);
+          }
+          TextView label = row(Flowers.names[id], 13, current ? 0xff171729 : 0xfff1f4fe);
+          label.setPadding(0, dp(6), 0, 0);
+          label.setGravity(Gravity.CENTER);
+          tile.addView(label);
+          if (current || a[0] == shuffle && ix == 0)
+            scroll.post(() -> scroll.scrollTo(0, Math.max(0, line.getTop() - dp(72))));
+        }
+      }
+    }
+    dialog.setContentView(root);
+    dialog.show();
+  }
+
   public void onCreate(Bundle b) {
     super.onCreate(b);
     ScrollView scroll = new ScrollView(this);
@@ -78,7 +159,7 @@ public class Options extends Activity {
     box.addView(row("半径以你为中心。选「盛典」看远近多层齐放。主花距离不能超过半径，固定仰角时按高度计算，其他烟花分布在不同高度。", 14, 0xffaeb7cb));
     int[] a = load(this);
     Runnable[] rows = new Runnable[a.length];
-    for (int i : new int[] {15, 13, 1, 12, 14, 0, 11, 2, 3, 4, 5, 6, 7, 8, 9, 10}) {
+    for (int i : new int[] {0, 15, 13, 1, 12, 14, 11, 2, 3, 4, 5, 6, 7, 8, 9, 10}) {
       final int j = i;
       TextView t = row("", 17, -1);
       if (i >= 12) t.setTextSize(16);
@@ -88,7 +169,7 @@ public class Options extends Activity {
       box.addView(t, p);
       rows[j] =
           () -> {
-            String value = items(j, a)[a[j]];
+            String value = j == 0 ? Flowers.label(a[0]) : items(j, a)[a[j]];
             if (j == 2 && a[14] > 0) value = "按仰角计算";
             else if (j == 2 && Show.mainRange(a) < Show.RANGE[a[2]])
               value = (int) Show.mainRange(a) + " 米（受半径限制）";
@@ -97,6 +178,10 @@ public class Options extends Activity {
             t.setText(labels[j] + "　 " + value + (t.isEnabled() ? "  ›" : ""));
           };
       rows[j].run();
+      if (j == 0) {
+        t.setOnClickListener(v -> picker(a, rows[0]));
+        continue;
+      }
       t.setOnClickListener(
           v ->
               new AlertDialog.Builder(this)

@@ -1,5 +1,7 @@
 package cn.sky.bloom;
 
+import static cn.sky.bloom.Flowers.*;
+
 import java.nio.*;
 import java.util.*;
 
@@ -128,7 +130,7 @@ class Show {
   class Shell {
     float x, y, z, time, radius, life;
     int type, col, n;
-    float[] star;
+    float[] star, child;
     boolean pop, up, crack;
     float distance, delay, lean;
     float crackDelay, rate;
@@ -148,15 +150,25 @@ class Show {
       int pick = 1 + random.nextInt(5);
       if (pick == soundIndex) pick = pick % 5 + 1;
       boom = soundIndex = pick;
-      type = opt[0] == 0 ? 1 + random.nextInt(5) : opt[0];
+      type = choose(opt[0], random, scale);
       col = opt[3] == 0 ? colors[random.nextInt(colors.length)] : colors[opt[3] - 1];
       if (scale < 1 && opt[0] == 0 && type == 3 && rand() < .78f) type = rand() < .5f ? 1 : 2;
-      if (type == 2 && opt[3] == 0) col = colors[0];
+      if (opt[3] == 0) {
+        if (type == 2 || type == 12 || type == 15 || type == 24) col = colors[0];
+        if (type == 14 || type == 17 || type == 46) col = 0xddeaff;
+        if (type == 41) col = 0xff3156;
+      }
+      if (opt[3] == 0 && (type == 7 || type == 9 || type == 36 || type == 39))
+        col = type == 9 ? 0xff3138 : 0x47baff;
+      if (type == 10 && opt[3] == 0) col = 0xf4349a;
+      if (split(type)) crackDelay = splitTime(type);
       delay = 3.45f * (float) Math.sqrt((height + level) / 300) + rand() * .16f;
       time = start + delay;
       lean = rand() * 13 - 6;
       radius = diameter * .5f * scale;
-      life = (type == 2 ? 3.92f : 2.67f) * (.78f + .22f * tail);
+      life =
+          (longTail(type) || type == 28 ? 3.92f : split(type) ? 3.1f : 2.67f)
+              * (.78f + .22f * tail);
       x = basis[0] * side - basis[3] * range;
       y = basis[3] * side + basis[0] * range;
       z = height + level;
@@ -165,7 +177,10 @@ class Show {
       transmission = field == 0 ? 1 : (float) Math.exp(-Math.max(0, distance - 300) * .00043);
       if (scale < 1)
         n = type == 3 ? 324 : Math.max(100, (int) (n * scale * Math.min(1, 620 / distance)));
+      n = number(type, n);
       star = new float[n * 5];
+      if (split(type)) child = new float[n * 3];
+      float[] vector = new float[3];
       float tilt = rand() * 3;
       for (int i = 0; i < n; i++) {
         double a = rand() * 6.283185;
@@ -190,10 +205,37 @@ class Show {
             radius
                 * (type == 3 ? .98f + rand() * .02f : .88f + rand() * .12f)
                 * (i % 6 == 0 && type != 3 ? .51f : 1);
+        if (type >= 6) {
+          vector[0] = u;
+          vector[1] = v;
+          vector[2] = w;
+          shape(type, i, n, vector, rand(), tilt);
+          if (child != null) {
+            float length =
+                radius * (type == 23 ? .58f : type == 20 ? .15f : type == 19 ? .24f : .28f);
+            if (type == 19 || type == 24) {
+              double branch =
+                  type == 19
+                      ? (i / 16 % 4) * Math.PI / 2
+                      : Math.atan2(vector[1], vector[0]) + (i / 18 % 2 == 0 ? .6 : -.6);
+              u = cos(branch);
+              v = sin(branch);
+              w = 0;
+            }
+            for (int k = 0; k < 3; k++)
+              child[i * 3 + k] =
+                  length * (basis[k * 3] * u + basis[k * 3 + 1] * v + basis[k * 3 + 2] * w);
+          }
+          u = vector[0];
+          v = vector[1];
+          w = vector[2];
+          speed = radius;
+        }
         int j = i * 5;
         for (int k = 0; k < 3; k++)
           star[j + k] = speed * (basis[k * 3] * u + basis[k * 3 + 1] * v + basis[k * 3 + 2] * w);
-        star[j + 3] = life * (.55f + rand() * .57f);
+        star[j + 3] =
+            life * ((type >= 34 || split(type)) ? .84f + rand() * .23f : .55f + rand() * .57f);
         star[j + 4] = rand();
       }
     }
@@ -229,9 +271,13 @@ class Show {
       }
       if (!crack && t >= distance / 343 + crackDelay) {
         crack = true;
-        if (type == 4 || type == 5 || lean > 0)
+        if (split(type) || type == 4 || type == 5 || lean > 0)
           sound.play(
-              now, 9 + boom % 3, gain * transmission * (type == 4 ? .55f : .28f), pan * .8f, rate);
+              now,
+              9 + boom % 3,
+              gain * transmission * (type == 4 || split(type) ? .55f : .28f),
+              pan * .8f,
+              rate);
       }
       if (t > 5.8f) return;
       if (t < 0) {
@@ -272,7 +318,7 @@ class Show {
             fog * (.5f + s),
             1);
       }
-      boolean willow = type == 2 || type == 5;
+      boolean willow = longTail(type);
       int ideal = (int) ((willow ? 39 : 23) * tail);
       int count = Math.min(ideal, maxTrail);
       if (distance > 800) count = Math.min(count, 10);
@@ -284,8 +330,41 @@ class Show {
         float strobe = (float) Math.sin(seed * 120 + t * (18 + seed * 24));
         if (type == 4 && t > .52f && strobe < .34f) bright *= .055f;
         int color = i % 6 == 0 && type != 3 ? 0xffdda1 : col;
+        if (type >= 6) color = col;
+        if (opt[3] == 0) {
+          if (type == 7 && i % 4 == 0
+              || type == 8 && i % 3 == 0
+              || type == 36 && i % 2 == 0
+              || type == 39 && i % 2 == 0) color = 0xffce76;
+          if (type == 8 && i % 3 == 1
+              || type == 9 && star[j] * basis[0] + star[j + 1] * basis[3] > 0) color = 0x6fbbff;
+          if (type == 10) color = colors[(boom + (int) (t * 1.9f + seed * .59f)) % colors.length];
+          if (type == 11) color = colors[(int) (Math.abs(star[j + 2] / radius) * 9) % 7];
+          if (type == 18 || type == 22 || type == 25)
+            color = colors[(i % (type == 18 ? 13 : type == 22 ? 7 : 12)) % 7];
+          if (type == 35 || type == 37 || type == 40) color = colors[(boom + i % 3) % 7];
+        }
+        if (type >= 26 && type <= 33) bright *= 2.6f;
+        if (type == 12 || type == 20 || type == 28) bright *= .25f + .9f * Math.abs(strobe);
+        if (type == 20 && t > waitTime(type, i)) bright *= strobe > .23f ? 2.1f : .12f;
+        if (child != null
+            && t < waitTime(type, i)
+            && i
+                >= (type == 19
+                    ? 16
+                    : type == 20
+                        ? 32
+                        : type == 18
+                            ? 13
+                            : type == 21
+                                ? 9
+                                : type == 22 ? 7 : type == 23 ? 2 : type == 24 ? 18 : 12)) continue;
         float history = (willow ? 1.08f : .39f) * tail * (.53f + seed * .73f);
-        if (type == 1) history *= .93f;
+        if (type >= 34 || type == 1 || type == 10 || type == 28) history *= .17f;
+        if (type == 19 || type == 24 || type == 6 || type == 16 || type == 30 || type == 31
+            || type == 29) history *= 2.4f;
+        if (type == 13) bright *= .42f;
+        if (type == 14 || type == 13) history *= 1.55f;
         float drag = willow ? 1.21f : 1.72f;
         for (int k = 0; k <= count; k++) {
           float u = k / (float) count, q = t - u * (.028f + history * u);
@@ -296,6 +375,57 @@ class Show {
           float a = x + star[j] * f + origin[0] * (drift + wobble),
               b = y + star[j + 1] * f + origin[3] * (drift + wobble),
               c = z + star[j + 2] * f + origin[6] * (drift + wobble) - 3.92f * q * q + q * 4.7f;
+          if (child != null) {
+            float age2 = q - waitTime(type, i);
+            if (age2 < 0 && t >= waitTime(type, i)) break;
+            if (age2 >= 0) {
+              float sub = 1 - (float) Math.exp(-3.65f * age2);
+              a += child[3 * i] * sub;
+              b += child[3 * i + 1] * sub;
+              c += child[3 * i + 2] * sub;
+            }
+          }
+          if (type >= 26 && type <= 33) {
+            float sx = 0, sy = 0;
+            float phase = seed * 6.28f;
+            if (type == 26) {
+              sx = .115f * sin(phase + q * 7);
+              sy = .09f * cos(phase + q * 5);
+            }
+            if (type == 27) {
+              sx = .069f * sin(phase + q * 16);
+              sy = .073f * sin(phase + q * 21);
+            }
+            if (type == 28) {
+              sx = .14f * sin(phase + q * 3);
+              sy = -.19f * q + .055f * cos(phase + q * 4);
+            }
+            if (type == 29) {
+              sx = .08f * sin(q * 12) * sin(i * 6.283 / n);
+              sy = -.08f * sin(q * 12) * cos(i * 6.283 / n);
+            }
+            if (type == 30 || type == 31) {
+              float u0 = (star[j] * basis[0] + star[j + 1] * basis[3]) / radius;
+              float v0 =
+                  (star[j] * basis[1] + star[j + 1] * basis[4] + star[j + 2] * basis[7]) / radius;
+              float turn = type == 30 ? q * 2.5f : q * 3.2f + seed * 4;
+              sx = u0 * (cos(turn) - 1) - v0 * sin(turn);
+              sy = u0 * sin(turn) + v0 * (cos(turn) - 1);
+            }
+            if (type == 32) {
+              sx = (i % 2 == 0 ? -1 : 1) * q * .48f;
+              sy = .24f * sin(q * 5 + phase * .22f);
+            }
+            if (type == 33 && i % 2 != 0) {
+              sx = .06f * sin(q * 6 + phase);
+              sy = -.22f * q;
+            }
+            a += radius * f * (sx * basis[0] + sy * basis[1]);
+            b += radius * f * (sx * basis[3] + sy * basis[4]);
+            c += radius * f * sy * basis[7];
+          }
+          if (type == 14) c -= radius * .32f * q;
+          if (type == 13) c -= radius * .23f * q * q;
           if (k == 0) {
             dot(a, b, c, 12.6f * thickness, color, .245f * bright, 1);
             float speed = drag * (1 - f) * .022f;
@@ -315,7 +445,12 @@ class Show {
               dot(a, b, c, 4, 0xfff4ca, 1.42f * bright, 0);
           } else {
             float sparkle = .63f + .37f * (float) Math.sin(91 * seed + k * 7.8 + t * 15);
-            float heat = bright * (1 - u) * sparkle * (willow ? 1.43f : .87f);
+            float heat =
+                (type >= 26 && type <= 32 ? 2.4f : 1)
+                    * bright
+                    * (1 - u)
+                    * sparkle
+                    * (willow ? 1.43f : .87f);
             float step = (.028f + 2 * history * u) / count;
             float speed = drag * (1 - f) * step * 1.15f;
             stroke(
