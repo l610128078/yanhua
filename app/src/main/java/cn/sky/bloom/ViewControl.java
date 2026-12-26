@@ -12,9 +12,37 @@ final class ViewControl {
   }
   boolean initialized(){return initialized;}
   void reset(){initialized=false;}
+  // At nadir the forward vector has no horizontal heading. Use the
+  // horizontal screen-right axis there, including when changing view mode.
+  static double heading(float[] pose){
+    if(pose[8]>.94f || Math.hypot(pose[2],pose[5])<=.02)
+      return Math.atan2(-pose[3],pose[0]);
+    return Math.atan2(-pose[2],-pose[5]);
+  }
+
+  // Stabilize just the virtual camera around straight down. A small overtilt
+  // must not reverse its vertical axis. Rotate the two columns together so
+  // the basis stays orthonormal, retaining the phone's yaw and lateral roll.
+  static float[] phone(float[] raw,float[] out){
+    if(raw[8]<=.86f || raw[7]>=.14f)return raw;
+    double down=Math.atan2(raw[8],raw[7]);
+    double limit=Math.toRadians(86);
+    double start=Math.toRadians(82);
+    if(down<=start)return raw;
+    double t=Math.min(1,(down-start)/(2*(limit-start)));
+    double safe=start+(limit-start)*t*(2-t);
+    double blend=Math.min(1,(raw[8]-.86)/.10);
+    double delta=(down-safe)*blend*blend*(3-2*blend);
+    float c=(float)Math.cos(delta),s=(float)Math.sin(delta);
+    for(int i=0;i<9;i+=3){
+      float up=raw[i+1],back=raw[i+2];
+      out[i]=raw[i];out[i+1]=up*c+back*s;out[i+2]=back*c-up*s;
+    }
+    return out;
+  }
+
   void capture(float[] pose){
-    yaw=Math.hypot(pose[2],pose[5])>.02
-        ? Math.atan2(-pose[2],-pose[5]) : Math.atan2(-pose[3],pose[0]);
+    yaw=heading(pose);
     pitch=clamp(Math.asin(Math.max(-1,Math.min(1,-pose[8]))));
     initialized=true;
   }

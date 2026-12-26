@@ -106,10 +106,7 @@ class Show {
     height = HEIGHT[o[11]] - 1.5f;
     eye=Observation.eye(o);
     diameter = DIAMETER[o[11]];
-    double azimuth =
-        Math.hypot(rotation[2], rotation[5]) > .02
-            ? Math.atan2(-rotation[2], -rotation[5])
-            : Math.atan2(-rotation[3], rotation[0]);
+    double azimuth = ViewControl.heading(rotation);
     heading = azimuth;
     coverage = o.length > 13 ? o[13] : 0;
     thickness = WIDTH[o.length > 12 ? o[12] : 2];
@@ -127,6 +124,15 @@ class Show {
 
   void dot(float x, float y, float z, float size, int c, float power, float haze) {
     stroke(x, y, z, size, c, power, haze, 0, 0, 0);
+  }
+
+  // The derivative of projected screen Y with respect to world height
+  // has the sign of m[7] + (screenY/fy)*m[8]. Below the viewer, a station
+  // on the far side of the nadir can otherwise appear to fire downwards.
+  float riseVisibility(float screenY,float z){
+    if(z>=0 || m[8]<=0)return 1;
+    float rise=m[7]+(screenY/fy)*m[8];
+    return Math.max(0,Math.min(1,rise*16));
   }
 
   void stroke(
@@ -148,6 +154,7 @@ class Show {
         b = fy * (m[1] * x + m[4] * y + m[7] * z) / depth;
     float r = size * Math.abs(fx) / depth;
     if (Math.abs(a) > 1 + r || Math.abs(b) > 1 + r) return;
+    power*=riseVisibility(b,z);
     if(horizon!=null)power*=horizon.visibility(a,b,depth,eye);
     if(power<.007f)return;
     float k = power / 255;
@@ -639,6 +646,7 @@ class Show {
     float b=fy*(m[1]*x+m[4]*y+m[7]*z)/depth;
     float r=Math.min(.9f,size*Math.abs(fx)/depth);
     if(Math.abs(a)>1+r||Math.abs(b)>1+r)return;
+    opacity*=riseVisibility(b,z);
     if(horizon!=null)opacity*=horizon.visibility(a,b,depth,eye);
     if(opacity<.003f)return;
     smokePoints.put(a).put(b).put(r).put((color>>16&255)/255f).put((color>>8&255)/255f)

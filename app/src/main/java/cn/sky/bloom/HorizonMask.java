@@ -1,6 +1,6 @@
 package cn.sky.bloom;
 
-import java.util.Arrays;
+
 
 /** Conservative offline skyline estimate from tiny RGB camera samples.
  * Coordinates are normalized screen space (+Y upwards), like Show's projection.
@@ -15,7 +15,13 @@ final class HorizonMask {
   static float offset(int[] o){return offsetValues[Observation.value(o,OFFSET,3,offsetValues.length)];}
   final float[] edge,confidence,geometry;
   final boolean manual;
+  // Signed half-plane in camera viewport coordinates, positive on the sky side.
+  final float a,b,c;
   HorizonMask(float[] edge,float[] confidence,float[] geometry,boolean manual){
+    this(edge,confidence,geometry,manual,0,0,0);
+  }
+  private HorizonMask(float[] edge,float[] confidence,float[] geometry,boolean manual,float a,float b,float c){
+    this.a=a;this.b=b;this.c=c;
     this.edge=edge;this.confidence=confidence;this.geometry=geometry;this.manual=manual;
   }
   static float ground(float x,float[] pose,float fx,float fy){
@@ -25,7 +31,36 @@ final class HorizonMask {
   static HorizonMask manual(float[] pose,float fx,float fy,float offset){
     float[] e=new float[COLS],c=new float[COLS],g=new float[COLS];
     for(int i=0;i<COLS;i++){float x=-1+2f*i/(COLS-1);g[i]=ground(x,pose,fx,fy);e[i]=g[i]+offset;c[i]=1;}
-    return new HorizonMask(e,c,g,true);
+    float u=pose[6]/fx,v=pose[7]/fy;
+    float norm=Math.max(.0001f,(float)Math.hypot(u,v));
+    return new HorizonMask(e,c,g,true,u/norm,v/norm,-pose[8]/norm-offset);
+  }
+
+  // Reproject the measured silhouette, never the whole camera image. Newly
+  // revealed parts stay unknown until the next camera sample.
+  HorizonMask project(float[] old,float oldFx,float oldFy,float[] now,float fx,float fy){
+    float[] lines=new float[COLS],weights=new float[COLS],geo=new float[COLS];
+    for(int i=0;i<COLS;i++)lines[i]=geo[i]=ground(2f*i/(COLS-1)-1,now,fx,fy);
+    float lastX=0,lastY=0;
+    boolean valid=false;
+    for(int i=0;i<COLS;i++){
+      float u=(2f*i/(COLS-1)-1)/oldFx,v=edge[i]/oldFy;
+      float x=old[0]*u+old[1]*v-old[2],y=old[3]*u+old[4]*v-old[5],z=old[6]*u+old[7]*v-old[8];
+      float depth=-(now[2]*x+now[5]*y+now[8]*z);
+      if(depth<.1f||confidence[i]<.02f){valid=false;continue;}
+      float px=(1+fx*(now[0]*x+now[3]*y+now[6]*z)/depth)*.5f*(COLS-1);
+      float py=fy*(now[1]*x+now[4]*y+now[7]*z)/depth;
+      if(valid&&px>lastX+.0001f){
+        int start=Math.max(0,(int)Math.ceil(lastX-.0001f));
+        for(int j=start;j<COLS&&j<=px+.0001f;j++){
+          float f=Math.min(1,Math.max(0,(j-lastX)/(px-lastX)));
+          lines[j]=lastY+f*(py-lastY);
+          weights[j]=confidence[i-1]+f*(confidence[i]-confidence[i-1]);
+        }
+      }
+      valid=true;lastX=px;lastY=py;
+    }
+    return new HorizonMask(lines,weights,geo,false);
   }
   static float luminance(byte[] rgba,int w,int x,int y){
     int p=(y*w+x)*4;return .2126f*(rgba[p]&255)+.7152f*(rgba[p+1]&255)+.0722f*(rgba[p+2]&255);
@@ -87,6 +122,7 @@ final class HorizonMask {
     return new HorizonMask(filtered,certainty,g,false);
   }
   float visibility(float x,float y,float depth,float eye){
+    if(manual)return a*x+b*y+c>=0?1:0;
     if(depth<Math.max(45,eye*1.45f))return 1; // do not erase nearby visible emitters
     float index=Math.max(0,Math.min(COLS-1,(x+1)*.5f*(COLS-1)));
     int a=(int)index,b=Math.min(COLS-1,a+1);float f=index-a;

@@ -15,6 +15,12 @@ final class CityLayer {
   final int perSector,eventCap;
   final Site[] sites;
   long fired;
+  int lastDirect;
+  // Bound transient work on slower phones; the strongest visible reports
+  // are kept when many bursts land in one frame.
+  final Burst[] direct=new Burst[32];
+  int directLimit;
+  float frameSpan;
 
   final ArrayList<Burst> bursts = new ArrayList<>();
   final float[] haze = new float[SECTORS];
@@ -73,6 +79,7 @@ final class CityLayer {
     final boolean hazeSource, audible;
     final float[] stars; // xyz direction, individual lifetime multiplier, seed
     boolean audioPlayed;
+    float emphasis;
 
     Burst(Site site,float when) {
       time = when; sector = site.sector;
@@ -164,17 +171,50 @@ final class CityLayer {
       }
     }
     void audio(float now) {
-      if(audioPlayed || !audible || show.sound==null || show.volume<=0)return;
-      float arrival=time;
-      if(now>=arrival) {
-        audioPlayed=true;
-        if(now-arrival>.65f || lastAudio>=(factor<=1?8:14))return; // bound simultaneous distant reports
-        float pan=(show.m[0]*x+show.m[3]*y+show.m[6]*z)/distance;
-        float gain=show.volume*audioGain*transmission*(.11f+.05f*phase)/(factor<=1?1:(float)Math.sqrt(factor))
-            * Math.min(1,(float)Math.sqrt(240/distance));
-        show.audioCue(AudioTiming.at(show.opt,now,distance),audioId,gain,Math.max(-.92f,Math.min(.92f,pan)),speed);
+      if(audioPlayed||now<time)return;
+      audioPlayed=true;
+      if(show.sound==null||show.volume<=0||now-time>.20f)return;
+      float depth=-(show.m[2]*x+show.m[5]*y+show.m[8]*z);
+      float a=0,b=0,weight=0;
+      if(depth>5){
+        a=show.fx*(show.m[0]*x+show.m[3]*y+show.m[6]*z)/depth;
+        b=show.fy*(show.m[1]*x+show.m[4]*y+show.m[7]*z)/depth;
+        if(Math.abs(a)<=1 && Math.abs(b)<=1){
+          weight=show.riseVisibility(b,z);
+          if(show.horizon!=null)weight*=show.horizon.visibility(a,b,depth,show.eye);
+        }
+      }
+      if(weight>.05f){
+        emphasis=weight*transmission*Math.min(1,(float)Math.sqrt(460/distance))
+            *(.75f+.25f*phase)*Math.min(1.25f,.72f+radius/55);
+        int at=lastDirect;
+        while(at>0&&direct[at-1].emphasis<emphasis){
+          if(at<directLimit)direct[at]=direct[at-1];
+          at--;
+        }
+        if(at<directLimit){
+          direct[at]=this;
+          lastDirect=Math.min(directLimit,lastDirect+1);
+        }
+      }else if(audible && lastAudio<(factor<=1?8:14)){
+        // Keep a lower, diffuse bed for events outside the camera frustum.
+        float gain=show.volume*audioGain*transmission*(.085f+.04f*phase)/(float)Math.sqrt(factor)
+            *Math.min(1,(float)Math.sqrt(240/distance));
+        show.audioCue(AudioTiming.at(show.opt,now,distance),audioId,gain,pan(),speed);
         lastAudio++;
       }
+    }
+    float pan(){
+      float p=(show.m[0]*x+show.m[3]*y+show.m[6]*z)/distance;
+      return Math.max(-.92f,Math.min(.92f,show.fx<0?-p:p));
+    }
+    void report(float now,float gain){
+      float at=AudioTiming.at(show.opt,now,distance);
+      // Preserve sub-frame ordering without putting the first impact before
+      // the visual or stacking all simultaneous transients on one sample.
+      float offset=(frameSpan-Math.min(frameSpan,now-time))*Math.min(1,.018f/Math.max(.001f,frameSpan));
+      int id=show.opt[0]==0 && audioId<=5 ? 1+(int)(phase*5) : audioId;
+      show.audioCue(at+offset,Mix.ATTACK+id,show.volume*audioGain*emphasis*gain,pan(),speed);
     }
     void smoke(float now) {
       float t=age(now),life=show.smokeMode==2?10f:6.5f;
@@ -233,8 +273,16 @@ final class CityLayer {
       }
       site.schedule(now);
     }
-    lastAudio=0;
+    lastAudio=lastDirect=0;
+    frameSpan=Math.min(.2f,elapsed);
+    directLimit=Math.min(direct.length,Math.max(3,Math.round(elapsed*(show.quality==Quality.LOW?180:320))));
     for(Burst b:bursts)b.audio(now);
+    float gain=.32f/(float)Math.sqrt(Math.max(1,lastDirect/(float)Math.max(1,elapsed*95)));
+    for(int i=0;i<lastDirect;i++){
+      direct[i].report(now,gain);
+      direct[i]=null;
+    }
+    lastAudio+=lastDirect;
   }
 
   void smoke(float now) {
