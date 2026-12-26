@@ -104,7 +104,7 @@ public class Options extends Activity {
     String[] names=new String[Presets.all.length+1];
     names[0]="自定义 · 保留当前配置";
     for(int i=0;i<Presets.all.length;i++) names[i+1]=Presets.all[i].name+"\n"+Presets.all[i].desc;
-    new AlertDialog.Builder(this).setCustomTitle(dialogHeading("烟花秀 · 一键主题配置", SettingHelp.describe(Presets.PRESET,a)))
+    new AlertDialog.Builder(this).setCustomTitle(dialogHeading("选择烟花秀", SettingHelp.describe(Presets.PRESET,a)))
       .setSingleChoiceItems(names,a[Presets.PRESET],(d,k)->{
         Presets.apply(a,k); saveAll(a); refresh.run(); d.dismiss();
       }).setNegativeButton("取消",null).show();
@@ -135,12 +135,12 @@ public class Options extends Activity {
       root.addView(preview,new LinearLayout.LayoutParams(0,-1,11));
       root.addView(controls,new LinearLayout.LayoutParams(0,-1,9));
     }else root.addView(preview,new LinearLayout.LayoutParams(-1,0,1));
-    TextView badge=row(FlowerInfo.stylized(id)?"创意花型 · 原创模拟":"实景灵感 · 视觉模拟",13,0xffffcb88);
+    TextView badge=row(FlowerInfo.stylized(id)?"创意花型":"实景花型模拟",13,0xffffcb88);
     if(compact)badge.setPadding(dp(8),dp(5),dp(8),dp(5));
     controls.addView(badge);
     ScrollView details=new ScrollView(this);
     details.setFillViewport(true);
-    TextView desc=row(FlowerInfo.describe(id)+"\n\n音效特色："+FlowerAudio.get(id).description+"。\n单朵预览默认静音，可点试听音效。实际 AR 声音随距离延迟；预览不会改变已选花型。",15,0xffe0e5f1);
+    TextView desc=row(FlowerInfo.describe(id)+"\n\n声音："+FlowerAudio.get(id).description+"。\n预览默认没有声音，想听可以点试听。正式燃放时，烟花越远，声音来得越慢。预览不会改变你的选择。",15,0xffe0e5f1);
     if(compact)desc.setPadding(dp(8),dp(5),dp(8),dp(5));
     details.addView(desc);
     controls.addView(details,split?new LinearLayout.LayoutParams(-1,0,1):
@@ -177,7 +177,7 @@ public class Options extends Activity {
     if(compact)back.setPadding(dp(7),dp(5),dp(7),dp(5));
     back.setOnClickListener(v -> dialog.dismiss());
     root.addView(back);
-    TextView useHint=row("短按选中或取消 · 长按查看动态预览及说明\n可听每种花型专属音效，应用自选后只燃放已勾选花型。",14,0xffffce92);
+    TextView useHint=row("点击选中或取消，长按看预览和说明\n预览时可以试听。点击应用后，只燃放选中的花型。",14,0xffffce92);
     useHint.setBackground(bg(0xff1b263b,dp(12)));
     useHint.setPadding(dp(10),dp(compact?4:10),dp(10),dp(compact?4:10));
     root.addView(useHint);
@@ -387,7 +387,7 @@ public class Options extends Activity {
     quickTitle.setTypeface(null,Typeface.BOLD);
     quickTitle.setPadding(0,0,0,dp(6));
     quick.addView(quickTitle);
-    TextView quickHelp=row("一次点按即可切换密集度、节奏、编排、方位和半径，退出特殊烟花秀编排。保留花型、配色、声音、烟雾、录像及相机设置，可继续单独调整。",14,0xffc5cde2);
+    TextView quickHelp=row("一键切换燃放方式，会调整密集度、节奏、编排、方位和半径，并退出当前烟花秀主题。其他设置保持不变，也可以再单独调整。",14,0xffc5cde2);
     quickHelp.setPadding(0,0,0,dp(10));
     quick.addView(quickHelp);
     LinearLayout quickButtons=new LinearLayout(this);
@@ -410,7 +410,7 @@ public class Options extends Activity {
       int mode=IntensityPreset.state(a);
       quickTitle.setText("一键燃放模式 · "+IntensityPreset.label(mode));
       hottest.setText((mode==IntensityPreset.HOT?"✓  ":"")+"最热闹\n除夕万家齐放");
-      standard.setText((mode==IntensityPreset.STANDARD?"✓  ":"")+"标准\n日常自然密度");
+      standard.setText((mode==IntensityPreset.STANDARD?"✓  ":"")+"标准\n平时的燃放效果");
       hottest.setBackground(bg(mode==IntensityPreset.HOT?0xffffcb88:0xff18253d,dp(13)));
       standard.setBackground(bg(mode==IntensityPreset.STANDARD?0xffffcb88:0xff18253d,dp(13)));
       hottest.setTextColor(mode==IntensityPreset.HOT?0xff151a29:0xffffd1a0);
@@ -418,7 +418,7 @@ public class Options extends Activity {
       hottest.setSelected(mode==IntensityPreset.HOT);
       standard.setSelected(mode==IntensityPreset.STANDARD);
       hottest.setContentDescription("最热闹，除夕万家齐放，密集节奏、盛典、1600米全环"+(mode==IntensityPreset.HOT?"，已选择":""));
-      standard.setContentDescription("标准，旧版自然密度、标准节奏、热闹编排、1200米全环"+(mode==IntensityPreset.STANDARD?"，已选择":""));
+      standard.setContentDescription("标准，正常密集度、标准节奏、热闹编排、1200米全环"+(mode==IntensityPreset.STANDARD?"，已选择":""));
     };
     Runnable refresh = () -> {refreshQuick.run();for(Runnable r:rows) if(r!=null) r.run();};
     refreshOptions=refresh;
@@ -461,7 +461,7 @@ public class Options extends Activity {
     check.setBackground(bg(0xff273450, dp(16)));
     TextView checkTitle = row("检查更新　 当前 v" + Updates.installed(this).versionName + "  ›", 16, -1);
     checkTitle.setPadding(0, 0, 0, dp(5));
-    TextView checkHelp = row("从 GitHub 查询更新，失败自动切换 CDN；安装前安全校验，不上传照片或视频。", 14, 0xffc5cde2);
+    TextView checkHelp = row("从 GitHub 检查新版本，连不上会自动换备用线路。安装前会验证安装包，不会上传照片或视频。", 14, 0xffc5cde2);
     checkHelp.setPadding(0, 0, 0, 0);
     check.addView(checkTitle);
     check.addView(checkHelp);
@@ -471,7 +471,7 @@ public class Options extends Activity {
     check.setFocusable(true);
     check.setOnClickListener(v -> Updates.check(this, true));
     box.addView(check);
-    box.addView(row("点按任一设置可更改选项，下方文字解释功能和使用效果。",14,0xffaeb7cb));
+    box.addView(row("点击任意一项即可调整设置。",14,0xffaeb7cb));
     for (int i : SettingHelp.ORDER) {
       final int j = i;
       LinearLayout t = new LinearLayout(this);

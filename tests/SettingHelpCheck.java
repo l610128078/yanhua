@@ -23,7 +23,7 @@ class SettingHelpCheck {
     options[14] = 2;
     if (!SettingHelp.describe(2, options).contains("随距离自动"))
       throw new AssertionError("disabled range lacks recovery instructions");
-    if (!SettingHelp.describe(19, options).contains("仅在点火录像期间"))
+    if (!SettingHelp.describe(19, options).contains("只在点火录像期间"))
       throw new AssertionError("microphone privacy guidance missing");
     System.out.println("All 22 visible settings explained; dependent help verified");
   }

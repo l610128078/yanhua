@@ -4,6 +4,9 @@ import android.app.*;
 import android.content.*;
 import android.content.res.Configuration;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.Insets;
+import android.text.TextUtils;
 import android.os.*;
 import android.view.*;
 import android.widget.*;
@@ -18,6 +21,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
   volatile int viewMode=ViewControl.PHONE;
   final ViewControl.Gesture dragGesture=new ViewControl.Gesture();
   int layoutWidth,layoutHeight;
+  int safeLeft,safeTop,safeRight,safeBottom;
   volatile float zoom = 1.25f;
 
   void setZoom(float requested) {
@@ -33,7 +37,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
         ? ViewControl.DRAG:ViewControl.PHONE;
     if(viewModeLabel!=null){
       boolean dragging=viewMode==ViewControl.DRAG;
-      viewModeLabel.setText(dragging?"手指视角 ⇄":"手机视角 ⇄");
+      viewModeLabel.setText(dragging?"拖动⇄":"手机⇄");
       viewModeLabel.setContentDescription(dragging?"手指拖动，点击切换跟随手机":"跟随手机，点击切换手指拖动");
     }
   }
@@ -45,7 +49,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
     dragGesture.clear();
     refreshViewMode();
     if(session!=null)session.setViewMode(selected);
-    Toast.makeText(this,selected==ViewControl.DRAG?"单指拖动烟花视角，相机仍随手机":"已恢复手机实际朝向",Toast.LENGTH_SHORT).show();
+    Toast.makeText(this,selected==ViewControl.DRAG?"用手指拖动看烟花，相机画面仍随手机":"已切回手机视角",Toast.LENGTH_SHORT).show();
   }
 
   int dp(int x) {
@@ -67,11 +71,20 @@ public class Main extends Activity implements SurfaceHolder.Callback {
     return t;
   }
 
-  void place(TextView chip,int gravity,int size,int vertical,int margin,int pad,int text) {
-    FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(size==0?-2:dp(size),size==0?-2:dp(size),gravity);
-    p.setMargins(dp(margin),dp(vertical),dp(margin),dp(vertical));
-    chip.setPadding(dp(pad),dp(size==0?9:10),dp(pad),dp(size==0?9:10));
-    chip.setTextSize(text);
+  void compactControl(TextView chip) {
+    chip.setTextSize(13);
+    chip.setSingleLine(true);
+    chip.setEllipsize(TextUtils.TruncateAt.END);
+    chip.setMinHeight(dp(48));
+    chip.setMinWidth(dp(48));
+    chip.setPadding(dp(4),dp(5),dp(4),dp(5));
+    chip.setBackground(new InsetDrawable(Options.bg(0x990b0e19,dp(24)),dp(3),dp(7),dp(3),dp(7)));
+    chip.setFocusable(true);
+  }
+
+  void placeBottomFixed(TextView chip,int w,int h,int left,int bottom){
+    FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(dp(w),dp(h),Gravity.BOTTOM|Gravity.LEFT);
+    p.leftMargin=dp(left);p.bottomMargin=dp(bottom);
     chip.setLayoutParams(p);
   }
 
@@ -80,14 +93,62 @@ public class Main extends Activity implements SurfaceHolder.Callback {
     layoutWidth=w;layoutHeight=h;
     float d=getResources().getDisplayMetrics().density;
     int wd=Math.round(w/d),hd=Math.round(h/d);
-    ScreenLayout l=new ScreenLayout(wd,hd);
-    place(zoomLabel,Gravity.TOP|Gravity.LEFT,0,l.top,l.side,l.chipPad,l.chipText);
-    place(settings,Gravity.TOP|Gravity.RIGHT,0,l.top,l.side,l.chipPad,l.chipText);
-    place(viewModeLabel,Gravity.TOP|Gravity.CENTER_HORIZONTAL,0,l.modeTop,l.side,l.chipPad,l.chipText);
-    place(status,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL,0,l.statusBottom,l.side,l.chipPad,l.chipText);
-    status.setMaxWidth(dp(Math.min(Math.max(110,wd-2*l.side),580)));
+    int insetL=(int)Math.ceil(safeLeft/d),insetR=(int)Math.ceil(safeRight/d),
+        insetT=(int)Math.ceil(safeTop/d),insetB=(int)Math.ceil(safeBottom/d);
+    int aw=Math.max(1,wd-insetL-insetR),ah=Math.max(1,hd-insetT-insetB);
+    ScreenLayout l=new ScreenLayout(aw,ah);
+    ScreenLayout.BottomDock dock=new ScreenLayout.BottomDock(wd,hd,insetL,insetR,insetT,insetB);
+
+    // Only the settings shortcut remains at the top. Small zoom/view controls
+    // flank the ignition button at the lower safe edge, leaving the night sky clear.
+    FrameLayout.LayoutParams settingsP=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.RIGHT);
+    settingsP.topMargin=dp(insetT+l.top);settingsP.rightMargin=dp(insetR+l.side);
+    settings.setPadding(dp(l.chipPad),dp(9),dp(l.chipPad),dp(9));
+    settings.setTextSize(l.chipText);
+    settings.setLayoutParams(settingsP);
+
+    placeBottomFixed(zoomLabel,dock.chipWidth,dock.chipHeight,dock.left,dock.chipBottom);
+    placeBottomFixed(viewModeLabel,dock.chipWidth,dock.chipHeight,dock.right,dock.chipBottom);
+    placeBottomFixed(shutter,dock.shutterSize,dock.shutterSize,dock.shutterLeft,dock.shutterBottom);
+    shutter.setPadding(dp(8),dp(10),dp(8),dp(10));
+    shutter.setTextSize(l.compact?16:18);
+
+    FrameLayout.LayoutParams statusP=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
+    statusP.bottomMargin=dp(dock.statusBottom);
+    status.setTranslationX(dp((insetL-insetR)/2));
+    status.setPadding(dp(l.chipPad),dp(8),dp(l.chipPad),dp(8));
+    status.setTextSize(l.chipText);
+    status.setMaxWidth(dp(Math.min(Math.max(100,aw-2*l.side),580)));
     status.setMaxLines(2);
-    place(shutter,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL,l.shutter,l.bottom,l.side,8,l.compact?16:18);
+    status.setLayoutParams(statusP);
+  }
+
+  WindowInsets updateInsets(View root,WindowInsets insets){
+    int left,top,right,bottom;
+    if(Build.VERSION.SDK_INT>=30){
+      Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+      // Keep mandatory gesture edge clear even when transient bars are hidden.
+      Insets gestures=insets.getInsets(WindowInsets.Type.mandatorySystemGestures());
+      left=Math.max(bars.left,gestures.left);right=Math.max(bars.right,gestures.right);
+      top=Math.max(bars.top,gestures.top);bottom=Math.max(bars.bottom,gestures.bottom);
+    }else{
+      left=insets.getSystemWindowInsetLeft();top=insets.getSystemWindowInsetTop();
+      right=insets.getSystemWindowInsetRight();bottom=insets.getSystemWindowInsetBottom();
+      if(insets.getDisplayCutout()!=null){
+        android.view.DisplayCutout cut=insets.getDisplayCutout();
+        left=Math.max(left,cut.getSafeInsetLeft());right=Math.max(right,cut.getSafeInsetRight());
+        top=Math.max(top,cut.getSafeInsetTop());bottom=Math.max(bottom,cut.getSafeInsetBottom());
+      }
+      Insets gestures=insets.getMandatorySystemGestureInsets();
+      left=Math.max(left,gestures.left);right=Math.max(right,gestures.right);
+      bottom=Math.max(bottom,gestures.bottom);
+    }
+    if(left!=safeLeft||top!=safeTop||right!=safeRight||bottom!=safeBottom){
+      safeLeft=left;safeTop=top;safeRight=right;safeBottom=bottom;
+      layoutWidth=0;layoutHeight=0;
+      root.post(()->layoutControls(root.getWidth(),root.getHeight()));
+    }
+    return insets;
   }
 
   public void onCreate(Bundle b) {
@@ -97,9 +158,10 @@ public class Main extends Activity implements SurfaceHolder.Callback {
     view = new SurfaceView(this);
     view.getHolder().addCallback(this);
     root.addView(view);
-    zoomLabel = chip(root, "1.25×", Gravity.TOP | Gravity.LEFT, 0, 44);
+    zoomLabel = chip(root, "1.25×", Gravity.BOTTOM | Gravity.LEFT, 0, 44);
+    compactControl(zoomLabel);
     zoomLabel.setContentDescription("双指缩放，点击恢复一倍");
-    zoomLabel.setOnClickListener(v -> setZoom(1));
+    zoomLabel.setOnClickListener(v -> {dragGesture.clear();if(!busy)setZoom(1);});
     ScaleGestureDetector pinch =
         new ScaleGestureDetector(
             this,
@@ -138,7 +200,8 @@ public class Main extends Activity implements SurfaceHolder.Callback {
           return true;
         });
     settings = chip(root, "设置", Gravity.TOP | Gravity.RIGHT, 0, 44);
-    viewModeLabel=chip(root,"手机视角 ⇄",Gravity.TOP|Gravity.CENTER_HORIZONTAL,0,91);
+    viewModeLabel=chip(root,"手机⇄",Gravity.BOTTOM|Gravity.RIGHT,0,44);
+    compactControl(viewModeLabel);
     viewModeLabel.setOnClickListener(v->toggleViewMode());
     refreshViewMode();
     status = chip(root, "正在打开相机…", 81, 0, 158);
@@ -154,7 +217,9 @@ public class Main extends Activity implements SurfaceHolder.Callback {
             session.toggle();
           }
         });
+    root.setOnApplyWindowInsetsListener(this::updateInsets);
     setContentView(root);
+    root.requestApplyInsets();
     root.addOnLayoutChangeListener((v,l,t,r,bt,ol,ot,or,ob)->layoutControls(r-l,bt-t));
     root.post(()->layoutControls(root.getWidth(),root.getHeight()));
   }
@@ -227,7 +292,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
     status.setText("录制完成");
     new AlertDialog.Builder(this)
         .setTitle("保存这段烟花视频？")
-        .setMessage(m.ambientCaptured()?"包含相机画面、烟花音效和麦克风环境录音，不含操作按钮。":"包含相机画面和烟花音效，不含环境录音或操作按钮。")
+        .setMessage(m.ambientCaptured()?"会保存相机画面、烟花声和周围声音，不会录进去操作按钮。":"会保存相机画面和烟花声，不会录进去周围声音或操作按钮。")
         .setCancelable(false)
         .setNegativeButton(
             "放弃",
@@ -244,7 +309,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
                         try {
                           m.save(this);
                           m.cleanup();
-                          runOnUiThread(() -> reset("已保存到相册 · SkyBloom"));
+                          runOnUiThread(() -> reset("已保存到相册"));
                         } catch (Exception e) {
                           android.util.Log.e("Sky", "save", e);
                           runOnUiThread(
