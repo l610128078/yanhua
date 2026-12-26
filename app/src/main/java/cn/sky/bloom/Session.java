@@ -24,7 +24,7 @@ class Session implements SensorEventListener {
   float[][] history = new float[64][9];
   long[] times = new long[64];
   int screenWidth,screenHeight,sensorOrientation,displayRotation;
-  final float[] screenPose=new float[9];
+  final float[] screenPose=new float[9], stablePose=new float[9];
   float[] pose = {1, 0, 0, 0, 1, 0, 0, 0, 1};
   boolean tracked;
   final ViewControl manualView = new ViewControl();
@@ -301,7 +301,7 @@ class Session implements SensorEventListener {
       if(dragging){
         if(!manualView.initialized())manualView.capture(sensed==null?pose:sensed);
         pose=manualView.matrix();
-      }else if(sensed!=null)pose=sensed;
+      }else if(sensed!=null)pose=ViewControl.phone(sensed,stablePose);
       if ((tracked||dragging) && now > nextGuide) {
         nextGuide = now + 240000000L;
         int pitch =
