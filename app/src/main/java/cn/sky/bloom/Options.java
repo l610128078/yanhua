@@ -79,11 +79,32 @@ public class Options extends Activity {
     e.apply();
   }
 
+  View dialogHeading(String title, String description) {
+    LinearLayout header = new LinearLayout(this);
+    header.setOrientation(1);
+    header.setPadding(dp(24), dp(22), dp(24), dp(10));
+    TextView heading = row(title, 20, 0xff202124);
+    heading.setPadding(0, 0, 0, dp(7));
+    heading.setTypeface(null, Typeface.BOLD);
+    // Use theme colors so this header works in both native light and dark dialogs.
+    android.content.res.TypedArray colors =
+        obtainStyledAttributes(new int[] {android.R.attr.textColorPrimary, android.R.attr.textColorSecondary});
+    heading.setTextColor(colors.getColorStateList(0));
+    TextView help = row(description, 14, 0xff5f6368);
+    help.setTextColor(colors.getColorStateList(1));
+    colors.recycle();
+    help.setPadding(0, 0, 0, 0);
+    help.setLineSpacing(dp(2), 1f);
+    header.addView(heading);
+    header.addView(help);
+    return header;
+  }
+
   void showPicker(int[] a,Runnable refresh) {
     String[] names=new String[Presets.all.length+1];
     names[0]="自定义 · 保留当前配置";
     for(int i=0;i<Presets.all.length;i++) names[i+1]=Presets.all[i].name+"\n"+Presets.all[i].desc;
-    new AlertDialog.Builder(this).setTitle("烟花秀 · 一键主题配置（原创模拟）")
+    new AlertDialog.Builder(this).setCustomTitle(dialogHeading("烟花秀 · 一键主题配置", SettingHelp.describe(Presets.PRESET,a)))
       .setSingleChoiceItems(names,a[Presets.PRESET],(d,k)->{
         Presets.apply(a,k); saveAll(a); refresh.run(); d.dismiss();
       }).setNegativeButton("取消",null).show();
@@ -140,7 +161,7 @@ public class Options extends Activity {
     TextView back = row("‹   选择花型", 22, -1);
     back.setOnClickListener(v -> dialog.dismiss());
     root.addView(back);
-    TextView useHint=row("短按选中或取消 · 长按查看动态预览及说明",14,0xffffce92);
+    TextView useHint=row("短按选中或取消 · 长按查看动态预览及说明\n可听每种花型专属音效，应用自选后只燃放已勾选花型。",14,0xffffce92);
     useHint.setBackground(bg(0xff1b263b,dp(12)));
     useHint.setPadding(dp(10),dp(10),dp(10),dp(10));
     root.addView(useHint);
@@ -351,21 +372,51 @@ public class Options extends Activity {
     LinearLayout.LayoutParams card = new LinearLayout.LayoutParams(-1, -2);
     card.bottomMargin = dp(8);
     box.addView(author, card);
-    TextView check = row("检查更新　　 当前 v" + Updates.installed(this).versionName + "  ›", 16, -1);
+    LinearLayout check = new LinearLayout(this);
+    check.setOrientation(1);
+    check.setPadding(dp(18), dp(14), dp(18), dp(14));
     check.setBackground(bg(0xff273450, dp(16)));
+    TextView checkTitle = row("检查更新　 当前 v" + Updates.installed(this).versionName + "  ›", 16, -1);
+    checkTitle.setPadding(0, 0, 0, dp(5));
+    TextView checkHelp = row("从 GitHub 查询最新版本和更新说明；不会上传你的照片或视频。", 14, 0xffc5cde2);
+    checkHelp.setPadding(0, 0, 0, 0);
+    check.addView(checkTitle);
+    check.addView(checkHelp);
+    check.setContentDescription(checkTitle.getText() + "。" + checkHelp.getText());
+    checkTitle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    checkHelp.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    check.setFocusable(true);
     check.setOnClickListener(v -> Updates.check(this, true));
     box.addView(check);
-    box.addView(row("烟花秀是原创实时模拟，不包含原视频或原配乐。麦克风默认关闭，只在点火录像期间录制环境音，请勿未经他人同意录音；建议佩戴耳机避免扬声器声音重复收录。",14,0xffaeb7cb));
-    box.addView(row("烟花密集度控制同一波烟花的数量，燃放节奏控制每波间隔。满天模式建议先使用 1 倍或超广角，手机负载过高时调低密集度。",14,0xffaeb7cb));
-    box.addView(row("半径以你为中心。选「盛典」看远近多层齐放。主花距离不能超过半径，固定仰角时按高度计算，其他烟花分布在不同高度。", 14, 0xffaeb7cb));
+    box.addView(row("点按任一设置可更改选项，下方文字解释功能和使用效果。",14,0xffaeb7cb));
     int[] a = load(this); currentOptions=a;
     Runnable[] rows = new Runnable[a.length];
     Runnable refresh = () -> {for(Runnable r:rows) if(r!=null) r.run();}; refreshOptions=refresh;
-    for (int i : new int[] {20, 0, 21, 18, 19, 15, 13, 1, 12, 14, 11, 2, 3, 4, 5, 6, 7, 8, 9, 10}) {
+    for (int i : SettingHelp.ORDER) {
       final int j = i;
-      TextView t = row("", 17, -1);
-      if (i >= 12) t.setTextSize(16);
+      LinearLayout t = new LinearLayout(this);
+      t.setOrientation(1);
+      t.setPadding(dp(18), dp(14), dp(18), dp(14));
       t.setBackground(bg(i >= 12 ? 0xff293249 : 0xff1c2132, dp(16)));
+      t.setFocusable(true);
+      LinearLayout top = new LinearLayout(this);
+      top.setGravity(Gravity.CENTER_VERTICAL);
+      TextView title = row(labels[j], 17, -1);
+      title.setTypeface(null, Typeface.BOLD);
+      title.setPadding(0, 0, dp(8), 0);
+      TextView selectedValue = row("", 15, 0xffffce92);
+      selectedValue.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+      selectedValue.setPadding(0, 0, 0, 0);
+      top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+      top.addView(selectedValue, new LinearLayout.LayoutParams(0, -2, 2));
+      t.addView(top);
+      TextView help = row("", 14, 0xffc5cde2);
+      help.setPadding(0, dp(7), 0, 0);
+      help.setLineSpacing(dp(2), 1f);
+      t.addView(help);
+      title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+      selectedValue.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+      help.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
       LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
       p.bottomMargin = dp(7);
       box.addView(t, p);
@@ -383,8 +434,11 @@ public class Options extends Activity {
             else if (j == 2 && Show.mainRange(a) < Show.RANGE[a[2]])
               value = (int) Show.mainRange(a) + " 米（受半径限制）";
             t.setEnabled(j != 2 || a[14] == 0);
-            t.setAlpha(t.isEnabled() ? 1f : .65f);
-            t.setText(labels[j] + "　 " + value + (t.isEnabled() ? "  ›" : ""));
+            title.setAlpha(t.isEnabled() ? 1f : .72f);
+            selectedValue.setAlpha(t.isEnabled() ? 1f : .72f);
+            selectedValue.setText(value + (t.isEnabled() ? "  ›" : ""));
+            help.setText(SettingHelp.describe(j,a));
+            t.setContentDescription(labels[j] + "，当前：" + value + "。" + help.getText());
           };
       rows[j].run();
       if(j==Presets.PRESET){ t.setOnClickListener(v->showPicker(a,refresh)); continue; }
@@ -395,7 +449,7 @@ public class Options extends Activity {
       t.setOnClickListener(
           v ->
               new AlertDialog.Builder(this)
-                  .setTitle(labels[j])
+                  .setCustomTitle(dialogHeading(labels[j], SettingHelp.describe(j,a)))
                   .setSingleChoiceItems(
                       items(j, a),
                       a[j],
