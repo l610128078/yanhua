@@ -11,6 +11,6 @@
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
 <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts"/>
 </activity>
-<activity android:name="cn.sky.bloom.Options" android:exported="true"/>
+<activity android:name="cn.sky.bloom.Options" android:exported="true" android:enableOnBackInvokedCallback="false"/>
 <provider android:name="cn.sky.bloom.UpdateFileProvider" android:authorities="cn.sky.bloom.update" android:exported="false" android:grantUriPermissions="true"/>
 </application></manifest>

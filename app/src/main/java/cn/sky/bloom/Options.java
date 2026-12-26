@@ -408,6 +408,50 @@ public class Options extends Activity {
   }
 
   ScrollView settingsScroll;
+  LinearLayout settingsHome;
+  LinearLayout[] settingsPages;
+  TextView settingsHeading, settingsBack;
+  int settingsPage=SettingSections.HOME, homeScrollY;
+  void openSettingsPage(int page, int y){
+    if(settingsPage==SettingSections.HOME&&page!=SettingSections.HOME)homeScrollY=settingsScroll.getScrollY();
+    settingsPage=SettingSections.hasPage(page)?page:SettingSections.HOME;
+    boolean home=settingsPage==SettingSections.HOME;
+    settingsHome.setVisibility(home?View.VISIBLE:View.GONE);
+    for(int i=0;i<settingsPages.length;i++)settingsPages[i].setVisibility(i==settingsPage?View.VISIBLE:View.GONE);
+    settingsHeading.setText(home?"烟花设置":SettingSections.TITLES[settingsPage]);
+    settingsBack.setText(home?"‹  返回":"‹  设置");
+    settingsBack.setContentDescription(home?"返回取景画面":"返回设置首页");
+    settingsScroll.scrollTo(0,0);
+    if(y>0){final int requested=settingsPage;settingsScroll.post(()->{if(settingsPage==requested)settingsScroll.scrollTo(0,y);});}
+  }
+  @Override public void onBackPressed(){
+    if(SettingSections.hasPage(settingsPage))openSettingsPage(SettingSections.HOME,homeScrollY);
+    else super.onBackPressed();
+  }
+  LinearLayout.LayoutParams spaced(int margin){
+    LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);
+    p.bottomMargin=dp(margin);return p;
+  }
+  private TextView categoryCard(LinearLayout parent,int page){
+    LinearLayout card=new LinearLayout(this);card.setOrientation(1);
+    card.setPadding(dp(16),dp(12),dp(16),dp(12));
+    card.setBackground(bg(0xff202b42,dp(14)));card.setFocusable(true);
+    LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
+    TextView title=row(SettingSections.TITLES[page],17,-1);
+    title.setTypeface(null,Typeface.BOLD);title.setPadding(0,0,0,0);
+    top.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+    TextView arrow=row("›",24,0xffa8b6ce);arrow.setPadding(dp(8),0,0,0);top.addView(arrow);
+    card.addView(top);
+    TextView detail=row(SettingSections.DESCRIPTIONS[page],13,0xffbfcce2);
+    detail.setPadding(0,dp(4),0,0);card.addView(detail);
+    card.setContentDescription(SettingSections.TITLES[page]+"，"+SettingSections.DESCRIPTIONS[page]);
+    title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    detail.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    card.setOnClickListener(v->openSettingsPage(page,0));
+    parent.addView(card,spaced(7));
+    return detail;
+  }
   int[] currentOptions;
   Runnable refreshOptions;
   @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
@@ -423,6 +467,8 @@ public class Options extends Activity {
     TextView title = row("屏幕方向", 16, 0xffdce3f4);
     title.setPadding(dp(8), 0, 0, dp(8));
     box.addView(title);
+    TextView help=row("选择取景和设置页面的屏幕方向。跟随系统时可随手机旋转。",13,0xffbfcce2);
+    help.setPadding(dp(8),0,dp(8),dp(8));box.addView(help);
     LinearLayout buttons = new LinearLayout(this);
     buttons.setPadding(0, 0, 0, dp(16));
     box.addView(buttons);
@@ -458,12 +504,25 @@ public class Options extends Activity {
   public void onCreate(Bundle b) {
     super.onCreate(b);
     Orientation.apply(this, false);
+    LinearLayout root=new LinearLayout(this);
+    root.setOrientation(1);root.setBackgroundColor(0xff0d101c);
+    LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);
+    header.setPadding(dp(10),dp(8),dp(10),dp(5));
+    settingsBack=row("‹  返回",15,0xffffce92);settingsBack.setPadding(dp(5),dp(10),dp(8),dp(10));
+    settingsBack.setMinHeight(dp(48));settingsBack.setOnClickListener(v->onBackPressed());
+    settingsHeading=row("烟花设置",20,-1);settingsHeading.setTypeface(null,Typeface.BOLD);
+    settingsHeading.setGravity(Gravity.CENTER);settingsHeading.setPadding(dp(3),0,dp(3),0);
+    TextView done=row("完成",15,0xffffce92);done.setMinHeight(dp(48));done.setPadding(dp(10),dp(10),dp(10),dp(10));
+    done.setOnClickListener(v->finish());
+    header.addView(settingsBack);header.addView(settingsHeading,new LinearLayout.LayoutParams(0,-2,1));header.addView(done);
+    root.addView(header);
     ScrollView scroll = new ScrollView(this); settingsScroll=scroll;
-    scroll.setBackgroundColor(0xff0d101c);
+    scroll.setFillViewport(true);
+    root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
     LinearLayout box = new LinearLayout(this);
     box.setOrientation(1);
-    int wd=getResources().getConfiguration().screenWidthDp,hd=getResources().getConfiguration().screenHeightDp;
-    box.setPadding(dp(wd<335?10:16), dp(hd<460?18:36), dp(wd<335?10:16), dp(32));
+    int wd=getResources().getConfiguration().screenWidthDp;
+    box.setPadding(dp(wd<335?10:16),dp(6),dp(wd<335?10:16),dp(20));
     scroll.addView(box,new ScrollView.LayoutParams(dp(ScreenLayout.settingsWidth(wd)),-2,Gravity.CENTER_HORIZONTAL));
     scroll.addOnLayoutChangeListener((v,l,t,r,bt,ol,ot,or,ob)->{
       int desired=Math.min(r-l,dp(680));
@@ -471,10 +530,22 @@ public class Options extends Activity {
         ScrollView.LayoutParams p=(ScrollView.LayoutParams)box.getLayoutParams();p.width=desired;box.setLayoutParams(p);
       }
     });
-    setContentView(scroll);
-    box.addView(row("烟花设置", 30, -1));
-    addOrientation(box);
-    int groundStart=box.getChildCount();
+    root.setOnApplyWindowInsetsListener((v,w)->{
+      if(Build.VERSION.SDK_INT>=30){
+        android.graphics.Insets safe=w.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+        root.setPadding(safe.left,safe.top,safe.right,safe.bottom);
+      }else root.setPadding(w.getSystemWindowInsetLeft(),w.getSystemWindowInsetTop(),w.getSystemWindowInsetRight(),w.getSystemWindowInsetBottom());
+      return w;
+    });
+    setContentView(root);
+    root.requestApplyInsets();
+    settingsHome=new LinearLayout(this);settingsHome.setOrientation(1);box.addView(settingsHome);
+    settingsPages=new LinearLayout[SettingSections.TITLES.length];
+    for(int k=0;k<settingsPages.length;k++){
+      LinearLayout page=settingsPages[k]=new LinearLayout(this);page.setOrientation(1);box.addView(page);
+      page.setVisibility(View.GONE);
+    }
+    addOrientation(settingsPages[SettingSections.CAMERA]);
     TextView replayShow=row("重播首次烟花秀",17,0xffffcb88);
     replayShow.setGravity(Gravity.CENTER);
     replayShow.setBackground(bg(0xff273450,dp(16)));
@@ -483,7 +554,7 @@ public class Options extends Activity {
       startActivity(new android.content.Intent(this,Main.class).addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP|android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP));
       finish();
     });
-    box.addView(replayShow);
+    settingsPages[SettingSections.OPENING].addView(replayShow,spaced(8));
     int[] a = load(this); currentOptions=a;
     Runnable[] rows = new Runnable[a.length];
     LinearLayout quick = new LinearLayout(this);
@@ -494,7 +565,7 @@ public class Options extends Activity {
     quickTitle.setTypeface(null,Typeface.BOLD);
     quickTitle.setPadding(0,0,0,dp(6));
     quick.addView(quickTitle);
-    TextView quickHelp=row("一键切换燃放方式，会调整密集度、节奏、编排、方位和半径，并退出当前烟花秀主题。其他设置保持不变，也可以再单独调整。",14,0xffc5cde2);
+    TextView quickHelp=row("同时调整密集度、节奏、编排、方位和半径；退出当前烟花秀主题，其他设置不变。",14,0xffc5cde2);
     quickHelp.setPadding(0,0,0,dp(10));
     quick.addView(quickHelp);
     LinearLayout quickButtons=new LinearLayout(this);
@@ -512,7 +583,7 @@ public class Options extends Activity {
     quick.addView(quickButtons);
     LinearLayout.LayoutParams quickCard = new LinearLayout.LayoutParams(-1,-2);
     quickCard.bottomMargin=dp(8);
-    box.addView(quick,quickCard);
+    settingsHome.addView(quick,quickCard);
     Runnable refreshQuick=()->{
       quick.setVisibility(GroundShow.mode(a)==GroundShow.ONLY?View.GONE:View.VISIBLE);
       int mode=IntensityPreset.state(a);
@@ -528,7 +599,24 @@ public class Options extends Activity {
       hottest.setContentDescription("最热闹，除夕万家齐放，密集节奏、盛典、1600米全环"+(mode==IntensityPreset.HOT?"，已选择":""));
       standard.setContentDescription("标准，正常密集度、标准节奏、热闹编排、1200米全环"+(mode==IntensityPreset.STANDARD?"，已选择":""));
     };
-    Runnable refresh = () -> {refreshQuick.run();for(Runnable r:rows) if(r!=null) r.run();};
+    TextView[] categoryDetails=new TextView[settingsPages.length];
+    for(int k=0;k<categoryDetails.length;k++)categoryDetails[k]=categoryCard(settingsHome,k);
+    TextView groundEmpty=row("当前只放空中。要调整地面效果，请先更改燃放类型。",14,0xffc5cde2);
+    groundEmpty.setBackground(bg(0xff202b42,dp(14)));
+    groundEmpty.setOnClickListener(v->openSettingsPage(SettingSections.SHOW,0));
+    settingsPages[SettingSections.GROUND].addView(groundEmpty,spaced(8));
+    Runnable refresh = () -> {
+      refreshQuick.run();for(Runnable r:rows) if(r!=null) r.run();
+      categoryDetails[SettingSections.SHOW].setText(GroundShow.modes[GroundShow.mode(a)]+" · "+SettingSections.DESCRIPTIONS[SettingSections.SHOW]);
+      categoryDetails[SettingSections.CAMERA].setText(choices[ViewControl.KEY][a[ViewControl.KEY]]+" · "+SettingSections.DESCRIPTIONS[SettingSections.CAMERA]);
+      categoryDetails[SettingSections.MEDIA].setText(Quality.names[a[Quality.KEY]]+" · "+SettingSections.DESCRIPTIONS[SettingSections.MEDIA]);
+      categoryDetails[SettingSections.ABOUT].setText("v"+Updates.installed(this).versionName+" · 作者与检查更新");
+      for(int page=0;page<categoryDetails.length;page++){
+        View card=(View)categoryDetails[page].getParent();
+        card.setContentDescription(SettingSections.TITLES[page]+"，"+categoryDetails[page].getText());
+      }
+      groundEmpty.setVisibility(GroundShow.mode(a)==3?View.VISIBLE:View.GONE);
+    };
     refreshOptions=refresh;
     hottest.setOnClickListener(v->{IntensityPreset.apply(a,IntensityPreset.HOT);saveAll(a);refresh.run();});
     standard.setOnClickListener(v->{IntensityPreset.apply(a,IntensityPreset.STANDARD);saveAll(a);refresh.run();});
@@ -562,7 +650,7 @@ public class Options extends Activity {
     author.setOnClickListener(v -> Updates.open(this, "https://github.com/" + Updates.ACCOUNT));
     LinearLayout.LayoutParams card = new LinearLayout.LayoutParams(-1, -2);
     card.bottomMargin = dp(8);
-    box.addView(author, card);
+    settingsPages[SettingSections.ABOUT].addView(author, card);
     LinearLayout check = new LinearLayout(this);
     check.setOrientation(1);
     check.setPadding(dp(18), dp(14), dp(18), dp(14));
@@ -578,14 +666,14 @@ public class Options extends Activity {
     checkHelp.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     check.setFocusable(true);
     check.setOnClickListener(v -> Updates.check(this, true));
-    box.addView(check);
-    box.addView(row("点击任意一项即可调整设置。",14,0xffaeb7cb));
-    for (int i : SettingHelp.ORDER) {
+    settingsPages[SettingSections.ABOUT].addView(check,spaced(7));
+    for (int category=0;category<SettingSections.KEYS.length;category++) {
+    for (int i : SettingSections.KEYS[category]) {
       final int j = i;
       LinearLayout t = new LinearLayout(this);
       t.setOrientation(1);
       t.setPadding(dp(18), dp(14), dp(18), dp(14));
-      t.setBackground(bg(i >= 12 ? 0xff293249 : 0xff1c2132, dp(16)));
+      t.setBackground(bg(0xff202b42, dp(14)));
       t.setFocusable(true);
       LinearLayout top = new LinearLayout(this);
       top.setGravity(Gravity.CENTER_VERTICAL);
@@ -607,23 +695,13 @@ public class Options extends Activity {
       help.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
       LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
       p.bottomMargin = dp(7);
-      if(j>=GroundShow.MODE)box.addView(t,groundStart++,p);else box.addView(t,p);
+      settingsPages[category].addView(t,p);
       rows[j] =
           () -> {
             String value = j==GroundShow.MASK?GroundShow.label(GroundShow.mask(a)):j==Density.KEY?Density.label(a): j == 20 ? (Presets.active(a)==null?"自定义":Presets.active(a).name) : j == 0 ? Flowers.label(a[0]) : items(j, a)[a[j]];
             if(j==14 && Show.adjusted(a)) value="自动 · "+Math.round(Math.toDegrees(Show.elevation(a)))+"°";
             if(j==Density.FAR_KEY && Density.extended(a)) value="延伸至 "+Density.farLimit(a)+" 米";
-            boolean visible=!(j>=Observation.GROUND_HEIGHT&&j<=Observation.CUSTOM_HEIGHT&&j!=Observation.heightKey(a))
-                &&(j!=Observation.CUSTOM_RANGE||Observation.mode(a)==Observation.CUSTOM)
-                &&(j!=HorizonMask.OFFSET||HorizonMask.mode(a)==HorizonMask.MANUAL)
-                &&(j!=Density.CUSTOM_KEY||Density.level(a)==6)
-                &&(j!=Density.FAR_KEY||Density.level(a)>=5);
-            if(j==Opening.SAVE)visible=a[Opening.KEY]==1;
-            if(j>GroundShow.MODE&&j<=GroundShow.PATTERN)visible=GroundShow.active(a);
-            if(GroundShow.mode(a)==GroundShow.ONLY){
-              if(j==0||j==1||j==2||j==11||j==13||j==14||j==15||j==20||j==21||j==31||j==32||j==38||j==39)visible=false;
-            }
-            if(GroundShow.mode(a)==3&&j>=32&&j<=35)visible=false;
+            boolean visible=SettingSections.visible(j,a);
             t.setVisibility(visible?View.VISIBLE:View.GONE);
             if (j == 0 && a[0] == Flowers.CUSTOM) {
               long selected = Flowers.mask(a);
@@ -661,12 +739,12 @@ public class Options extends Activity {
             public void onProgressChanged(SeekBar b,int p,boolean user){value.setText(Density.factors()[p]);}
             public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}
           });
-          new AlertDialog.Builder(this).setTitle("全城密集度").setView(body).setNegativeButton("取消",null)
+          new AlertDialog.Builder(this).setCustomTitle(dialogHeading("全城密集度",SettingHelp.describe(j,a))).setView(body).setNegativeButton("取消",null)
              .setPositiveButton("应用",(d,k)->{a[j]=slider.getProgress();saveAll(a);refresh.run();}).show();
         });continue;
       }
       if(j>=Observation.GROUND_HEIGHT&&j<=Observation.CUSTOM_HEIGHT){
-        t.setOnClickListener(v->new AlertDialog.Builder(this).setTitle(labels[j])
+        t.setOnClickListener(v->new AlertDialog.Builder(this).setCustomTitle(dialogHeading(labels[j],SettingHelp.describe(j,a)))
             .setSingleChoiceItems(items(j,a),a[j],(d,k)->{a[j]=k;saveAll(a);refresh.run();d.dismiss();})
             .setNeutralButton("恢复默认",(d,k)->{a[j]=Observation.DEFAULT_HEIGHT[j-Observation.GROUND_HEIGHT];saveAll(a);refresh.run();}).show());
         continue;
@@ -694,15 +772,16 @@ public class Options extends Activity {
                       })
                   .show());
     }
-    TextView done = row("完成", 18, 0xff191322);
-    done.setGravity(17);
-    done.setBackground(bg(0xffffcb88, dp(32)));
-    done.setOnClickListener(v -> finish());
-    box.addView(done);
-    if(b!=null)scroll.post(()->scroll.scrollTo(0,b.getInt("settingsScrollY")));
+    }
+    refresh.run();
+    int restored=b==null?SettingSections.HOME:b.getInt("settingsPage",SettingSections.HOME);
+    openSettingsPage(restored,b==null?0:b.getInt("settingsScrollY"));
+    if(b!=null)homeScrollY=b.getInt("settingsHomeScrollY");
   }
   @Override public void onSaveInstanceState(Bundle b){
     if(settingsScroll!=null)b.putInt("settingsScrollY",settingsScroll.getScrollY());
+    b.putInt("settingsPage",settingsPage);
+    b.putInt("settingsHomeScrollY",homeScrollY);
     super.onSaveInstanceState(b);
   }
 }
