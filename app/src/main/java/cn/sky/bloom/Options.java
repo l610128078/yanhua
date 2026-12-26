@@ -89,6 +89,43 @@ public class Options extends Activity {
       }).setNegativeButton("取消",null).show();
   }
 
+  FlowerPreview activePreview;
+  Dialog flowerDialog;
+  void previewFlower(int id,int[] a){
+    if(flowerDialog!=null)flowerDialog.dismiss();
+    Dialog dialog=new Dialog(this,android.R.style.Theme_Material_NoActionBar);
+    flowerDialog=dialog;
+    LinearLayout root=new LinearLayout(this);
+    root.setOrientation(1);root.setPadding(dp(16),dp(24),dp(16),dp(20));
+    root.setBackgroundColor(0xff090e1b);
+    TextView title=row(Flowers.names[id]+" · 动态预览",22,-1);
+    root.addView(title);
+    FlowerPreview preview=new FlowerPreview(this,a,id);
+    activePreview=preview;
+    root.addView(preview,new LinearLayout.LayoutParams(-1,0,1));
+    TextView badge=row(FlowerInfo.stylized(id)?"创意花型 · 原创模拟":"实景灵感 · 视觉模拟",13,0xffffcb88);
+    root.addView(badge);
+    ScrollView details=new ScrollView(this);
+    details.setFillViewport(true);
+    TextView desc=row(FlowerInfo.describe(id)+"\n\n单朵、静音、自动循环。预览不会改变已选花型。",15,0xffe0e5f1);
+    details.addView(desc);
+    root.addView(details,new LinearLayout.LayoutParams(-1,dp(148)));
+    LinearLayout actions=new LinearLayout(this);
+    TextView replay=row("重播",16,0xffffcb88), close=row("返回选择",16,0xff141a28);
+    close.setGravity(17);close.setBackground(bg(0xffffcb88,dp(18)));
+    replay.setOnClickListener(v->preview.replay());
+    close.setOnClickListener(v->dialog.dismiss());
+    actions.addView(replay,new LinearLayout.LayoutParams(0,-2,1));
+    actions.addView(close,new LinearLayout.LayoutParams(0,-2,1));root.addView(actions);
+    dialog.setContentView(root);
+    dialog.setOnDismissListener(d->{preview.suspend();if(activePreview==preview){activePreview=null;flowerDialog=null;}});
+    dialog.show();
+    if(dialog.getWindow()!=null)dialog.getWindow().setLayout(-1,-1);
+  }
+  @Override protected void onPause(){if(activePreview!=null)activePreview.suspend();super.onPause();}
+  @Override protected void onResume(){super.onResume();if(activePreview!=null)activePreview.resumePreview();}
+  @Override protected void onDestroy(){if(flowerDialog!=null)flowerDialog.dismiss();super.onDestroy();}
+
   void picker(int[] a, Runnable refresh) {
     Dialog dialog = new Dialog(this, android.R.style.Theme_Material_NoActionBar);
     LinearLayout root = new LinearLayout(this);
@@ -126,7 +163,7 @@ public class Options extends Activity {
               if (selected.length() > 0) selected.append("、");
               selected.append(Flowers.names[id]);
             }
-          summary.setText(count == 0 ? "点图多选，跨组搭配。只选一朵可固定花型。" : selected.toString());
+          summary.setText(count == 0 ? "短按选择，长按动态预览。" : selected.toString());
           for (Runnable repaint : paints) repaint.run();
         };
     all.setOnClickListener(
@@ -211,6 +248,8 @@ public class Options extends Activity {
           tile.setOrientation(1);
           tile.setGravity(Gravity.CENTER);
           tile.setTag(id);
+          tile.setContentDescription(Flowers.names[id]+"，长按预览");
+          tile.setOnLongClickListener(v->{previewFlower(id,a);return true;});
           tile.setOnClickListener(
               v -> {
                 draft[0] ^= Flowers.bit(id);

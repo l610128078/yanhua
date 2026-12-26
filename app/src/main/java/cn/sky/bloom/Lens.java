@@ -21,7 +21,7 @@ class Lens {
   Framing frame;
   FloatBuffer quad = ByteBuffer.allocateDirect(64).order(ByteOrder.nativeOrder()).asFloatBuffer();
 
-  int program(String v, String f) {
+  static int program(String v, String f) {
     int p = glCreateProgram();
     for (int type : new int[] {GL_VERTEX_SHADER, GL_FRAGMENT_SHADER}) {
       int id = glCreateShader(type);
@@ -35,6 +35,22 @@ class Lens {
     glGetProgramiv(p, GL_LINK_STATUS, result, 0);
     if (result[0] == 0) throw new RuntimeException(glGetProgramInfoLog(p));
     return p;
+  }
+
+  static int lightProgram(){
+    int lights =
+        program(
+            "attribute vec3 a; attribute vec3 rgb; attribute vec2 delta; uniform float w; varying"
+                + " mediump vec3 c; varying mediump vec2 axis; varying mediump float fog; void"
+                + " main(){"
+                + " gl_Position=vec4(a.xy,0.,1.);axis=delta;gl_PointSize=clamp(abs(a.z)*w*(1.+length(delta)),1.3,400.);c=rgb;fog=step(a.z,0.);}",
+            "precision mediump float; varying mediump vec3 c;varying mediump vec2 axis; varying"
+                + " mediump float fog; void main(){vec2"
+                + " d=(gl_PointCoord*2.-1.)*(1.+length(axis));float"
+                + " h=clamp(dot(d,axis)/max(dot(axis,axis),.0002),-1.,1.);d-=axis*h;float"
+                + " r=dot(d,d);float"
+                + " l=mix(exp(-3.1*r),exp(-5.5*r),fog)*max(0.,1.-r);gl_FragColor=vec4(c*l,1.);}");
+    return lights;
   }
 
   void current(EGLSurface s) {
@@ -104,18 +120,7 @@ class Lens {
             "#extension GL_OES_EGL_image_external : require\n"
                 + "precision mediump float;varying vec2 uv;uniform samplerExternalOES tex;void"
                 + " main(){gl_FragColor=texture2D(tex,uv);}");
-    lights =
-        program(
-            "attribute vec3 a; attribute vec3 rgb; attribute vec2 delta; uniform float w; varying"
-                + " mediump vec3 c; varying mediump vec2 axis; varying mediump float fog; void"
-                + " main(){"
-                + " gl_Position=vec4(a.xy,0.,1.);axis=delta;gl_PointSize=clamp(abs(a.z)*w*(1.+length(delta)),1.3,400.);c=rgb;fog=step(a.z,0.);}",
-            "precision mediump float; varying mediump vec3 c;varying mediump vec2 axis; varying"
-                + " mediump float fog; void main(){vec2"
-                + " d=(gl_PointCoord*2.-1.)*(1.+length(axis));float"
-                + " h=clamp(dot(d,axis)/max(dot(axis,axis),.0002),-1.,1.);d-=axis*h;float"
-                + " r=dot(d,d);float"
-                + " l=mix(exp(-3.1*r),exp(-5.5*r),fog)*max(0.,1.-r);gl_FragColor=vec4(c*l,1.);}");
+    lights=lightProgram();
     clouds=program(
       "attribute vec3 a;attribute vec3 rgb;attribute vec2 delta;uniform float w;varying vec3 c;varying vec2 v;void main(){gl_Position=vec4(a.xy,0.,1.);gl_PointSize=clamp(a.z*w,2.,400.);c=rgb;v=delta;}",
       "precision mediump float;varying vec3 c;varying vec2 v;void main(){vec2 d=2.*gl_PointCoord-1.;float r=dot(d,d);float noise=.72+.14*sin(d.x*10.+v.y*15.)*sin(d.y*13.-v.y*8.)+.14*cos((d.x+d.y)*16.);float a=max(0.,1.-r);gl_FragColor=vec4(c,v.x*a*a*noise);}");
@@ -134,7 +139,7 @@ class Lens {
     quad.flip();
   }
 
-  void attr(int p, String name, FloatBuffer b, int offset, int size, int stride) {
+  static void attr(int p, String name, FloatBuffer b, int offset, int size, int stride) {
     int loc = glGetAttribLocation(p, name);
     b.position(offset);
     glEnableVertexAttribArray(loc);

@@ -14,7 +14,7 @@ final class Flowers {
   };
   static final String[] names =
       ("随机混合 牡丹 金柳 双环 闪烁菊 椰树 菊花 八重芯 三重芯 半割染 变色牡丹 万花筒 锦冠 马尾 瀑布 虎尾 蛛网 银扇 千轮菊 十字分裂 爆裂星 冠菊 花中花 双层雷 金丝分叉"
-           + " 追逐花束 飞鱼 蜂群 落叶 游蛇 旋风车 螺旋彗星 双翼飞梭 水母 圆环 三重环 土星 原子轨道 星盘 日冕 螺旋星系 爱心 五角星 笑脸 蝴蝶 梅花 雪花 四叶草"
+           + " 追逐花束 飞鱼 蜂群 落叶 游蛇 旋转星 螺旋彗星 双翼飞梭 水母 圆环 三重环 土星 原子轨道 星盘 日冕 螺旋星系 爱心 五角星 笑脸 蝴蝶 梅花 雪花 四叶草"
            + " 新月")
           .split(" ");
 
@@ -60,13 +60,22 @@ final class Flowers {
     return id < names.length ? names[id] : group[id - names.length] + " · 随机";
   }
 
+  static final int[] realisticClassic={1,4,6,7,8,9,10};
+  static final int[] realisticTails={2,5,12,13,14,15,17};
+  static final int[] realisticSplit={18,19,20,21,22,24,25};
+  static final int[] realisticMotion={26,27,28,29,30,31,33,34,35,36};
+  static final int[] realisticPatterns={41,42,43,44};
   static int choose(int choice, Random r, float scale) {
     if (choice > 0 && choice < names.length) return choice;
     if (choice >= names.length) return ids[choice - names.length][r.nextInt(8)];
-    // Keep silhouettes legible by reserving them for large foreground shells.
-    int k = r.nextInt(100);
-    int g = k < 30 ? 0 : k < 58 ? 1 : k < 78 ? 2 : k < 88 ? 3 : k < 96 || scale < 1 ? 4 : 5;
-    return ids[g][r.nextInt(8)];
+    // Default random mix prioritizes familiar real-world silhouettes; creative
+    // galaxies and graphic patterns remain available in explicit group/custom selections.
+    int k=r.nextInt(100);
+    if(k<45)return realisticClassic[r.nextInt(realisticClassic.length)];
+    if(k<75)return realisticTails[r.nextInt(realisticTails.length)];
+    if(k<89)return realisticSplit[r.nextInt(realisticSplit.length)];
+    if(k<97||scale<1)return realisticMotion[r.nextInt(realisticMotion.length)];
+    return realisticPatterns[r.nextInt(realisticPatterns.length)];
   }
 
   static float cos(double a) {
@@ -96,7 +105,7 @@ final class Flowers {
   static int number(int type, int n) {
     if (type <= 5) return n;
     if (type >= 41) return Math.max(156, Math.min(n, 300));
-    if (type >= 26 && type <= 33) return Math.min(n, type == 28 ? 140 : 84);
+    if (type >= 26 && type <= 33) return Math.min(n, type == 28 ? 140 : type==30?56:84);
     if (type == 34) return Math.min(n, 160);
     return n;
   }
@@ -203,18 +212,11 @@ final class Flowers {
         v *= .34f;
         break;
       case 29:
-        u = x;
-        v = y;
-        w *= .12f;
-        r = .55f + .44f * seed;
-        break;
       case 30:
       case 31:
-        a = (i % (type == 30 ? 8 : 3)) * tau / (type == 30 ? 8 : 3) + tilt;
-        u = cos(a);
-        v = sin(a);
-        w *= .06f;
-        r = .38f + .62f * seed;
+        // The incoming vector is already distributed in 3D. Preserve that
+        // geometry instead of arranging every spark on the spokes of a wheel.
+        r=(type==31?.45f:.34f)+.57f*seed;
         break;
       case 32:
         u = (i % 2 == 0 ? 1 : -1) * (.56f + .4f * seed);
@@ -334,5 +336,6 @@ final class Flowers {
     out[0] = r * u;
     out[1] = r * v;
     out[2] = r * w;
+    if ((type>=34&&type<=48)&&Math.abs(w)<.0001f) out[2]+=(seed-.5f)*.035f;
   }
 }

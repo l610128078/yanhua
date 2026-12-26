@@ -1,6 +1,6 @@
 # 天幕烟花 Android 开发交接
 
-基线为 [l610128078/yanhua](https://github.com/l610128078/yanhua) 的 [v1.2 源码导入提交](https://github.com/l610128078/yanhua/commit/5880a6c32c199e9bf775ad2171304bc330e02bdc)。后续工程配置和交接文档以 main 为准。应用包名 cn.sky.bloom，v1.8.0 候选版，versionCode 10，最低 API 29，目标 API 35。项目无服务器、无账号体系，不依赖其他项目。
+基线为 [l610128078/yanhua](https://github.com/l610128078/yanhua) 的 [v1.2 源码导入提交](https://github.com/l610128078/yanhua/commit/5880a6c32c199e9bf775ad2171304bc330e02bdc)。后续工程配置和交接文档以 main 为准。应用包名 cn.sky.bloom，v1.8.2 候选版，versionCode 12，最低 API 29，目标 API 35。项目无服务器、无账号体系，不依赖其他项目。
 
 ## 接手后先做什么
 
@@ -23,8 +23,9 @@
 ```bash
 git clone https://github.com/l610128078/yanhua.git
 cd yanhua
-git switch main
-git pull --ff-only
+git fetch origin dev/v1.8.2
+git switch --track origin/dev/v1.8.2
+# 如需验证正式版而非候选版，则切换到 main。
 git switch -c fix/camera-check
 bash scripts/check.sh
 ./gradlew --no-daemon :app:assembleDebug
@@ -52,7 +53,7 @@ adb install -r out/update.apk
 | v1.2 APK SHA-256 | 00d2a28dbc774816f97cf36a3b8e3139fdbf6fa68c4d16c61865f21521f5e321 |
 
 - 密钥和口令由所有者私下保管。口令与容器分开备份，切勿写进源码、工单、构建日志或压缩包。调试包与基线签名不同。遇到 INSTALL_FAILED_UPDATE_INCOMPATIBLE 时先检查包名和签名，避免直接卸载导致设置丢失。
-- 修改 app/build.gradle 的 versionCode 和 versionName。下一版 versionCode 至少为 11。跑回归、检查升级和相册视频，再更新 CHANGELOG。通过 apksigner verify --print-certs 核对证书，用 sha256sum 核对文件。
+- 修改 app/build.gradle 的 versionCode 和 versionName。下一版 versionCode 至少为 13。跑回归、检查升级和相册视频，再更新 CHANGELOG。通过 apksigner verify --print-certs 核对证书，用 sha256sum 核对文件。
 - 建议后续把签名包、校验值和变更记录作为对应 tag 的 Release 附件。基线文件只读保留。若出现回归，回退代码并用更高 versionCode 重打包，避免要求用户降级。
 
 ## 发布更新
@@ -160,3 +161,15 @@ Show.district 按方位划分 1、3、6 或 12 区。每轮在各区按距离分
 - 仲夏花火夜预设参考 B 站 BV1JQuZzKEJX 的公开页面描述及开头的彩烟视觉，不是逐段精确复刻；不包含原视频或音乐。
 - 自动测试：21 个主题配置、烟雾粒子投影及预算、烟雾关闭、环境声 PCM 混合和限幅。构建成功，APK 证书与 1.7.1 相同。仍需真机检查授权拒绝/撤销、前后台切换、麦克风音画同步、180 秒长录制、高密度烟雾性能、覆盖安装。
 - 候选版已签名，正式更新清单仍指向 1.7.1。发布时在 main 同步 update.properties、签名 APK 与校验摘要。
+
+
+## v1.8.1 真实性校准
+- Realism.java 和 Show.java：用独立微小的非同步三维弯曲轨迹替代 29–31 号整朵旋转；点光燃尽、局部闪烁、粒子半径、路径方向和光晕更自然。显示名 30 号为「旋转星」，序号与自选遮罩不变。
+- 默认随机侧重经典实际花型。所有 48 种仍可手动选取，图鉴已重新生成。
+- 使用 RealismCheck 核对起点、局部曲率上限、独立性、3D 散布、预算和衰减；SPINNER=1 python3 scripts/preview.py 可渲染 RealismPreview 的独立虚拟样片（模拟背景，不是实拍）。
+- 真实度仍受手机摄像头、传感器漂移、建筑遮挡、屏幕曝光与实际走位限制，需真实场景下对比。未接入烟花设备，所有效果为纯虚拟渲染。
+
+
+## v1.8.2 花型预览
+- Options 花型图鉴长按图块打开独立对话框。FlowerPreview 复用 Show 粒子引擎、Lens 光点着色器，单花、自动循环、重播，显示 FlowerInfo 逐项描述；短按逻辑不变。预览使用当前尺寸、颜色、粗细、拖尾，关闭布置/烟雾/声音及现实录音，仅演示单朵。
+- 预览不访问相机/麦克风，不改选中值，页面退后台或关闭时停止渲染。动态预览需真机验证长按、返回、重播及停用资源释放。
