@@ -18,7 +18,7 @@ class Preview extends Sound {
 
   public static void main(String[] args) throws Exception {
     Preview demo = new Preview();
-    for (int i = 0; i < 13; i++)
+    for(int i:Mix.SOURCE_IDS)
       demo.audio.read(i, new FileInputStream("app/src/main/assets/" + i + ".pcm"));
     Show s =
         new Show(

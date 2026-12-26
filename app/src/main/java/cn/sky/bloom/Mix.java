@@ -7,7 +7,8 @@ import java.util.*;
 // One time line for the real-time player and the AAC exporter. Times are sample frames.
 class Mix {
   static final int RATE = 44100;
-  final short[][] samples = new short[18][];
+  static final int[] SOURCE_IDS={0,1,2,3,4,5,6,7,8,9,10,11,12,18,19,20,21};
+  final short[][] samples = new short[22][];
 
   static class Hit {
     int start, id, end;

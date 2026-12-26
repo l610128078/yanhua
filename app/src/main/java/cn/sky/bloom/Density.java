@@ -14,6 +14,6 @@ final class Density {
  static int extra(int level,int coverage) {
    if(level<=2)return 0;
    int fronts=coverage>=3?2:1;
-   return (level==3?4:level==4?9:17)*fronts;
+   return (level==3?5:level==4?13:26)*fronts;
  }
 }

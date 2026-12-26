@@ -12,7 +12,7 @@ class Sound extends Mix {
   long epoch;
 
   Sound(Context c) throws IOException {
-    for (int i = 0; i < 13; i++) read(i, c.getAssets().open(i + ".pcm"));
+    for(int i:SOURCE_IDS)read(i,c.getAssets().open(i+".pcm"));
   }
 
   @Override

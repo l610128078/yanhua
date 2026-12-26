@@ -143,7 +143,8 @@ class Show {
     boolean pop, up, crack;
     float distance, delay, lean;
     float crackDelay, rate;
-    int boom;
+    int boom,cueIndex;
+    final FlowerAudio.Profile audioProfile;
     float[] basis;
     float scale, transmission;
 
@@ -171,6 +172,7 @@ class Show {
       if (opt[3] == 0 && (type == 7 || type == 9 || type == 36 || type == 39))
         col = type == 9 ? 0xff3138 : 0x47baff;
       if (type == 10 && opt[3] == 0) col = 0xf4349a;
+      audioProfile=FlowerAudio.get(type);
       if (split(type)) crackDelay = splitTime(type);
       delay = 3.45f * (float) Math.sqrt((height + level) / 300) + rand() * .16f;
       time = start + delay;
@@ -184,10 +186,10 @@ class Show {
       z = height + level;
       distance = (float) Math.sqrt(x * x + y * y + z * z);
       n = type == 5 ? 312 : type == 3 ? 324 : type == 2 ? 440 : 608;
-      transmission = field == 0 ? 1 : (float) Math.exp(-Math.max(0, distance - 300) * .00043);
+      transmission = field == 0 ? 1 : (float)Math.exp(-Math.max(0,distance-300)*(density>=4?.00027:.00043));
       if (scale < 1)
         n = type == 3 ? 324 : Math.max(100, (int) (n * scale * Math.min(1, 620 / distance)));
-      if(density>=4&&scale<.85f)n=Math.max(70,(int)(n*(density==5?.78f:.88f)));
+      if(density>=4&&scale<.6f&&distance<700)n=Math.max(75,(int)(n*(density==5?.85f:.92f)));
       n = number(type, n);
       star = new float[n * 5];
       if (split(type)) child = new float[n * 3];
@@ -270,25 +272,23 @@ class Show {
               * Math.min(1.16f, (float) Math.sqrt(390 / distance))
               * (coverage >= 3 ? .68f : opt[1] == 2 ? .74f : .91f);
       if (field > 0) gain *= scale * transmission * (coverage >= 3 ? .78f : .86f);
-      if (sound!=null && !up && t >= -delay + (float) Math.hypot(x, y) / 343) {
-        up = true;
-        if (scale >= .63f && (coverage < 3 || lean > 1 || Math.hypot(x, y) < 5))
-          sound.play(now, lean > 0 ? 0 : 8, gain * (.13f + .009f * lean), pan, rate * .86f);
+      if(density>=4)gain*=density==5?.69f:.83f;
+      if(sound!=null && !up && t>=-delay+(float)Math.hypot(x,y)/343){
+        up=true;
+        if(scale>=.55f && (coverage<3||lean>1||Math.hypot(x,y)<5))
+          sound.play(now,audioProfile.lift,gain*audioProfile.liftGain,pan,rate*audioProfile.liftRate);
       }
-      if (sound!=null && !pop && t >= distance / 343) {
-        pop = true;
-        sound.play(now, boom, gain, pan, rate);
-        sound.play(now, 12, gain * transmission * (type == 2 ? .22f : .39f), pan, rate * 1.03f);
-      }
-      if (sound!=null && !crack && t >= distance / 343 + crackDelay) {
-        crack = true;
-        if (split(type) || type == 4 || type == 5 || lean > 0)
-          sound.play(
-              now,
-              9 + boom % 3,
-              gain * transmission * (type == 4 || split(type) ? .55f : .28f),
-              pan * .8f,
-              rate);
+      float arrival=distance/343;
+      // Dispatch each visual-type-specific cue at its own arrival time, sampling
+      // current orientation instead of fixing all future sounds at the main burst.
+      if(sound!=null)while(cueIndex<audioProfile.burst.length &&
+          t>=arrival+audioProfile.burst[cueIndex].delay){
+        int ix=cueIndex++;
+        FlowerAudio.Cue cue=audioProfile.burst[ix];
+        if(ix>0&&(scale<.35f||distance>1150)&&ix%2==0)continue;
+        float variation=ix==0?1f:transmission;
+        float cuePan=Math.max(-.92f,Math.min(.92f,pan+(ix==0?0:(ix%2==0?-.08f:.08f))));
+        sound.play(now,cue.id,gain*cue.gain*variation,cuePan,rate*cue.speed);
       }
       if (t > 5.8f) return;
       if (t < 0) {
@@ -596,8 +596,38 @@ class Show {
       float scale=.38f+.42f*rand();
       float range=Math.min(bound,anchor*(.6f+.8f*rand()));
       float h=height*(.36f+.76f*rand());
+      // A high-density preset must cover the selected field, not just the main distance.
+      if(field>0 && density>=4){
+        int band=i%4;
+        range=field*(.18f+.19f*band+.15f*rand());
+        if(band>=2){
+          scale=.60f+.38f*rand();
+          h=Math.min(650,Math.max(height*.85f,range*(.24f+.17f*rand())));
+        }
+      }
       if(coverage==4&&i%7==0){range=Math.min(bound,height*.13f);h=height*(.88f+.25f*rand());}
       shells.add(new Shell(t+period*(.10f+.55f*rand()),0,h-height,bearing,range,scale));
+    }
+  }
+
+  // Themed shows keep their foreground motif while a denser world-anchored
+  // distant backdrop fills the selected panorama at maximum density.
+  void themedFarCurtain(float t,float period){
+    if(field<500||density<4)return;
+    int sectors=new int[]{1,3,6,12,12}[coverage];
+    int per=density==5?8:4;
+    double span=Math.toRadians(coverage==0?67:coverage==1?90:coverage==2?180:360);
+    double step=span/sectors;
+    for(int i=0;i<sectors;i++){
+      double center=heading+(i-(sectors-1)*.5)*step;
+      for(int j=0;j<per;j++){
+        float range=field*(.56f+.39f*(j+.25f+.65f*rand())/per);
+        float h=Math.min(650,Math.max(height*.74f,range*(.20f+.22f*rand())));
+        float scale=.60f+.36f*rand();
+        double bearing=center+step*((j+.2+.6*rand())/per-.5);
+        float at=t+period*(.12f+.67f*rand());
+        shells.add(new Shell(at,0,h-height,bearing,range,scale));
+      }
     }
   }
 
@@ -639,9 +669,29 @@ class Show {
         scale = Math.max(.24f, scale);
         float h = height * scale * (1.02f + .38f * rand());
         if(density>=4&&j%3==1)h=height*(.68f+.42f*rand());
+        // At far distances use more fully developed shells, high enough to
+        // remain visible across the horizon. Their angular size still comes
+        // from world distance; no screen-space fake scaling.
+        if(density>=4&&range>field*.52f&&j%2==0){
+          scale=.69f+.27f*rand();
+          h=Math.min(640,Math.max(height*.85f,range*(.22f+.17f*rand())));
+        }
         float offset = ((j + i + wave) % 2 == 0 ? 1 : -1) * (.16f + .32f * rand());
         float start = t + (phase + period * (.64f * (1 - u) + .22f * rand())) % period;
         shells.add(new Shell(start, 0, h - height, center + step * offset, range, scale));
+      }
+      if(density>=4&&field>=500){
+        // Additional clusters in the mid/far band at distinct altitudes,
+        // rather than counting only dim low skyline sparks as dense coverage.
+        int extra=density==5?5:2;
+        for(int k=0;k<extra;k++){
+          float range=field*(.56f+.39f*(k+.3f+.7f*rand())/extra);
+          float h=Math.min(650,Math.max(height*.60f,range*(.18f+.25f*rand())));
+          float scale=.57f+.39f*rand();
+          double bearing=center+step*((k+.18+.64*rand())/extra-.5);
+          float at=t+(phase+k*.11f+period*.30f*rand())%period;
+          shells.add(new Shell(at,0,h-height,bearing,range,scale));
+        }
       }
     }
     if (coverage == 4 || dist == 0)
@@ -703,6 +753,7 @@ class Show {
         if (around) period = Math.max(3.35f, period);
       }
       if(density>=3&&(field==0||coverage<=1||profile!=null&&profile.pattern!=0))fillDensity(t,period);
+      if(profile!=null&&profile.pattern!=0)themedFarCurtain(t,period);
       wave++;
       next = t + period + rand() * .33f;
     }
@@ -719,7 +770,7 @@ class Show {
     maxTrail = Math.max(2, 51500 / Math.max(1, active) - 3);
     for (Iterator<Shell> it = shells.iterator(); it.hasNext(); ) {
       Shell s = it.next();
-      if (t - s.time > Math.max(smokeMode==0?5.8:smokeLife(), s.distance / 343 + s.crackDelay + .25)) it.remove();
+      if (t - s.time > Math.max(smokeMode==0?5.8:smokeLife(), s.distance / 343 + s.audioProfile.lastDelay + .25)) it.remove();
       else s.draw(t);
     }
     int n = points.position() / 8;

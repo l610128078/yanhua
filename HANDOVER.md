@@ -1,6 +1,6 @@
 # 天幕烟花 Android 开发交接
 
-基线为 [l610128078/yanhua](https://github.com/l610128078/yanhua) 的 [v1.2 源码导入提交](https://github.com/l610128078/yanhua/commit/5880a6c32c199e9bf775ad2171304bc330e02bdc)。后续工程配置和交接文档以 main 为准。应用包名 cn.sky.bloom，v1.8.3 候选版，versionCode 13，最低 API 29，目标 API 35。项目无服务器、无账号体系，不依赖其他项目。
+基线为 [l610128078/yanhua](https://github.com/l610128078/yanhua) 的 [v1.2 源码导入提交](https://github.com/l610128078/yanhua/commit/5880a6c32c199e9bf775ad2171304bc330e02bdc)。后续工程配置和交接文档以 main 为准。应用包名 cn.sky.bloom，v1.8.4 候选版，versionCode 14，最低 API 29，目标 API 35。项目无服务器、无账号体系，不依赖其他项目。
 
 ## 接手后先做什么
 
@@ -23,8 +23,8 @@
 ```bash
 git clone https://github.com/l610128078/yanhua.git
 cd yanhua
-git fetch origin dev/v1.8.3
-git switch --track origin/dev/v1.8.3
+git fetch origin dev/v1.8.4
+git switch --track origin/dev/v1.8.4
 # 如需验证正式版而非候选版，则切换到 main。
 git switch -c fix/camera-check
 bash scripts/check.sh
@@ -53,7 +53,7 @@ adb install -r out/update.apk
 | v1.2 APK SHA-256 | 00d2a28dbc774816f97cf36a3b8e3139fdbf6fa68c4d16c61865f21521f5e321 |
 
 - 密钥和口令由所有者私下保管。口令与容器分开备份，切勿写进源码、工单、构建日志或压缩包。调试包与基线签名不同。遇到 INSTALL_FAILED_UPDATE_INCOMPATIBLE 时先检查包名和签名，避免直接卸载导致设置丢失。
-- 修改 app/build.gradle 的 versionCode 和 versionName。下一版 versionCode 至少为 14。跑回归、检查升级和相册视频，再更新 CHANGELOG。通过 apksigner verify --print-certs 核对证书，用 sha256sum 核对文件。
+- 修改 app/build.gradle 的 versionCode 和 versionName。下一版 versionCode 至少为 15。跑回归、检查升级和相册视频，再更新 CHANGELOG。通过 apksigner verify --print-certs 核对证书，用 sha256sum 核对文件。
 - 建议后续把签名包、校验值和变更记录作为对应 tag 的 Release 附件。基线文件只读保留。若出现回归，回退代码并用更高 versionCode 重打包，避免要求用户降级。
 
 ## 发布更新
@@ -180,3 +180,10 @@ Show.district 按方位划分 1、3、6 或 12 区。每轮在各区按距离分
 - Show.drawSmoke 仅在花球实际绽放后绘制。最后 0.24 秒升空火星按时间衰减，避免提前出现花心白点，正常爆开闪光不变。
 - FlowerInfo 单朵预览固定自然密度；花型页顶部的长按说明常驻，不因选择改变。
 - DensityCheck 验证六级单波数量非递减、最低不超过2朵、最高不少于15朵、半径上限、粒子预算及爆开前无花心烟雾。真机需要确认满天模式温度/帧率，白点消失及不同视角的覆盖感。
+
+
+## v1.8.4 花型音效和远景
+- FlowerAudio.java 各花型拥有独立的录音组合、音量、速度、后续声响和音效说明。现有13段现场烟花声不替换；新增18–21号为 scripts/flower-textures.py 使用既有录音再处理的非音乐音效，13–17仍是 Mix 动态生成的空间余响。
+- Show.Shell 在各音效实际到达时采样观众朝向，按斜距传播、衰减并按密集度平衡音量；音轨仍通过同一 Mix 进入录像。FlowerAudition 在长按预览的试听按钮主动播放一次，离开页面停止；不使用麦克风。
+- 高密度的远处花团增加完整绽放、适当抬高低空以外层次，主题预设也采用选定半径远近分布；仍按真实方位和透视缩小远景。模型中远景花团数量和低角度可见数量均有测试，全景极密的真机帧率需检验。
+- AudioComparison 可导出6种代表花型的试听对比；不包含任何原演出音乐。48种音效均通过波形差异与传播时序测试。现场听感与手机音频驱动尚待真机验证。

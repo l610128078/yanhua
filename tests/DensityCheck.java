@@ -16,7 +16,14 @@ class DensityCheck{
     if(s.field>0)for(Show.Shell h:s.shells)ok(Math.hypot(h.x,h.y)<=s.field+.05,"radius");
    }
   }
-  Show high=scene(5,4,5);int peak=0,maxShells=0;
+  Show normal=scene(2,4,5), high=scene(5,4,5);
+  int normalFar=0,highFar=0,highLarge=0;
+  for(Show.Shell h:normal.shells)if(Math.hypot(h.x,h.y)>normal.field*.55)normalFar++;
+  for(Show.Shell h:high.shells)if(Math.hypot(h.x,h.y)>high.field*.55){highFar++;if(h.scale>.57f&&h.z>230)highLarge++;}
+  ok(highFar>normalFar*2,"far clusters at least twice normal");
+  ok(highLarge>25,"higher and visible far clusters");
+  System.out.println("Far shells: standard "+normalFar+", maximum "+highFar+", high/fuller "+highLarge);
+  int peak=0,maxShells=0;
   for(int i=0;i<100;i++){
     float t=i*.15f;int n=high.frame(t,Show.upright(0,Math.toRadians(45+24*Math.sin(t))),2.4f,2);
     ok(n<=70000&&high.smokeCount<=4096,"bounded render");

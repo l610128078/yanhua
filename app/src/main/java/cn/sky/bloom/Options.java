@@ -91,6 +91,8 @@ public class Options extends Activity {
 
   FlowerPreview activePreview;
   Dialog flowerDialog;
+  FlowerAudition audition;
+  void stopAudition(){if(audition!=null){audition.stop();audition=null;}}
   void previewFlower(int id,int[] a){
     if(flowerDialog!=null)flowerDialog.dismiss();
     Dialog dialog=new Dialog(this,android.R.style.Theme_Material_NoActionBar);
@@ -107,22 +109,25 @@ public class Options extends Activity {
     root.addView(badge);
     ScrollView details=new ScrollView(this);
     details.setFillViewport(true);
-    TextView desc=row(FlowerInfo.describe(id)+"\n\n单朵、静音、自动循环。预览不会改变已选花型。",15,0xffe0e5f1);
+    TextView desc=row(FlowerInfo.describe(id)+"\n\n音效特色："+FlowerAudio.get(id).description+"。\n单朵预览默认静音，可点试听音效。实际 AR 声音随距离延迟；预览不会改变已选花型。",15,0xffe0e5f1);
     details.addView(desc);
     root.addView(details,new LinearLayout.LayoutParams(-1,dp(148)));
     LinearLayout actions=new LinearLayout(this);
-    TextView replay=row("重播",16,0xffffcb88), close=row("返回选择",16,0xff141a28);
+    TextView replay=row("重播",15,0xffffcb88), listen=row("试听音效",15,0xffffcb88), close=row("返回选择",15,0xff141a28);
+    replay.setPadding(dp(8),dp(13),dp(8),dp(13));listen.setPadding(dp(8),dp(13),dp(8),dp(13));close.setPadding(dp(8),dp(13),dp(8),dp(13));
+    listen.setGravity(17);listen.setOnClickListener(v->{stopAudition();preview.replay();audition=new FlowerAudition(this,id);});
     close.setGravity(17);close.setBackground(bg(0xffffcb88,dp(18)));
-    replay.setOnClickListener(v->preview.replay());
+    replay.setOnClickListener(v->{stopAudition();preview.replay();});
     close.setOnClickListener(v->dialog.dismiss());
     actions.addView(replay,new LinearLayout.LayoutParams(0,-2,1));
+    actions.addView(listen,new LinearLayout.LayoutParams(0,-2,1));
     actions.addView(close,new LinearLayout.LayoutParams(0,-2,1));root.addView(actions);
     dialog.setContentView(root);
-    dialog.setOnDismissListener(d->{preview.suspend();if(activePreview==preview){activePreview=null;flowerDialog=null;}});
+    dialog.setOnDismissListener(d->{stopAudition();preview.suspend();if(activePreview==preview){activePreview=null;flowerDialog=null;}});
     dialog.show();
     if(dialog.getWindow()!=null)dialog.getWindow().setLayout(-1,-1);
   }
-  @Override protected void onPause(){if(activePreview!=null)activePreview.suspend();super.onPause();}
+  @Override protected void onPause(){stopAudition();if(activePreview!=null)activePreview.suspend();super.onPause();}
   @Override protected void onResume(){super.onResume();if(activePreview!=null)activePreview.resumePreview();}
   @Override protected void onDestroy(){if(flowerDialog!=null)flowerDialog.dismiss();super.onDestroy();}
 
