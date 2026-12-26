@@ -1,0 +1,111 @@
+name: Publish SkyBloom 1.8 series
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-1.8-series.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'l610128078/yanhua' && github.event.before == 'f15bafe42026fed2fa80bc8e9ad7ec8da77c5267'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify and publish each signed release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: l610128078/yanhua
+        run: |
+          set -euo pipefail
+          publish() {
+            local v="$1" target="$2" expected="$3" latest="$4" title="$5" extra="$6"
+            local tag="v$v" apk="SkyBloom-$v.apk"
+            local dir="$(mktemp -d)"
+            git cat-file -e "$target^{commit}" || git fetch --no-tags origin "refs/heads/dev/v$v"
+            git show "$target:downloads/$apk" > "$dir/$apk"
+            printf '%s  %s\n' "$expected" "$apk" > "$dir/SHA256SUMS.txt"
+            (cd "$dir" && sha256sum -c SHA256SUMS.txt)
+            for n in LICENSE NOTICE THIRD_PARTY_NOTICES.md; do git show "$target:$n" > "$dir/$n"; done
+            local files=("$dir/$apk" "$dir/SHA256SUMS.txt" "$dir/LICENSE" "$dir/NOTICE" "$dir/THIRD_PARTY_NOTICES.md")
+            if [[ -n "$extra" ]]; then
+              git show "$target:downloads/$extra" > "$dir/$extra"
+              (cd "$dir" && sha256sum "$extra" >> SHA256SUMS.txt)
+              files+=("$dir/$extra")
+            fi
+            cat > "$dir/notes.md"
+            if gh release view "$tag" --repo "$GH_REPO" >/dev/null 2>&1; then
+              git fetch --no-tags origin "refs/tags/$tag:refs/tags/$tag"
+              [[ "$(git rev-parse "refs/tags/$tag^{}")" == "$target" ]]
+              local verified="$(mktemp -d)"
+              gh release download "$tag" --repo "$GH_REPO" --dir "$verified" --pattern "$apk"
+              printf '%s  %s\n' "$expected" "$apk" | (cd "$verified" && sha256sum -c -)
+              # Do not overwrite an existing release asset. Fill only missing expected files.
+              local asset
+              for asset in "${files[@]}"; do
+                if ! gh release view "$tag" --repo "$GH_REPO" --json assets --jq '.assets[].name' | grep -Fxq "$(basename "$asset")"; then
+                  gh release upload "$tag" "$asset" --repo "$GH_REPO"
+                fi
+              done
+              if [[ "$latest" == true ]]; then gh release edit "$tag" --repo "$GH_REPO" --latest; fi
+            else
+              gh release create "$tag" "${files[@]}" --repo "$GH_REPO" --target "$target" --title "$title" --notes-file "$dir/notes.md" --latest="$latest"
+            fi
+            gh release view "$tag" --repo "$GH_REPO" --json url,tagName,isDraft,isPrerelease,assets
+            rm -rf "$dir"
+          }
+          publish '1.8.0' '0fb522e3e33344f33a6e9f0244c42eae18632a42' '56d810ad0f40b92165c501e4988f01c6a3fcf14f4b801b3a14ba7f5df4862fc2' 'false' '天幕烟花 v1.8.0 · 烟花秀、烟雾与麦克风' '' <<'NOTES_0'
+          **Android 10 及以上**：在 Assets 下载签名 APK，可覆盖安装此前同签名版本。
+          
+          ### 更新内容
+          - 21 套烟花秀预设，含浏阳仲夏花火夜、长冈凤凰等原创视觉模拟。
+          - 真实烟雾三档，带风移、余烟和爆光。
+          - 可选麦克风环境声录制，默认关闭，和烟花立体声本地合成。
+          
+          ### 授权与验证
+          允许非商业使用、修改、二创及非商业分发；必须保留原作者繁星所爱之人（@l610128078）的署名和原项目链接。商业使用须另行取得授权。
+          软件采用 [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/)；原创文档及演示素材采用 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)。第三方资源仍遵循自己的原始许可。
+          已完成自动回归及 APK 签名校验，真机效果待实际体验。
+          NOTES_0
+          publish '1.8.2' 'd723732c2fd06c2cebcb9fab0b1cbb958295b981' '03a43a19885b34cf10fb2f2a52daabc8c7f2c8032053340c4f0e9d40bab1a3fe' 'false' '天幕烟花 v1.8.2 · 真实花型与长按预览' 'SkyBloom-1.8.2-SpinnerPreview.mp4' <<'NOTES_1'
+          **Android 10 及以上**：在 Assets 下载签名 APK，可覆盖安装此前同签名版本。
+          
+          ### 更新内容
+          - 原旋风车改为独立旋转星，改善光点、拖尾、燃尽和真实随机混合。
+          - 花型图鉴长按任意花型打开动态预览，含逐项说明、重播和自动循环。
+          - 保留全部 48 种花型和原有选中设置。包含内部 1.8.1 改进。
+          
+          ### 授权与验证
+          允许非商业使用、修改、二创及非商业分发；必须保留原作者繁星所爱之人（@l610128078）的署名和原项目链接。商业使用须另行取得授权。
+          软件采用 [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/)；原创文档及演示素材采用 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)。第三方资源仍遵循自己的原始许可。
+          已完成自动回归及 APK 签名校验，真机效果待实际体验。
+          NOTES_1
+          publish '1.8.3' '8a20e31ff67efa625ebdf76ca4fad3c495210e36' '45144082f508a6634899f2747eb5f1208d1177f6a5c14efd969e93f9943f89a5' 'false' '天幕烟花 v1.8.3 · 六档密集度与真实光迹' '' <<'NOTES_2'
+          **Android 10 及以上**：在 Assets 下载签名 APK，可覆盖安装此前同签名版本。
+          
+          ### 更新内容
+          - 新增独立的六档烟花密集度，从零星到满天。
+          - 修复爆开前花心提前出现白点，余烟与爆光严格按绽放开始。
+          - 花型选择页顶部常驻短按选择、长按预览说明。
+          
+          ### 授权与验证
+          允许非商业使用、修改、二创及非商业分发；必须保留原作者繁星所爱之人（@l610128078）的署名和原项目链接。商业使用须另行取得授权。
+          软件采用 [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/)；原创文档及演示素材采用 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)。第三方资源仍遵循自己的原始许可。
+          已完成自动回归及 APK 签名校验，真机效果待实际体验。
+          NOTES_2
+          publish '1.8.4' '478ebf94573435e9c8211a0c6a0f32457c45da79' '9aced084c1703706db461bb8ac82714b72e42d99fa1cc539dc5c004c94164329' 'true' '天幕烟花 v1.8.4 · 48 种专属音效与远景盛典' 'SkyBloom-1.8.4-AudioComparison.mp3' <<'NOTES_3'
+          **Android 10 及以上**：在 Assets 下载签名 APK，可覆盖安装此前同签名版本。
+          
+          ### 更新内容
+          - 48 种花型各自匹配独立音效组合、持续时间和碎响，保留距离延迟与空间声像。长按预览支持主动试听。
+          - 增强极密与满天模式中远距离、高低交错的烟花覆盖，主题预设亦加强远景。
+          - 保留六档密集度、48 种花型、21 套主题预设、可选环境录音及真实烟雾。
+          
+          ### 授权与验证
+          允许非商业使用、修改、二创及非商业分发；必须保留原作者繁星所爱之人（@l610128078）的署名和原项目链接。商业使用须另行取得授权。
+          软件采用 [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/)；原创文档及演示素材采用 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)。第三方资源仍遵循自己的原始许可。
+          已完成自动回归及 APK 签名校验，真机效果待实际体验。
+          NOTES_3
