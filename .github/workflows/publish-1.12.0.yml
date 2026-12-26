@@ -1,0 +1,69 @@
+name: Publish SkyBloom 1.12.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-1.12.0.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'l610128078/yanhua' && github.event.before == 'd0f4628a4b79d8b475e2cac7bb8ef69df8d6ac57'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify and publish v1.12.0 signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: l610128078/yanhua
+        run: |
+          set -euo pipefail
+          tag=v1.12.0
+          apk=SkyBloom-1.12.0.apk
+          expected=5ef1ee46e967b0436fc7a2c3f3875301ff6977b249b2cdc6dea340d9cd544f7c
+          target="$GITHUB_SHA"
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          cp "downloads/$apk" "$dir/$apk"
+          cp LICENSE NOTICE THIRD_PARTY_NOTICES.md "$dir/"
+          printf '%s  %s\n' "$expected" "$apk" > "$dir/SHA256SUMS.txt"
+          (cd "$dir" && sha256sum -c SHA256SUMS.txt)
+          grep -Fx "  versionCode 27" app/build.gradle
+          grep -Fx '  versionName "1.12.0"' app/build.gradle
+          cat > "$dir/notes.md" <<'NOTES'
+          **Android 10 及以上**：下载签名 APK，可覆盖安装旧版，无须卸载。
+
+          - [备用线路（jsDelivr）](https://cdn.jsdelivr.net/gh/l610128078/yanhua@v1.12.0/downloads/SkyBloom-1.12.0.apk)
+          - [备用线路（Fastly）](https://fastly.jsdelivr.net/gh/l610128078/yanhua@v1.12.0/downloads/SkyBloom-1.12.0.apk)
+          - [备用线路（Gcore）](https://gcore.jsdelivr.net/gh/l610128078/yanhua@v1.12.0/downloads/SkyBloom-1.12.0.apk)
+
+          ### 这次更新
+          - 首次相机就绪后自动播放一次最繁华的地空烟花秀，视角随虚拟引信、首次升空和爆点平滑展开。
+          - 停止时声画淡出；首次演示不录像、不开启麦克风，设置中可再次体验。
+          - 普通燃放可单独开启点火动画，视频默认排除片头，也可选择保存。
+          - 包含此前的自适应镜头倍率、变焦细节提升及底部固定黄色雾层修复。
+
+          ### 验证
+          独立验收提交 02a4dff8f1c5afefffa81ba5d9012791e7f41a9c；三个依赖 PR 按顺序合并，源码与验收提交一致。31 组检查、SDK 构建和 CI 通过，正式签名与旧版一致。首次授权、实际停止手感、麦克风、相册录制及多镜头切换仍待真机验证。
+
+          ### 许可
+          允许非商业使用、修改、二创及非商业分发；保留作者繁星所爱之人（@l610128078）署名及原项目链接。商业使用须另行取得授权。软件采用 [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/)，原创文档、演示按 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)，第三方资源遵循自身许可。
+          NOTES
+          files=("$dir/$apk" "$dir/SHA256SUMS.txt" "$dir/LICENSE" "$dir/NOTICE" "$dir/THIRD_PARTY_NOTICES.md")
+          if gh release view "$tag" --repo "$GH_REPO" >/dev/null 2>&1; then
+            git fetch --no-tags origin "refs/tags/$tag:refs/tags/$tag"
+            [[ "$(git rev-parse "refs/tags/$tag^{}")" == "$target" ]]
+            mkdir "$dir/verified"
+            gh release download "$tag" --repo "$GH_REPO" --dir "$dir/verified" --pattern "$apk"
+            printf '%s  %s\n' "$expected" "$apk" | (cd "$dir/verified" && sha256sum -c -)
+            for asset in "${files[@]}"; do
+              if ! gh release view "$tag" --repo "$GH_REPO" --json assets --jq '.assets[].name' | grep -Fxq "$(basename "$asset")"; then
+                gh release upload "$tag" "$asset" --repo "$GH_REPO"
+              fi
+            done
+          else
+            gh release create "$tag" "${files[@]}" --repo "$GH_REPO" --target "$target" --title '天幕烟花 v1.12.0 · 首次烟花秀' --notes-file "$dir/notes.md" --latest=true
+          fi
+          gh release view "$tag" --repo "$GH_REPO" --json url,tagName,isDraft,isPrerelease,assets
