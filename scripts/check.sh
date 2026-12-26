@@ -7,3 +7,4 @@ javac -encoding UTF-8 -d out/check "$src"/{Framing,Show,Mix}.java tests/*.java
 java -cp out/check cn.sky.bloom.FramingCheck
 java -cp out/check cn.sky.bloom.Check
 java -cp out/check cn.sky.bloom.DomeCheck
+java -cp out/check cn.sky.bloom.FieldCheck

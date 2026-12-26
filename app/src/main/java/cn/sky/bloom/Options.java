@@ -9,8 +9,8 @@ import android.widget.*;
 
 public class Options extends Activity {
   static String[] labels = {
-    "花型", "编排", "水平距离", "配色", "燃放节奏", "拖尾", "音效", "风向", "取景", "方向校正", "镜像", "绽放直径", "火星粗细", "水平范围",
-    "仰角"
+    "花型", "编排", "主花距离", "配色", "燃放节奏", "拖尾", "音效", "风向", "取景", "方向校正", "镜像", "绽放直径", "火星粗细", "方位",
+    "主花仰角", "燃放半径"
   };
   static String[][] choices = {
     {"随机混合", "牡丹", "金柳", "双环", "闪烁菊", "椰树"},
@@ -27,9 +27,10 @@ public class Options extends Activity {
     {"5 号 · 150 米", "8 号 · 250 米", "10 号 · 280 米", "20 号 · 450 米"},
     {"纤细 · 0.90×", "原版 · 1.00×", "自然 · 1.35×", "丰厚 · 1.60×", "浓烈 · 1.85×"},
     {"正前方", "90° 扇形", "180° 半环", "360° 环绕", "360° 环绕＋头顶"},
-    {"随距离自动", "60° 高空", "75° 近顶", "90° 正上方"}
+    {"随距离自动", "60° 高空", "75° 近顶", "90° 正上方"},
+    {"关闭 · 仅主花编排", "方圆 300 米", "方圆 500 米", "方圆 800 米", "方圆 1200 米", "方圆 1600 米"}
   };
-  static int[] def = {0, 1, 1, 0, 1, 1, 2, 0, 0, 0, 0, 2, 2, 4, 0};
+  static int[] def = {0, 1, 1, 0, 1, 1, 2, 0, 0, 0, 0, 2, 2, 4, 0, 4};
 
   static int[] load(Context c) {
     int[] a = def.clone();
@@ -59,6 +60,11 @@ public class Options extends Activity {
     return t;
   }
 
+  static String[] items(int j, int[] a) {
+    if (j == 1 && a[15] > 0) return new String[] {"疏朗", "热闹", "盛典"};
+    return choices[j];
+  }
+
   public void onCreate(Bundle b) {
     super.onCreate(b);
     ScrollView scroll = new ScrollView(this);
@@ -69,9 +75,10 @@ public class Options extends Activity {
     scroll.addView(box);
     setContentView(scroll);
     box.addView(row("烟花设置", 30, -1));
-    box.addView(row("想站在烟花下方，选「360° 环绕＋头顶」。固定仰角时，水平距离由高度和角度计算。", 14, 0xffaeb7cb));
+    box.addView(row("半径以你为中心。选「盛典」看远近多层齐放。主花距离不能超过半径，固定仰角时按高度计算，其他烟花分布在不同高度。", 14, 0xffaeb7cb));
     int[] a = load(this);
-    for (int i : new int[] {12, 13, 14, 0, 11, 2, 1, 3, 4, 5, 6, 7, 8, 9, 10}) {
+    Runnable[] rows = new Runnable[a.length];
+    for (int i : new int[] {15, 13, 1, 12, 14, 0, 11, 2, 3, 4, 5, 6, 7, 8, 9, 10}) {
       final int j = i;
       TextView t = row("", 17, -1);
       if (i >= 12) t.setTextSize(16);
@@ -79,19 +86,28 @@ public class Options extends Activity {
       LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
       p.bottomMargin = dp(7);
       box.addView(t, p);
-      Runnable refresh = () -> t.setText(labels[j] + "　 " + choices[j][a[j]] + "  ›");
-      refresh.run();
+      rows[j] =
+          () -> {
+            String value = items(j, a)[a[j]];
+            if (j == 2 && a[14] > 0) value = "按仰角计算";
+            else if (j == 2 && Show.mainRange(a) < Show.RANGE[a[2]])
+              value = (int) Show.mainRange(a) + " 米（受半径限制）";
+            t.setEnabled(j != 2 || a[14] == 0);
+            t.setAlpha(t.isEnabled() ? 1f : .65f);
+            t.setText(labels[j] + "　 " + value + (t.isEnabled() ? "  ›" : ""));
+          };
+      rows[j].run();
       t.setOnClickListener(
           v ->
               new AlertDialog.Builder(this)
                   .setTitle(labels[j])
                   .setSingleChoiceItems(
-                      choices[j],
+                      items(j, a),
                       a[j],
                       (d, k) -> {
                         a[j] = k;
                         getSharedPreferences("show", 0).edit().putInt("k" + j, k).apply();
-                        refresh.run();
+                        for (Runnable row : rows) row.run();
                         d.dismiss();
                       })
                   .show());

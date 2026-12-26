@@ -21,20 +21,19 @@ class Preview extends Sound {
     for (int i = 0; i < 13; i++)
       demo.audio.read(i, new FileInputStream("app/src/main/assets/" + i + ".pcm"));
     Show s =
-        new Show(new int[] {2, 1, 1, 1, 1, 1, 2, 2, 0, 0, 0, 2, 2, 4, 0}, Check.rotation(0), demo);
+        new Show(
+            new int[] {0, 2, 1, 0, 2, 1, 2, 2, 0, 0, 0, 2, 2, 4, 0, 4}, Check.rotation(0), demo);
     s.random.setSeed(275);
     DataOutputStream o = new DataOutputStream(new BufferedOutputStream(System.out));
     for (int i = 0; i < 420; i++) {
       float t = i / 30f;
-      double yaw = .014 * Math.sin(2 * t) + Math.PI * smooth((t - 5.4f) / 2.6f);
+      double yaw = .013 * Math.sin(2 * t) + 1.42 * smooth((t - 5) / 4.7f);
       double pitch =
           Math.toRadians(
-              45
-                  + 45 * smooth((t - 4.65f) / 1.26f)
-                  - 44 * smooth((t - 6.6f) / 1.75f)
-                  + 45 * smooth((t - 10.6f) / 2.35f));
-      if (i == 170) s.opt[0] = 1;
-      if (i == 310) s.opt[0] = 4;
+              22
+                  + 9 * smooth((t - 3) / 3f)
+                  - 13 * smooth((t - 7) / 2f)
+                  + 72 * smooth((t - 10.2f) / 3.4f));
       int n = s.frame(t, Show.upright(yaw, pitch), 2.28f, 1.71f);
       o.writeInt(n);
       byte[] a = new byte[n * 32];

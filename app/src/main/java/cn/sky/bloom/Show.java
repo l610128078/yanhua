@@ -17,13 +17,23 @@ class Show {
 
   static final float[] WIDTH = {.9f, 1, 1.35f, 1.60f, 1.85f};
   final float thickness;
-  final int coverage;
+  final int coverage, field;
+  static final int[] FIELD = {0, 300, 500, 800, 1200, 1600};
+
+  static int field(int[] o) {
+    return o.length > 15 ? FIELD[o[15]] : 0;
+  }
+
+  static float mainRange(int[] o) {
+    return field(o) == 0 ? RANGE[o[2]] : Math.min(field(o), RANGE[o[2]]);
+  }
+
   final double heading;
   int wave;
 
   static double elevation(int[] o) {
     if (o.length > 14 && o[14] != 0) return Math.toRadians(o[14] == 1 ? 60 : o[14] == 2 ? 75 : 90);
-    return Math.atan2(HEIGHT[o[11]] - 1.5, RANGE[o[2]]);
+    return Math.atan2(HEIGHT[o[11]] - 1.5, mainRange(o));
   }
 
   static float[] upright(double a, double pitch) {
@@ -46,6 +56,7 @@ class Show {
 
   Show(int[] o, float[] rotation, Sound s) {
     opt = o;
+    field = field(o);
     height = HEIGHT[o[11]] - 1.5f;
     diameter = DIAMETER[o[11]];
     double azimuth =
@@ -60,7 +71,7 @@ class Show {
     dist =
         o.length > 14 && o[14] > 0
             ? (o[14] == 3 ? 0 : (float) (height / Math.tan(elevation(o))))
-            : RANGE[o[2]];
+            : mainRange(o);
     wind = new float[] {0, -5, 5}[o[7]];
     tail = .58f + .42f * o[5];
     volume = o[6] * .41f;
@@ -123,8 +134,14 @@ class Show {
     float crackDelay, rate;
     int boom;
     float[] basis;
+    float scale, transmission;
 
     Shell(float start, float side, float level, double bearing, float range) {
+      this(start, side, level, bearing, range, 1);
+    }
+
+    Shell(float start, float side, float level, double bearing, float range, float scale) {
+      this.scale = scale;
       basis = upright(bearing, Math.atan2(height + level, range));
       crackDelay = .24f + rand() * .56f;
       rate = .93f + rand() * .15f;
@@ -133,17 +150,21 @@ class Show {
       boom = soundIndex = pick;
       type = opt[0] == 0 ? 1 + random.nextInt(5) : opt[0];
       col = opt[3] == 0 ? colors[random.nextInt(colors.length)] : colors[opt[3] - 1];
+      if (scale < 1 && opt[0] == 0 && type == 3 && rand() < .78f) type = rand() < .5f ? 1 : 2;
       if (type == 2 && opt[3] == 0) col = colors[0];
-      delay = 3.45f * (float) Math.sqrt(height / 300) + rand() * .16f;
+      delay = 3.45f * (float) Math.sqrt((height + level) / 300) + rand() * .16f;
       time = start + delay;
       lean = rand() * 13 - 6;
-      radius = diameter * .5f;
+      radius = diameter * .5f * scale;
       life = (type == 2 ? 3.92f : 2.67f) * (.78f + .22f * tail);
       x = basis[0] * side - basis[3] * range;
       y = basis[3] * side + basis[0] * range;
       z = height + level;
       distance = (float) Math.sqrt(x * x + y * y + z * z);
       n = type == 5 ? 312 : type == 3 ? 324 : type == 2 ? 440 : 608;
+      transmission = field == 0 ? 1 : (float) Math.exp(-Math.max(0, distance - 300) * .00043);
+      if (scale < 1)
+        n = type == 3 ? 324 : Math.max(100, (int) (n * scale * Math.min(1, 620 / distance)));
       star = new float[n * 5];
       float tilt = rand() * 3;
       for (int i = 0; i < n; i++) {
@@ -195,22 +216,27 @@ class Show {
               * (.91f + .013f * lean)
               * Math.min(1.16f, (float) Math.sqrt(390 / distance))
               * (coverage >= 3 ? .68f : opt[1] == 2 ? .74f : .91f);
+      if (field > 0) gain *= scale * transmission * (coverage >= 3 ? .78f : .86f);
       if (!up && t >= -delay + (float) Math.hypot(x, y) / 343) {
         up = true;
-        if (coverage < 3 || lean > 1 || Math.hypot(x, y) < 5)
+        if (scale >= .63f && (coverage < 3 || lean > 1 || Math.hypot(x, y) < 5))
           sound.play(now, lean > 0 ? 0 : 8, gain * (.13f + .009f * lean), pan, rate * .86f);
       }
       if (!pop && t >= distance / 343) {
         pop = true;
         sound.play(now, boom, gain, pan, rate);
-        sound.play(now, 12, gain * (type == 2 ? .22f : .39f), pan, rate * 1.03f);
+        sound.play(now, 12, gain * transmission * (type == 2 ? .22f : .39f), pan, rate * 1.03f);
       }
       if (!crack && t >= distance / 343 + crackDelay) {
         crack = true;
         if (type == 4 || type == 5 || lean > 0)
-          sound.play(now, 9 + boom % 3, gain * (type == 4 ? .55f : .28f), pan * .8f, rate);
+          sound.play(
+              now, 9 + boom % 3, gain * transmission * (type == 4 ? .55f : .28f), pan * .8f, rate);
       }
+      if (t > 5.8f) return;
       if (t < 0) {
+        // Reject launch paths behind the camera before drawing their sparks.
+        if (-(m[2] * x + m[5] * y) + Math.max(0, -m[8] * z) < -65 && Math.hypot(x, y) > 100) return;
         for (int i = 0; i < 85; i++) {
           float q = t - i * .006f;
           if (q < -delay) break;
@@ -227,11 +253,11 @@ class Show {
         return;
       }
       if (!visible()) return;
-      float flash = (float) Math.exp(-13 * t);
-      dot(x, y, z, 168, 0xffc18d, .83f * flash, 1);
-      dot(x, y, z, 35, 0xffefc9, 4 * flash, 1);
+      float flash = scale * transmission * (float) Math.exp(-13 * t);
+      dot(x, y, z, 168 * scale, 0xffc18d, .83f * flash, 1);
+      dot(x, y, z, 35 * scale, 0xffefc9, 4 * flash, 1);
       // Volumes of residual smoke scatter light from subsequent shells.
-      float fog = (.027f + .092f * illumination) * (1 - t / 5.8f);
+      float fog = scale * transmission * (.027f + .092f * illumination) * (1 - t / 5.8f);
       for (int i = 0; i < 44; i++) {
         int j = ((i * 67) % n) * 5;
         float l = .11f + .38f * (1 - (float) Math.exp(-1.25 * t)),
@@ -249,11 +275,12 @@ class Show {
       boolean willow = type == 2 || type == 5;
       int ideal = (int) ((willow ? 39 : 23) * tail);
       int count = Math.min(ideal, maxTrail);
+      if (distance > 800) count = Math.min(count, 10);
       for (int i = 0; i < n; i++) {
         int j = i * 5;
         float seed = star[j + 4], age = t / star[j + 3];
         if (age >= 1) continue;
-        float bright = (float) Math.pow(1 - age, .53) * (.62f + .57f * seed);
+        float bright = transmission * (float) Math.pow(1 - age, .53) * (.62f + .57f * seed);
         float strobe = (float) Math.sin(seed * 120 + t * (18 + seed * 24));
         if (type == 4 && t > .52f && strobe < .34f) bright *= .055f;
         int color = i % 6 == 0 && type != 3 ? 0xffdda1 : col;
@@ -308,6 +335,52 @@ class Show {
     }
   }
 
+  // Stratify ground positions so every sector gets depth, even on the first wave.
+  void district(float t, float period) {
+    int sectors = new int[] {1, 3, 6, 12, 12}[coverage];
+    int layers = opt[1] + 2;
+    double span = Math.toRadians(new int[] {36, 90, 180, 360, 360}[coverage]);
+    double step = span / sectors;
+    double shift = coverage >= 3 ? (wave * .382 % 1) * step : 0;
+    int stride = coverage >= 3 ? 3 : sectors;
+    for (int i = 0; i < sectors; i++) {
+      double center = heading + shift + (coverage >= 3 ? i : i - (sectors - 1) * .5) * step;
+      float phase = i == 0 ? 0 : rand() * period * .71f;
+      boolean primary = coverage >= 3 ? i % stride == 0 : i == sectors / 2;
+      if (primary && (dist != 0 || coverage >= 3)) {
+        float range = dist == 0 ? height * .56f : dist;
+        shells.add(
+            new Shell(
+                t + (coverage >= 3 ? phase : 0), 0, 0, coverage >= 3 ? center : heading, range));
+      }
+      // Low salvos fill gaps along the skyline between the larger, higher bursts.
+      if (field >= 500 && opt[1] > 0) {
+        float far = field * (.73f + .22f * rand());
+        int count = opt[1] == 2 && field >= 800 ? 3 : 2;
+        for (int k = 0; k < count; k++) {
+          double a = center + step * ((k + .25 + .5 * rand()) / count - .5);
+          float scale = Math.min(.52f, (84 + rand() * 63) / height);
+          float level = height * scale * (1 + .31f * rand()) - height;
+          float at = t + ((phase + period * (.46f + .115f * k) + .22f * rand()) % period);
+          shells.add(new Shell(at, 0, level, a, far * (.93f + .11f * rand()), scale));
+        }
+      }
+      for (int j = 0; j < layers; j++) {
+        float u = (j + .25f + .72f * rand()) / layers;
+        float range = field * (.12f + .88f * u);
+        // Use smaller shells at lower altitudes, with independent spacing and launch times.
+        float scale = (.34f + rand() * .37f) * Math.min(1, field / (height * 1.65f));
+        scale = Math.max(.24f, scale);
+        float h = height * scale * (1.02f + .38f * rand());
+        float offset = ((j + i + wave) % 2 == 0 ? 1 : -1) * (.16f + .32f * rand());
+        float start = t + (phase + period * (.64f * (1 - u) + .22f * rand())) % period;
+        shells.add(new Shell(start, 0, h - height, center + step * offset, range, scale));
+      }
+    }
+    if (coverage == 4 || dist == 0)
+      shells.add(new Shell(t + .7f + rand() * .65f, 0, 0, heading + wave * 1.7, 0));
+  }
+
   int frame(float t, float[] rotation, float horizontal, float vertical) {
     points.clear();
     m = rotation;
@@ -316,7 +389,8 @@ class Show {
     if (t >= next) {
       int n = new int[] {1, 3, 6}[opt[1]];
       float period = new float[] {6.2f, 4.25f, 3.35f}[opt[4]];
-      if (coverage == 0) {
+      if (field > 0) district(t, period);
+      else if (coverage == 0) {
         for (int i = 0; i < n; i++) {
           float side =
               i == 0
@@ -362,13 +436,16 @@ class Show {
     int active = 0;
     illumination = 0;
     for (Shell s : shells)
-      if (t >= s.time) illumination = Math.max(illumination, (float) Math.exp(-3.7 * (t - s.time)));
+      if (t >= s.time && (field == 0 || s.visible()))
+        illumination =
+            Math.max(
+                illumination, s.transmission * s.scale * (float) Math.exp(-3.7 * (t - s.time)));
     for (Shell s : shells)
       if (t >= s.time && t - s.time < s.life * 1.13f && s.visible()) active += s.n;
     maxTrail = Math.max(2, 51500 / Math.max(1, active) - 3);
     for (Iterator<Shell> it = shells.iterator(); it.hasNext(); ) {
       Shell s = it.next();
-      if (t - s.time > 5.8) it.remove();
+      if (t - s.time > Math.max(5.8, s.distance / 343 + s.crackDelay + .25)) it.remove();
       else s.draw(t);
     }
     int n = points.position() / 8;

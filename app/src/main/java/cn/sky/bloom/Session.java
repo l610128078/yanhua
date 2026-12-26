@@ -254,6 +254,12 @@ class Session implements SensorEventListener {
                 : (diff > 0 ? "↑ 抬高 " : "↓ 降低 ") + Math.abs(diff) + "°";
         if (settings[13] == 4) guide = pitch > 72 ? "头顶花区" : "360° · 可抬头";
         else if (settings[13] == 3) guide = "环绕 · " + targetPitch + "°";
+        if (settings[15] > 0)
+          guide =
+              "方圆 "
+                  + Show.FIELD[settings[15]]
+                  + " 米 · "
+                  + (pitch > 72 && settings[13] == 4 ? "头顶" : pitch < 8 ? "抬高镜头" : "远近多层");
         String hint = guide + "　·　轻触点火";
         if (ready && movie == null)
           ui.runOnUiThread(
