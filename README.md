@@ -1,23 +1,36 @@
-# 天幕烟花 1.2
+# 天幕烟花 · SkyBloom
 
-在 Android Studio 中打开 Sky 目录。构建环境为 Android SDK 35、JDK 17、Gradle 8.9。使用 gradle :app:assembleDebug 构建自签名调试包。自行编译的签名与预览安装包不同。项目不含签名私钥。
+用 Android 后置相机拍一场虚拟烟花。点火后转动手机，烟花留在原来的方向。双指缩放查看细节，再点一次结束，选择是否把画面和烟花声保存到相册。
 
-Android 10 以上竖屏使用。打开后允许相机权限，夜晚将镜头对准空旷天空，点火时的水平方向决定燃放方位，按提示调整仰角。再次点按结束，确认保存后在相册或 Movies/SkyBloom 中查看。单段最多 180 秒，切换后台会停止拍摄。长按桌面图标或使用相机页的设置。近距离和盛典模式可能使部分烟花超出取景框。
+**Android 10+ · Java · Camera2 · OpenGL ES 2.0 · 离线运行**
 
-Camera2 和 OpenGL ES 2.0 同时输出预览和编码画面。按镜头参数估算视场角，使用旋转矢量与相机时间戳匹配。模拟距离并非地理定位。姿态会有漂移，没有平移定位、建筑遮挡或天空分割。部分机型存在镜头畸变、延迟或视频编码尺寸限制。未配备姿态传感器时画面相对手机固定。仅生成烟花声音，不采集环境声。
+[下载 v1.2 签名 APK](https://github.com/l610128078/yanhua/raw/main/downloads/SkyBloom-1.2.apk) · [带声音的离线演示](https://github.com/l610128078/yanhua/raw/main/downloads/SkyBloom-1.2-Preview.mp4) · [项目交接与验收](HANDOVER.md) · [版本记录](CHANGELOG.md)
 
-音效已包含在 assets 中。声源授权和重建流程见下方。tests/Check.java 与 app/src/main/java/cn/sky/bloom/Show.java 可单独用 javac -d out 一起编译后运行 java -cp out cn.sky.bloom.Check。测试用的 Sound 替身只用于桌面测试。Preview.java 记录离线演示的点数据与音效事件。
+## 第一次使用
 
-## 1.1 更新
-默认完整显示相机取景，优先 1280×960 后置流。方向校正默认自动，关闭镜像。先提取 SurfaceTexture 变换中的有效裁切，再根据传感器与屏幕方向旋转一次。铺满屏幕会居中裁切，不改变比例。相册中的视频仅保留取景区。FramingCheck.java 和 Framing.java 可用 javac 一起编译，再运行 cn.sky.bloom.FramingCheck 验证旋转、镜像、裁切和四角坐标。
+1. 允许相机权限，竖屏对准夜空。根据提示调整仰角，点火时的水平方向决定燃放位置。
+2. 默认模拟水平距离 300 米、直径 280 米的 10 号礼花。大花可以超出屏幕。捏合缩小，点左上角回到 1 倍，或转动手机看边缘。
+3. 再次点按结束，选择保存或放弃。相册路径为 Movies/SkyBloom。最长录制 180 秒，视频不包含按钮或麦克风录音。
+4. 点右上角设置，或长按应用图标进入烟花设置。可调花型、编排、尺寸、距离、颜色、节奏、拖尾、音量、风向及相机校正。
 
-## 现场音效来源
-- Kamakura underwater fireworks 2.webm（CC0 1.0），下载为 ref4.webm。https://commons.wikimedia.org/wiki/File:Kamakura_underwater_fireworks_2.webm
-- Fireworks.ogg（PDSounds，公有领域），下载为 ref0.ogg。https://commons.wikimedia.org/wiki/File:Fireworks.ogg
+演示使用模拟姿态和深色背景。应用按传感器估算相对方向，暂不识别建筑物遮挡、行走位移或实际地理坐标。若要拍全景，优先尝试 450 米、完整画面、1 倍。
 
-在上述两个文件所在目录运行 python /path/to/Sky/sound.py 即可从录音截取、滤波、混音并输出 PCM。需要 FFmpeg、NumPy、SciPy。安装包和预览只使用截取的现场音效。现场录音有少量背景声。烟花为独立程序化渲染，未嵌入参考视频画面。
+## 开发
 
-## 1.2 比例与取景
-礼花高度与绽放直径参考日本烟火协会《花火入门》第 17 页，https://www.hanabi-jpa.jp/booklet2026/pageindices/index19.html 。5、8、10、20 号的代表高度依次约为 200、280、300、450 米，代表直径约为 150、250、280、450 米。实际花型、下坠和火星熄灭会改变轮廓。默认 10 号，水平距离 300 米，模拟机位高 1.5 米，主花中心仰角约 45°。按传感器和镜头参数估算投影，不强制把花朵缩入屏幕。升空过程采用演出节奏，音效按声源距离延迟。
+用 Android Studio 打开仓库根目录。建议 JDK 17、SDK Platform 35，使用仓库里的 Gradle 8.9 Wrapper。Windows PowerShell 可执行 `.\gradlew.bat :app:assembleDebug`。
 
-预览和录像均支持在取景区双指缩放，默认 1.25 倍，点左上角倍率回到 1 倍。超过 1 倍使用居中数字裁切，最高 4 倍。Android 11 及以上且逻辑后摄开放小于 1 倍变焦时可缩到设备支持的下限。可转动手机查看取景框外的部分，或把水平距离设为 450 米。视频只保存当时的取景范围。离线演示为单发牡丹、300 米、10 号，模拟缩放与转动手机。
+```bash
+git clone https://github.com/l610128078/yanhua.git
+cd yanhua
+bash scripts/check.sh
+./gradlew :app:assembleDebug
+```
+
+调试包在 `app/build/outputs/apk/debug/`，签名与上面的下载包不同。保留旧版时请在另一台测试机上使用调试包。覆盖升级、离线构建、密钥保管与排错见 [HANDOVER.md](HANDOVER.md)。
+
+## 仓库约定
+
+- [提交问题](https://github.com/l610128078/yanhua/issues/new/choose)时请附机型、Android 版本与复现步骤，并遮盖隐私。
+- [Android 构建](https://github.com/l610128078/yanhua/actions/workflows/android.yml)配置为主分支推送、PR 和手动触发。CI 仅生成调试包。
+- [文件校验值](SHA256SUMS)固定对应 v1.2 下载文件。源码、音频来源见 [交接文档](HANDOVER.md#资源与权限)。
+- 项目源码尚未指定对外授权协议。音效与 Gradle Wrapper 按各自来源条款使用。
