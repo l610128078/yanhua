@@ -61,6 +61,7 @@ final class FlowerInfo {
    if(o.length>Presets.SMOKE)o[Presets.SMOKE]=0;
    if(o.length>Presets.PRESET)o[Presets.PRESET]=0;
    if(o.length>Presets.MIC)o[Presets.MIC]=0;
+   if(o.length>Density.KEY)o[Density.KEY]=Density.DEFAULT;
    return o;
  }
 }

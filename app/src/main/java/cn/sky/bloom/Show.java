@@ -24,7 +24,7 @@ class Show {
 
   static final float[] WIDTH = {.9f, 1, 1.35f, 1.60f, 1.85f};
   final float thickness;
-  final int coverage, field;
+  final int coverage, field, density;
   static final int[] FIELD = {0, 300, 500, 800, 1200, 1600};
 
   static int field(int[] o) {
@@ -63,6 +63,7 @@ class Show {
 
   Show(int[] o, float[] rotation, Sound s) {
     opt = o;
+    density=Density.level(o);
     smokeMode=Presets.smoke(o); profile=Presets.active(o);
     bag = o[0] == CUSTOM ? new Bag(mask(o) == 0 ? 1 : mask(o)) : null;
     field = field(o);
@@ -186,6 +187,7 @@ class Show {
       transmission = field == 0 ? 1 : (float) Math.exp(-Math.max(0, distance - 300) * .00043);
       if (scale < 1)
         n = type == 3 ? 324 : Math.max(100, (int) (n * scale * Math.min(1, 620 / distance)));
+      if(density>=4&&scale<.85f)n=Math.max(70,(int)(n*(density==5?.78f:.88f)));
       n = number(type, n);
       star = new float[n * 5];
       if (split(type)) child = new float[n * 3];
@@ -302,8 +304,12 @@ class Show {
               b = y + side * basis[3] + arc * basis[0],
               c = z + h;
           float v = (1 - i / 85f);
-          dot(a, b, c, i == 0 ? 2.3f : .95f, 0xffc589, i == 0 ? 1.9f : (.54f+.46f*sin(i*7.47+lean+t*12))* v * v, 0);
-          if (i < 5) dot(a, b, c, 9, 0xff9142, .14f * v, 1);
+          float fade=Math.min(1,Math.max(0,-t/.24f));
+          // No stationary luminous anchor or pre-ignited burst. The faint
+          // moving launch tracer burns out before the central flash.
+          dot(a,b,c,i==0?1.35f:.80f,0xffad58,
+              fade*(i==0?.72f:(.54f+.46f*sin(i*7.47+lean+t*12))*v*v*.62f),0);
+          if(i<5)dot(a,b,c,5,0xff8742,.065f*v*fade,1);
         }
         return;
       }
@@ -484,7 +490,7 @@ class Show {
   float smokeLife(){return smokeMode==2?16f:10f;}
   void drawSmoke(Shell h,float now) {
     float age=now-h.time;
-    if(smokeMode==0 || age<-.8f || age>smokeLife())return;
+    if(smokeMode==0 || age<0 || age>smokeLife())return;
     float dusk=Math.max(0,age);
     float drift=(wind==0?1.2f:wind)*dusk;
     float decay=(float)Math.exp(-dusk/(smokeMode==2?7f:4f));
@@ -498,7 +504,7 @@ class Show {
     int color=red<<16|green<<8|blue;
     for(int i=0;i<n;i++){
       int j=((i*67)%h.n)*5; float seed=h.star[j+4];
-      float spread=(.12f+.48f*(1-(float)Math.exp(-dusk*.85f)))*(age<0?.15f:1);
+      float spread=.12f+.48f*(1-(float)Math.exp(-dusk*.85f));
       float size=(14+seed*17+dusk*3.1f)*Math.max(.55f,h.scale);
       cloud(h.x+h.star[j]*spread+drift*origin[0],h.y+h.star[j+1]*spread+drift*origin[3],
         h.z+h.star[j+2]*spread+dusk*2.2f,size,color,opacity*(.55f+seed*.65f),seed);
@@ -537,7 +543,7 @@ class Show {
       return;
     }
     if(mode==2){
-      int count=finale?12:8;
+      int count=density==1?5:finale?12:8;
       for(int i=0;i<count;i++){
         double a=i*2*Math.PI/count;
         double bearing=heading+Math.sin(a)*.32;
@@ -547,7 +553,7 @@ class Show {
       shells.add(new Shell(t+period*.52f,0,0,heading,range,.82f));
       return;
     }
-    int count=mode==3?9:mode==4?7:finale?11:7;
+    int count=density==1?4:mode==3?9:mode==4?7:finale?11:7;
     double span=mode==4?.36:coverage>=2?1.55:coverage==1?1.05:.72;
     for(int i=0;i<count;i++){
       float u=2f*i/(count-1)-1;
@@ -563,10 +569,42 @@ class Show {
     }
   }
 
+  // Lowest setting: keep only one or two isolated bursts per wave. The initial
+  // bearing remains world anchored rather than following the camera.
+  void sparse(float t,float period) {
+    int count=coverage>=3?2:1;
+    for(int i=0;i<count;i++){
+      double span=Math.toRadians(coverage==1?90:coverage==2?180:coverage>=3?360:0);
+      double bearing=heading+(i==0?(coverage==0?0:Math.sin(wave*1.3)*span*.24):Math.PI+wave*.39);
+      float range=dist==0?0:Math.min(field==0?dist:field,dist);
+      if(i==1&&range==0)range=Math.min(field==0?height*.6f:field,height*.6f);
+      if(coverage==4&&wave%3==2&&i==1)range=0;
+      shells.add(new Shell(t+i*period*.38f,0,0,bearing,range));
+    }
+  }
+
+  // Additional accents for non-district motifs: overlapping near/mid/far and
+  // upper/lower fields spread over the selected angle, never camera-locked.
+  void fillDensity(float t,float period) {
+    int count=Density.extra(density,coverage);
+    double span=Math.toRadians(coverage==0?67:coverage==1?90:coverage==2?180:360);
+    float bound=field==0?Math.max(height,dist)*1.25f:field;
+    float anchor=Math.max(55,dist==0?height*.50f:dist);
+    for(int i=0;i<count;i++){
+      double u=(i+.18+.64*rand())/count;
+      double bearing=heading+(u-.5)*span+(coverage>=3?wave*.16:0);
+      float scale=.38f+.42f*rand();
+      float range=Math.min(bound,anchor*(.6f+.8f*rand()));
+      float h=height*(.36f+.76f*rand());
+      if(coverage==4&&i%7==0){range=Math.min(bound,height*.13f);h=height*(.88f+.25f*rand());}
+      shells.add(new Shell(t+period*(.10f+.55f*rand()),0,h-height,bearing,range,scale));
+    }
+  }
+
   // Stratify ground positions so every sector gets depth, even on the first wave.
   void district(float t, float period) {
     int sectors = new int[] {1, 3, 6, 12, 12}[coverage];
-    int layers = opt[1] + 2;
+    int layers = Density.layers(opt[1] + 2,density);
     double span = Math.toRadians(new int[] {36, 90, 180, 360, 360}[coverage]);
     double step = span / sectors;
     double shift = coverage >= 3 ? (wave * .382 % 1) * step : 0;
@@ -582,15 +620,15 @@ class Show {
                 t + (coverage >= 3 ? phase : 0), 0, 0, coverage >= 3 ? center : heading, range));
       }
       // Low salvos fill gaps along the skyline between the larger, higher bursts.
-      if (field >= 500 && opt[1] > 0) {
+      if (field >= 500 && opt[1] > 0 && density>1) {
         float far = field * (.73f + .22f * rand());
-        int count = opt[1] == 2 && field >= 800 ? 3 : 2;
+        int count = Density.skyline(opt[1] == 2 && field >= 800 ? 3 : 2,density);
         for (int k = 0; k < count; k++) {
           double a = center + step * ((k + .25 + .5 * rand()) / count - .5);
           float scale = Math.min(.52f, (84 + rand() * 63) / height);
           float level = height * scale * (1 + .31f * rand()) - height;
           float at = t + ((phase + period * (.46f + .115f * k) + .22f * rand()) % period);
-          shells.add(new Shell(at, 0, level, a, far * (.93f + .11f * rand()), scale));
+          shells.add(new Shell(at, 0, level, a, Math.min(field,far * (.93f + .11f * rand())), scale));
         }
       }
       for (int j = 0; j < layers; j++) {
@@ -600,6 +638,7 @@ class Show {
         float scale = (.34f + rand() * .37f) * Math.min(1, field / (height * 1.65f));
         scale = Math.max(.24f, scale);
         float h = height * scale * (1.02f + .38f * rand());
+        if(density>=4&&j%3==1)h=height*(.68f+.42f*rand());
         float offset = ((j + i + wave) % 2 == 0 ? 1 : -1) * (.16f + .32f * rand());
         float start = t + (phase + period * (.64f * (1 - u) + .22f * rand())) % period;
         shells.add(new Shell(start, 0, h - height, center + step * offset, range, scale));
@@ -617,8 +656,10 @@ class Show {
     fy = vertical;
     if (t >= next) {
       int n = new int[] {1, 3, 6}[opt[1]];
+      if(density==1)n=Math.max(1,(n+1)/2);
       float period = new float[] {6.2f, 4.25f, 3.35f}[opt[4]];
-      if(profile!=null&&profile.pattern!=0) themed(t,period);
+      if(density==0)sparse(t,period);
+      else if(profile!=null&&profile.pattern!=0) themed(t,period);
       else if (field > 0) district(t, period);
       else if (coverage == 0) {
         for (int i = 0; i < n; i++) {
@@ -635,6 +676,7 @@ class Show {
       } else {
         boolean around = coverage >= 3;
         int stations = around ? 8 : coverage == 2 ? 5 : 3;
+        if(density==1)stations=Math.max(2,stations/2);
         float ring = dist;
         if (around && ring == 0) ring = height * .58f;
         float span = coverage == 1 ? 90 : 180;
@@ -660,6 +702,7 @@ class Show {
         }
         if (around) period = Math.max(3.35f, period);
       }
+      if(density>=3&&(field==0||coverage<=1||profile!=null&&profile.pattern!=0))fillDensity(t,period);
       wave++;
       next = t + period + rand() * .33f;
     }

@@ -11,7 +11,7 @@ import android.widget.*;
 public class Options extends Activity {
   static String[] labels = {
     "花型", "编排", "主花距离", "配色", "燃放节奏", "拖尾", "音效", "风向", "取景", "方向校正", "镜像", "绽放直径", "火星粗细", "方位",
-    "主花仰角", "燃放半径", "", "", "真实烟雾", "麦克风录音", "烟花秀"
+    "主花仰角", "燃放半径", "", "", "真实烟雾", "麦克风录音", "烟花秀", "烟花密集度"
   };
   static String[][] choices = {
     Flowers.names,
@@ -29,9 +29,9 @@ public class Options extends Activity {
     {"纤细 · 0.90×", "原版 · 1.00×", "自然 · 1.35×", "丰厚 · 1.60×", "浓烈 · 1.85×"},
     {"正前方", "90° 扇形", "180° 半环", "360° 环绕", "360° 环绕＋头顶"},
     {"随距离自动", "60° 高空", "75° 近顶", "90° 正上方"},
-    {"关闭 · 仅主花编排", "方圆 300 米", "方圆 500 米", "方圆 800 米", "方圆 1200 米", "方圆 1600 米"}, {}, {}, {"关闭", "自然", "浓郁"}, {"关闭（仅烟花声）", "开启（录像混入环境声）"}, {}
+    {"关闭 · 仅主花编排", "方圆 300 米", "方圆 500 米", "方圆 800 米", "方圆 1200 米", "方圆 1600 米"}, {}, {}, {"关闭", "自然", "浓郁"}, {"关闭（仅烟花声）", "开启（录像混入环境声）"}, {}, Density.names
   };
-  static int[] def = {0, 1, 1, 0, 1, 1, 2, 0, 0, 0, 0, 2, 2, 4, 0, 4, 0, 0, 0, 0, 0};
+  static int[] def = {0, 1, 1, 0, 1, 1, 2, 0, 0, 0, 0, 2, 2, 4, 0, 4, 0, 0, 0, 0, 0, Density.DEFAULT};
 
   static int[] load(Context c) {
     int[] a = def.clone();
@@ -135,6 +135,10 @@ public class Options extends Activity {
     TextView back = row("‹   选择花型", 22, -1);
     back.setOnClickListener(v -> dialog.dismiss());
     root.addView(back);
+    TextView useHint=row("短按选中或取消 · 长按查看动态预览及说明",14,0xffffce92);
+    useHint.setBackground(bg(0xff1b263b,dp(12)));
+    useHint.setPadding(dp(10),dp(10),dp(10),dp(10));
+    root.addView(useHint);
     long[] draft = {Flowers.mask(a)};
     if (a[0] > 0 && a[0] < Flowers.names.length) draft[0] = Flowers.bit(a[0]);
     LinearLayout bar = new LinearLayout(this);
@@ -347,11 +351,12 @@ public class Options extends Activity {
     check.setOnClickListener(v -> Updates.check(this, true));
     box.addView(check);
     box.addView(row("烟花秀是原创实时模拟，不包含原视频或原配乐。麦克风默认关闭，只在点火录像期间录制环境音，请勿未经他人同意录音；建议佩戴耳机避免扬声器声音重复收录。",14,0xffaeb7cb));
+    box.addView(row("烟花密集度控制同一波烟花的数量，燃放节奏控制每波间隔。满天模式建议先使用 1 倍或超广角，手机负载过高时调低密集度。",14,0xffaeb7cb));
     box.addView(row("半径以你为中心。选「盛典」看远近多层齐放。主花距离不能超过半径，固定仰角时按高度计算，其他烟花分布在不同高度。", 14, 0xffaeb7cb));
     int[] a = load(this); currentOptions=a;
     Runnable[] rows = new Runnable[a.length];
     Runnable refresh = () -> {for(Runnable r:rows) if(r!=null) r.run();}; refreshOptions=refresh;
-    for (int i : new int[] {20, 0, 18, 19, 15, 13, 1, 12, 14, 11, 2, 3, 4, 5, 6, 7, 8, 9, 10}) {
+    for (int i : new int[] {20, 0, 21, 18, 19, 15, 13, 1, 12, 14, 11, 2, 3, 4, 5, 6, 7, 8, 9, 10}) {
       final int j = i;
       TextView t = row("", 17, -1);
       if (i >= 12) t.setTextSize(16);
