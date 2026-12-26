@@ -8,6 +8,10 @@ import java.util.*;
 class Show {
   final FloatBuffer points =
       ByteBuffer.allocateDirect(70000 * 32).order(ByteOrder.nativeOrder()).asFloatBuffer();
+  final FloatBuffer smokePoints=ByteBuffer.allocateDirect(4096*32).order(ByteOrder.nativeOrder()).asFloatBuffer();
+  int smokeCount;
+  final int smokeMode;
+  final Presets.Profile profile;
   final Random random = new Random();
   final ArrayList<Shell> shells = new ArrayList<>();
   final int[] opt;
@@ -59,6 +63,7 @@ class Show {
 
   Show(int[] o, float[] rotation, Sound s) {
     opt = o;
+    smokeMode=Presets.smoke(o); profile=Presets.active(o);
     bag = o[0] == CUSTOM ? new Bag(mask(o) == 0 ? 1 : mask(o)) : null;
     field = field(o);
     height = HEIGHT[o[11]] - 1.5f;
@@ -304,22 +309,6 @@ class Show {
       float flash = scale * transmission * (float) Math.exp(-13 * t);
       dot(x, y, z, 168 * scale, 0xffc18d, .83f * flash, 1);
       dot(x, y, z, 35 * scale, 0xffefc9, 4 * flash, 1);
-      // Volumes of residual smoke scatter light from subsequent shells.
-      float fog = scale * transmission * (.027f + .092f * illumination) * (1 - t / 5.8f);
-      for (int i = 0; i < 44; i++) {
-        int j = ((i * 67) % n) * 5;
-        float l = .11f + .38f * (1 - (float) Math.exp(-1.25 * t)),
-            s = star[j + 4],
-            drift = (wind + 1.6f) * t;
-        dot(
-            x + star[j] * l + drift * origin[0],
-            y + star[j + 1] * l + drift * origin[3],
-            z + star[j + 2] * l + drift * origin[6] + t * 1.4f,
-            23 + 25 * s + t * 7,
-            col,
-            fog * (.5f + s),
-            1);
-      }
       boolean willow = longTail(type);
       int ideal = (int) ((willow ? 39 : 23) * tail);
       int count = Math.min(ideal, maxTrail);
@@ -477,6 +466,100 @@ class Show {
     }
   }
 
+  /** A separate, alpha-composited layer; softly illuminated, lingering world-space clouds. */
+  void cloud(float x,float y,float z,float size,int color,float opacity,float seed) {
+    if(opacity<.003f||smokePoints.remaining()<8) return;
+    float depth=-(m[2]*x+m[5]*y+m[8]*z);
+    if(depth<5)return;
+    float a=fx*(m[0]*x+m[3]*y+m[6]*z)/depth;
+    float b=fy*(m[1]*x+m[4]*y+m[7]*z)/depth;
+    float r=Math.min(.9f,size*Math.abs(fx)/depth);
+    if(Math.abs(a)>1+r||Math.abs(b)>1+r)return;
+    smokePoints.put(a).put(b).put(r).put((color>>16&255)/255f).put((color>>8&255)/255f)
+      .put((color&255)/255f).put(opacity).put(seed);
+  }
+  float smokeLife(){return smokeMode==2?16f:10f;}
+  void drawSmoke(Shell h,float now) {
+    float age=now-h.time;
+    if(smokeMode==0 || age<-.8f || age>smokeLife())return;
+    float dusk=Math.max(0,age);
+    float drift=(wind==0?1.2f:wind)*dusk;
+    float decay=(float)Math.exp(-dusk/(smokeMode==2?7f:4f));
+    int n=h.scale<.5?10:24;
+    float opacity=(smokeMode==2?.13f:.077f)*decay*h.transmission*Math.min(1,h.scale+.25f);
+    float lit=Math.min(1,illumination*.85f+(float)Math.exp(-dusk*3)*.58f);
+    int neutral=86+(int)(lit*94);
+    int red=Math.min(255,neutral+(int)((h.col>>16&255)*lit*.18f));
+    int green=Math.min(255,neutral+(int)((h.col>>8&255)*lit*.13f));
+    int blue=Math.min(255,neutral+(int)((h.col&255)*lit*.16f));
+    int color=red<<16|green<<8|blue;
+    for(int i=0;i<n;i++){
+      int j=((i*67)%h.n)*5; float seed=h.star[j+4];
+      float spread=(.12f+.48f*(1-(float)Math.exp(-dusk*.85f)))*(age<0?.15f:1);
+      float size=(14+seed*17+dusk*3.1f)*Math.max(.55f,h.scale);
+      cloud(h.x+h.star[j]*spread+drift*origin[0],h.y+h.star[j+1]*spread+drift*origin[3],
+        h.z+h.star[j+2]*spread+dusk*2.2f,size,color,opacity*(.55f+seed*.65f),seed);
+    }
+  }
+
+  // The Midsummer reference opens with colored plumes. Purely visual, drifting volumes.
+  void colorMist(float t){
+    if(smokeMode==0||opt.length<=Presets.PRESET||opt[Presets.PRESET]!=5||t>13)return;
+    int[] palette={0xe54e66,0xffcc63,0x4ea8d6,0x72bc82,0xc87bbd};
+    float range=Math.min(field==0?dist:field,Math.max(100,dist));
+    for(int i=0;i<11;i++){
+      double bearing=heading+(i-5)*.09;
+      float baseX=(float)Math.sin(bearing)*range,baseY=(float)Math.cos(bearing)*range;
+      for(int p=0;p<22;p++){
+        float a=t-p*.20f-i*.04f;
+        if(a<0||a>9)continue;
+        float seed=(float)((i*31+p*17)%97)/97f;
+        float spread=2+2.8f*a;
+        cloud(baseX+(float)Math.sin(seed*45+a*.7)*spread+(wind+1.0f)*a*origin[0],
+          baseY+(float)Math.cos(seed*32+a*.8)*spread+(wind+1.0f)*a*origin[3],
+          2+a*9+(seed-.5f)*spread,10+3.5f*a,palette[i%palette.length],
+          (smokeMode==2?.28f:.18f)*(float)Math.exp(-a*.31f),seed);
+      }
+    }
+  }
+  // Virtual choreography; no physical fireworks or launch apparatus are controlled.
+  void themed(float t,float period) {
+    int mode=profile.pattern;
+    float bound=field==0?Math.max(120,dist):field;
+    float range=Math.min(bound,Math.max(80,dist));
+    boolean finale=wave%4==3;
+    if(mode==5){
+      shells.add(new Shell(t,0,0,heading,range));
+      if(finale) shells.add(new Shell(t+period*.46f,0,-height*.13f,heading,range*.95f,.75f));
+      return;
+    }
+    if(mode==2){
+      int count=finale?12:8;
+      for(int i=0;i<count;i++){
+        double a=i*2*Math.PI/count;
+        double bearing=heading+Math.sin(a)*.32;
+        float level=height*(-.18f+.34f*(float)Math.cos(a));
+        shells.add(new Shell(t+i*.09f,0,level,bearing,range,.45f));
+      }
+      shells.add(new Shell(t+period*.52f,0,0,heading,range,.82f));
+      return;
+    }
+    int count=mode==3?9:mode==4?7:finale?11:7;
+    double span=mode==4?.36:coverage>=2?1.55:coverage==1?1.05:.72;
+    for(int i=0;i<count;i++){
+      float u=2f*i/(count-1)-1;
+      double bearing=heading+u*span*.5;
+      float scale=mode==3?.57f:mode==4?.50f+.43f*(1-Math.abs(u)): .60f+.40f*(1-Math.abs(u));
+      float level=mode==3?height*(.08f-.17f*Math.abs(u)):mode==4?height*(.40f-.66f*Math.abs(u)):height*(.15f-.43f*Math.abs(u));
+      float at=t+(mode==3?.08f*i:mode==4?.19f*i:.48f*Math.abs(u))+(finale?0:.12f*rand());
+      shells.add(new Shell(at,0,level,bearing,range,scale));
+      if(mode==1 && finale || mode==4 && i%2==0){
+        float far=Math.min(bound,range*1.45f);
+        shells.add(new Shell(at+.45f,0,-height*.58f,bearing,far,.42f));
+      }
+    }
+  }
+
   // Stratify ground positions so every sector gets depth, even on the first wave.
   void district(float t, float period) {
     int sectors = new int[] {1, 3, 6, 12, 12}[coverage];
@@ -525,13 +608,15 @@ class Show {
 
   int frame(float t, float[] rotation, float horizontal, float vertical) {
     points.clear();
+    smokePoints.clear();
     m = rotation;
     fx = horizontal;
     fy = vertical;
     if (t >= next) {
       int n = new int[] {1, 3, 6}[opt[1]];
       float period = new float[] {6.2f, 4.25f, 3.35f}[opt[4]];
-      if (field > 0) district(t, period);
+      if(profile!=null&&profile.pattern!=0) themed(t,period);
+      else if (field > 0) district(t, period);
       else if (coverage == 0) {
         for (int i = 0; i < n; i++) {
           float side =
@@ -582,16 +667,18 @@ class Show {
         illumination =
             Math.max(
                 illumination, s.transmission * s.scale * (float) Math.exp(-3.7 * (t - s.time)));
+    if(smokeMode>0){for(Shell s:shells) drawSmoke(s,t);colorMist(t);}
     for (Shell s : shells)
       if (t >= s.time && t - s.time < s.life * 1.13f && s.visible()) active += s.n;
     maxTrail = Math.max(2, 51500 / Math.max(1, active) - 3);
     for (Iterator<Shell> it = shells.iterator(); it.hasNext(); ) {
       Shell s = it.next();
-      if (t - s.time > Math.max(5.8, s.distance / 343 + s.crackDelay + .25)) it.remove();
+      if (t - s.time > Math.max(smokeMode==0?5.8:smokeLife(), s.distance / 343 + s.crackDelay + .25)) it.remove();
       else s.draw(t);
     }
     int n = points.position() / 8;
     points.flip();
+    smokeCount=smokePoints.position()/8; smokePoints.flip();
     return n;
   }
 }

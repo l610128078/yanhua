@@ -76,13 +76,13 @@ class Sound extends Mix {
       }
   }
 
-  void encode(File target, long us) throws Exception {
+  void encode(File target, long us, File ambient) throws Exception {
     MediaFormat f = MediaFormat.createAudioFormat("audio/mp4a-latm", RATE, 2);
     f.setInteger(MediaFormat.KEY_AAC_PROFILE, 2);
     f.setInteger(MediaFormat.KEY_BIT_RATE, 192000);
     MediaCodec c = MediaCodec.createEncoderByType("audio/mp4a-latm");
     MediaMuxer mux = new MediaMuxer(target.getPath(), 0);
-    try {
+    try (InputStream mic=ambient==null?null:new BufferedInputStream(new FileInputStream(ambient))) {
       c.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
       c.start();
       MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
@@ -98,6 +98,7 @@ class Sound extends Mix {
           b.order(ByteOrder.nativeOrder());
           int n = Math.min(Math.min(1024, b.remaining() / 4), end - pos);
           render(pos, n, block);
+          MicMix.add(mic,block,n);
           b.asShortBuffer().put(block, 0, n * 2);
           done = n == 0;
           c.queueInputBuffer(in, 0, n * 4, pos * 1000000L / RATE, done ? 4 : 0);

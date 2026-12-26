@@ -17,8 +17,13 @@ class Movie {
   int track = -1;
   long base = -1, last = -1;
   Sound audio;
+  MicCapture mic;
+  final Context context;
+  final boolean micRequested;
+  boolean micStarted;
 
-  Movie(Context ctx, int w, int h) throws Exception {
+  Movie(Context ctx, int w, int h, boolean ambient) throws Exception {
+    context=ctx.getApplicationContext(); micRequested=ambient;
     file = File.createTempFile("sky", ".mp4", ctx.getCacheDir());
     try {
       audio = new Sound(ctx);
@@ -39,6 +44,15 @@ class Movie {
       throw e;
     }
   }
+
+  boolean startMic(){
+    if(!micRequested)return false;
+    if(context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=0)return false;
+    try{mic=new MicCapture(context);micStarted=mic.start();return micStarted;}
+    catch(IOException e){android.util.Log.w("Sky","Unable to prepare ambient recording",e);return false;}
+  }
+  boolean ambientCaptured(){return mic!=null&&mic.available();}
+  void cleanup(){file.delete();if(mic!=null)mic.file.delete();}
 
   void drain(boolean end) throws Exception {
     if (end) encoder.signalEndOfInputStream();
@@ -65,6 +79,7 @@ class Movie {
 
   void finish() throws Exception {
     try {
+      if(mic!=null)mic.stop();
       drain(true);
       if (last < 0) throw new IOException();
       mux.stop();
@@ -74,6 +89,7 @@ class Movie {
   }
 
   void release() {
+    if(mic!=null)mic.stop();
     if (audio != null) audio.close();
     if (surface != null) surface.release();
     if (encoder != null) encoder.release();
@@ -90,7 +106,7 @@ class Movie {
     Uri uri = null;
     MediaExtractor video = new MediaExtractor(), sound = new MediaExtractor();
     try {
-      audio.encode(a, last + 33333);
+      audio.encode(a, last + 33333, ambientCaptured()?mic.file:null);
       video.setDataSource(file.getPath());
       sound.setDataSource(a.getPath());
       video.selectTrack(0);

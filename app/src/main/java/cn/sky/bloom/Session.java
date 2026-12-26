@@ -272,6 +272,7 @@ class Session implements SensorEventListener {
       if (movie != null) {
         if (start == 0) {
           start = now;
+          if(movie.micRequested && !movie.startMic()) ui.runOnUiThread(()->android.widget.Toast.makeText(ui,"麦克风不可用，将仅录制烟花音效",android.widget.Toast.LENGTH_LONG).show());
           show = new Show(settings, pose, movie.audio);
         }
         n =
@@ -305,7 +306,7 @@ class Session implements SensorEventListener {
             return;
           }
           try {
-            movie = new Movie(ui, lens.vw, lens.vh);
+            movie = new Movie(ui, lens.vw, lens.vh, settings[Presets.MIC]==1);
             lens.record = lens.window(movie.surface);
             start = 0;
             ui.update(this, 1, "");
@@ -320,7 +321,7 @@ class Session implements SensorEventListener {
   void discard() {
     if (movie != null) {
       movie.release();
-      movie.file.delete();
+      movie.cleanup();
       movie = null;
     }
   }
@@ -335,7 +336,7 @@ class Session implements SensorEventListener {
       m.finish();
       ui.runOnUiThread(() -> ui.ask(m));
     } catch (Exception e) {
-      m.file.delete();
+      m.cleanup();
       ui.update(this, 0, "未录到有效画面，请重试");
       Log.e("Sky", "end", e);
     }

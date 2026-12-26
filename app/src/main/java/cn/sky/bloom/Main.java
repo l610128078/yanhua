@@ -134,7 +134,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 
   void ask(Movie m) {
     if (isFinishing() || isDestroyed()) {
-      m.file.delete();
+      m.cleanup();
       return;
     }
     busy = true;
@@ -144,12 +144,12 @@ public class Main extends Activity implements SurfaceHolder.Callback {
     status.setText("录制完成");
     new AlertDialog.Builder(this)
         .setTitle("保存这段烟花视频？")
-        .setMessage("包含相机画面和烟花音效，不含操作按钮与环境录音。")
+        .setMessage(m.ambientCaptured()?"包含相机画面、烟花音效和麦克风环境录音，不含操作按钮。":"包含相机画面和烟花音效，不含环境录音或操作按钮。")
         .setCancelable(false)
         .setNegativeButton(
             "放弃",
             (d, i) -> {
-              m.file.delete();
+              m.cleanup();
               reset("已放弃视频");
             })
         .setPositiveButton(
@@ -160,7 +160,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
                       () -> {
                         try {
                           m.save(this);
-                          m.file.delete();
+                          m.cleanup();
                           runOnUiThread(() -> reset("已保存到相册 · SkyBloom"));
                         } catch (Exception e) {
                           android.util.Log.e("Sky", "save", e);

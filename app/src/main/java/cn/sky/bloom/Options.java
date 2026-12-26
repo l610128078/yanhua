@@ -11,7 +11,7 @@ import android.widget.*;
 public class Options extends Activity {
   static String[] labels = {
     "花型", "编排", "主花距离", "配色", "燃放节奏", "拖尾", "音效", "风向", "取景", "方向校正", "镜像", "绽放直径", "火星粗细", "方位",
-    "主花仰角", "燃放半径"
+    "主花仰角", "燃放半径", "", "", "真实烟雾", "麦克风录音", "烟花秀"
   };
   static String[][] choices = {
     Flowers.names,
@@ -29,14 +29,20 @@ public class Options extends Activity {
     {"纤细 · 0.90×", "原版 · 1.00×", "自然 · 1.35×", "丰厚 · 1.60×", "浓烈 · 1.85×"},
     {"正前方", "90° 扇形", "180° 半环", "360° 环绕", "360° 环绕＋头顶"},
     {"随距离自动", "60° 高空", "75° 近顶", "90° 正上方"},
-    {"关闭 · 仅主花编排", "方圆 300 米", "方圆 500 米", "方圆 800 米", "方圆 1200 米", "方圆 1600 米"}
+    {"关闭 · 仅主花编排", "方圆 300 米", "方圆 500 米", "方圆 800 米", "方圆 1200 米", "方圆 1600 米"}, {}, {}, {"关闭", "自然", "浓郁"}, {"关闭（仅烟花声）", "开启（录像混入环境声）"}, {}
   };
-  static int[] def = {0, 1, 1, 0, 1, 1, 2, 0, 0, 0, 0, 2, 2, 4, 0, 4, 0, 0};
+  static int[] def = {0, 1, 1, 0, 1, 1, 2, 0, 0, 0, 0, 2, 2, 4, 0, 4, 0, 0, 0, 0, 0};
 
   static int[] load(Context c) {
     int[] a = def.clone();
     for (int i = 0; i < a.length; i++)
       a[i] = c.getSharedPreferences("show", 0).getInt("k" + i, a[i]);
+    for (int i=1;i<a.length;i++) {
+      if(i==16||i==17||i==Presets.PRESET) continue;
+      if(a[i]<0||a[i]>=choices[i].length) a[i]=def[i];
+    }
+    if(a[0]<0||a[0]>=Flowers.names.length+Flowers.group.length&&a[0]!=Flowers.CUSTOM) a[0]=0;
+    if(a[Presets.PRESET]<0||a[Presets.PRESET]>Presets.all.length) a[Presets.PRESET]=0;
     if (a[0] == Flowers.CUSTOM && Flowers.mask(a) == 0) a[0] = 0;
     return a;
   }
@@ -65,6 +71,22 @@ public class Options extends Activity {
   static String[] items(int j, int[] a) {
     if (j == 1 && a[15] > 0) return new String[] {"疏朗", "热闹", "盛典"};
     return choices[j];
+  }
+
+  void saveAll(int[] a) {
+    SharedPreferences.Editor e=getSharedPreferences("show",0).edit();
+    for(int i=0;i<a.length;i++) e.putInt("k"+i,a[i]);
+    e.apply();
+  }
+
+  void showPicker(int[] a,Runnable refresh) {
+    String[] names=new String[Presets.all.length+1];
+    names[0]="自定义 · 保留当前配置";
+    for(int i=0;i<Presets.all.length;i++) names[i+1]=Presets.all[i].name+"\n"+Presets.all[i].desc;
+    new AlertDialog.Builder(this).setTitle("烟花秀 · 一键主题配置（原创模拟）")
+      .setSingleChoiceItems(names,a[Presets.PRESET],(d,k)->{
+        Presets.apply(a,k); saveAll(a); refresh.run(); d.dismiss();
+      }).setNegativeButton("取消",null).show();
   }
 
   void picker(int[] a, Runnable refresh) {
@@ -121,11 +143,13 @@ public class Options extends Activity {
         v -> {
           if (draft[0] == 0) return;
           Flowers.save(a, draft[0]);
+          a[Presets.PRESET]=0;
           getSharedPreferences("show", 0)
               .edit()
               .putInt("k0", a[0])
               .putInt("k16", a[16])
               .putInt("k17", a[17])
+              .putInt("k20",0)
               .apply();
           refresh.run();
           dialog.dismiss();
@@ -138,7 +162,7 @@ public class Options extends Activity {
     View.OnClickListener choose =
         v -> {
           a[0] = (int) v.getTag();
-          getSharedPreferences("show", 0).edit().putInt("k0", a[0]).apply();
+          a[Presets.PRESET]=0; saveAll(a);
           refresh.run();
           dialog.dismiss();
         };
@@ -228,6 +252,17 @@ public class Options extends Activity {
     dialog.show();
   }
 
+  int[] currentOptions;
+  Runnable refreshOptions;
+  @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
+    super.onRequestPermissionsResult(request,permissions,results);
+    if(request==19 && (results.length==0||results[0]!=0)){
+      if(currentOptions!=null){currentOptions[Presets.MIC]=0;saveAll(currentOptions);}
+      if(refreshOptions!=null)refreshOptions.run();
+      Toast.makeText(this,"未授权麦克风，仍可录制烟花音效",Toast.LENGTH_LONG).show();
+    }
+  }
+
   public void onCreate(Bundle b) {
     super.onCreate(b);
     ScrollView scroll = new ScrollView(this);
@@ -272,10 +307,12 @@ public class Options extends Activity {
     check.setBackground(bg(0xff273450, dp(16)));
     check.setOnClickListener(v -> Updates.check(this, true));
     box.addView(check);
+    box.addView(row("烟花秀是原创实时模拟，不包含原视频或原配乐。麦克风默认关闭，只在点火录像期间录制环境音，请勿未经他人同意录音；建议佩戴耳机避免扬声器声音重复收录。",14,0xffaeb7cb));
     box.addView(row("半径以你为中心。选「盛典」看远近多层齐放。主花距离不能超过半径，固定仰角时按高度计算，其他烟花分布在不同高度。", 14, 0xffaeb7cb));
-    int[] a = load(this);
+    int[] a = load(this); currentOptions=a;
     Runnable[] rows = new Runnable[a.length];
-    for (int i : new int[] {0, 15, 13, 1, 12, 14, 11, 2, 3, 4, 5, 6, 7, 8, 9, 10}) {
+    Runnable refresh = () -> {for(Runnable r:rows) if(r!=null) r.run();}; refreshOptions=refresh;
+    for (int i : new int[] {20, 0, 18, 19, 15, 13, 1, 12, 14, 11, 2, 3, 4, 5, 6, 7, 8, 9, 10}) {
       final int j = i;
       TextView t = row("", 17, -1);
       if (i >= 12) t.setTextSize(16);
@@ -285,7 +322,7 @@ public class Options extends Activity {
       box.addView(t, p);
       rows[j] =
           () -> {
-            String value = j == 0 ? Flowers.label(a[0]) : items(j, a)[a[j]];
+            String value = j == 20 ? (Presets.active(a)==null?"自定义":Presets.active(a).name) : j == 0 ? Flowers.label(a[0]) : items(j, a)[a[j]];
             if (j == 0 && a[0] == Flowers.CUSTOM) {
               long selected = Flowers.mask(a);
               value =
@@ -301,8 +338,9 @@ public class Options extends Activity {
             t.setText(labels[j] + "　 " + value + (t.isEnabled() ? "  ›" : ""));
           };
       rows[j].run();
+      if(j==Presets.PRESET){ t.setOnClickListener(v->showPicker(a,refresh)); continue; }
       if (j == 0) {
-        t.setOnClickListener(v -> picker(a, rows[0]));
+        t.setOnClickListener(v -> picker(a, refresh));
         continue;
       }
       t.setOnClickListener(
@@ -314,9 +352,12 @@ public class Options extends Activity {
                       a[j],
                       (d, k) -> {
                         a[j] = k;
-                        getSharedPreferences("show", 0).edit().putInt("k" + j, k).apply();
-                        for (Runnable row : rows) row.run();
+                        if(Presets.affects(j)) a[Presets.PRESET]=0;
+                        saveAll(a);
+                        refresh.run();
                         d.dismiss();
+                        if(j==Presets.MIC && k==1 && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=0)
+                          requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},19);
                       })
                   .show());
     }

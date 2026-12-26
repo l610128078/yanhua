@@ -13,7 +13,7 @@ class Lens {
   EGLContext context;
   EGLConfig config;
   EGLSurface screen, record;
-  int camera, lights, texture, width, height, vw, vh;
+  int camera, lights, clouds, texture, width, height, vw, vh;
   SurfaceTexture image;
   Surface input;
   float[] matrix = new float[16];
@@ -116,6 +116,9 @@ class Lens {
                 + " h=clamp(dot(d,axis)/max(dot(axis,axis),.0002),-1.,1.);d-=axis*h;float"
                 + " r=dot(d,d);float"
                 + " l=mix(exp(-3.1*r),exp(-5.5*r),fog)*max(0.,1.-r);gl_FragColor=vec4(c*l,1.);}");
+    clouds=program(
+      "attribute vec3 a;attribute vec3 rgb;attribute vec2 delta;uniform float w;varying vec3 c;varying vec2 v;void main(){gl_Position=vec4(a.xy,0.,1.);gl_PointSize=clamp(a.z*w,2.,400.);c=rgb;v=delta;}",
+      "precision mediump float;varying vec3 c;varying vec2 v;void main(){vec2 d=2.*gl_PointCoord-1.;float r=dot(d,d);float noise=.72+.14*sin(d.x*10.+v.y*15.)*sin(d.y*13.-v.y*8.)+.14*cos((d.x+d.y)*16.);float a=max(0.,1.-r);gl_FragColor=vec4(c,v.x*a*a*noise);}");
     glGenTextures(1, tmp, 0);
     texture = tmp[0];
     int ext = GLES11Ext.GL_TEXTURE_EXTERNAL_OES;
@@ -154,6 +157,15 @@ class Lens {
     glUniformMatrix4fv(glGetUniformLocation(camera, "m"), 1, false, matrix, 0);
     attr(camera, "a", quad, 0, 4, 16);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    if(show!=null&&show.smokeCount>0){
+      glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+      glUseProgram(clouds);
+      glUniform1f(glGetUniformLocation(clouds,"w"),w*.5f);
+      attr(clouds,"a",show.smokePoints,0,3,32);
+      attr(clouds,"rgb",show.smokePoints,3,3,32);
+      attr(clouds,"delta",show.smokePoints,6,2,32);
+      glDrawArrays(GL_POINTS,0,show.smokeCount);
+    }
     if (n > 0) {
       glEnable(GL_BLEND);
       glBlendFunc(GL_ONE, GL_ONE);
