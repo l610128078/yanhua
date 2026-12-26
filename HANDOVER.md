@@ -1,6 +1,6 @@
 # 天幕烟花 Android 开发交接
 
-基线为 [l610128078/yanhua](https://github.com/l610128078/yanhua) 的 [v1.2 源码导入提交](https://github.com/l610128078/yanhua/commit/5880a6c32c199e9bf775ad2171304bc330e02bdc)。后续工程配置和交接文档以 main 为准。应用包名 cn.sky.bloom，v1.8.4 候选版，versionCode 14，最低 API 29，目标 API 35。项目无服务器、无账号体系，不依赖其他项目。
+基线为 [l610128078/yanhua](https://github.com/l610128078/yanhua) 的 [v1.2 源码导入提交](https://github.com/l610128078/yanhua/commit/5880a6c32c199e9bf775ad2171304bc330e02bdc)。后续工程配置和交接文档以 main 为准。应用包名 cn.sky.bloom，v1.8.4 正式版，versionCode 14，最低 API 29，目标 API 35。项目无服务器、无账号体系，不依赖其他项目。
 
 ## 接手后先做什么
 
@@ -23,9 +23,8 @@
 ```bash
 git clone https://github.com/l610128078/yanhua.git
 cd yanhua
-git fetch origin dev/v1.8.4
-git switch --track origin/dev/v1.8.4
-# 如需验证正式版而非候选版，则切换到 main。
+git switch main
+git pull --ff-only
 git switch -c fix/camera-check
 bash scripts/check.sh
 ./gradlew --no-daemon :app:assembleDebug
@@ -160,7 +159,7 @@ Show.district 按方位划分 1、3、6 或 12 区。每轮在各区按距离分
 - MicCapture / MicMix：默认不启动，权限不足自动回退。首次有效帧开始本地单声道 PCM 捕获，停止时关闭麦克风，AAC 导出叠加到原双声道；保存或放弃清理缓存。不同 Android 音频驱动的启动时间、回声消除与音量仍需真机实测。
 - 仲夏花火夜预设参考 B 站 BV1JQuZzKEJX 的公开页面描述及开头的彩烟视觉，不是逐段精确复刻；不包含原视频或音乐。
 - 自动测试：21 个主题配置、烟雾粒子投影及预算、烟雾关闭、环境声 PCM 混合和限幅。构建成功，APK 证书与 1.7.1 相同。仍需真机检查授权拒绝/撤销、前后台切换、麦克风音画同步、180 秒长录制、高密度烟雾性能、覆盖安装。
-- 候选版已签名，正式更新清单仍指向 1.7.1。发布时在 main 同步 update.properties、签名 APK 与校验摘要。
+- 1.8.0、1.8.2、1.8.3 与 1.8.4 已正式发布；当前 main 更新清单为 1.8.4。发布新版本前应核对签名、版本号和 APK SHA-256。
 
 
 ## v1.8.1 真实性校准
@@ -187,3 +186,7 @@ Show.district 按方位划分 1、3、6 或 12 区。每轮在各区按距离分
 - Show.Shell 在各音效实际到达时采样观众朝向，按斜距传播、衰减并按密集度平衡音量；音轨仍通过同一 Mix 进入录像。FlowerAudition 在长按预览的试听按钮主动播放一次，离开页面停止；不使用麦克风。
 - 高密度的远处花团增加完整绽放、适当抬高低空以外层次，主题预设也采用选定半径远近分布；仍按真实方位和透视缩小远景。模型中远景花团数量和低角度可见数量均有测试，全景极密的真机帧率需检验。
 - AudioComparison 可导出6种代表花型的试听对比；不包含任何原演出音乐。48种音效均通过波形差异与传播时序测试。现场听感与手机音频驱动尚待真机验证。
+
+
+## 许可证
+软件按 PolyForm Noncommercial 1.0.0 许可；原创文档、演示素材按 CC BY-NC 4.0。二创须保留 NOTICE 中作者署名，禁止商业使用（另行取得授权除外）。第三方文件按自己的原许可，详见 THIRD_PARTY_NOTICES.md。
