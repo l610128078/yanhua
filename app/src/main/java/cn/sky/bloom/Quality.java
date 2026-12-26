@@ -3,7 +3,7 @@ package cn.sky.bloom;
 /** Independent render quality/LOD; never changes the spatial/time scheduling of bursts. */
 final class Quality {
   static final int KEY=23, LOW=0, STANDARD=1, HIGH=2;
-  static final String[] names={"省电 · 低负载","标准 · 原画质","高画质 · 精细光迹"};
+  static final String[] names={"省电","标准","高画质"};
 
   static int level(int[] options) {
     return options.length>KEY && options[KEY]>=LOW && options[KEY]<=HIGH ? options[KEY] : STANDARD;

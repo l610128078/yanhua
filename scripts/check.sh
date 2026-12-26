@@ -25,3 +25,4 @@ java -cp out/check cn.sky.bloom.CityDensityCheck
 java -cp out/check cn.sky.bloom.ViewControlCheck
 java -cp out/check cn.sky.bloom.ScreenLayoutCheck
 java -cp out/check cn.sky.bloom.QualityCheck
+java -cp out/check cn.sky.bloom.BottomDockCheck

@@ -88,8 +88,8 @@ final class Updates {
   }
 
   static void browserDownload(Activity a, Release r) {
-    new AlertDialog.Builder(a).setTitle("手动浏览器下载")
-        .setMessage("以下是官方文件及 CDN 备用线路。浏览器下载不经过本应用的完整性检查，请核对 SHA-256 后再按系统提示安装。\n\n" + r.sha256)
+    new AlertDialog.Builder(a).setTitle("用浏览器下载")
+        .setMessage("可以选择官方地址或备用线路。浏览器下载的文件不会由本应用校验，请核对以下 SHA-256 后再安装。\n\n" + r.sha256)
         .setItems(new String[]{"GitHub 官方", "CDN 加速"}, (d, w) ->
             open(a, w == 0 ? r.asset() : UpdateNetwork.cdn(UpdateNetwork.CDN[0], "v" + r.name, "downloads/" + r.apk())))
         .setNegativeButton("取消", null).show();
@@ -98,7 +98,7 @@ final class Updates {
   static void install(Activity a, File file, Release r) {
     if (!a.getPackageManager().canRequestPackageInstalls()) {
       new AlertDialog.Builder(a).setTitle("允许安装应用更新")
-          .setMessage("安装包已校验通过。Android 需要允许天幕烟花安装更新；回到本应用后再点击直接下载即可继续，无需重下。")
+          .setMessage("安装包已验证。请在系统设置中允许天幕烟花安装应用，然后回来点击直接下载，不用重新下载。")
           .setPositiveButton("前往设置", (d,w) -> {
             try { a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:" + a.getPackageName()))); }
@@ -120,7 +120,7 @@ final class Updates {
     AtomicBoolean cancel = new AtomicBoolean();
     ProgressDialog dialog = new ProgressDialog(a);
     dialog.setTitle("下载并校验 v" + r.name);
-    dialog.setMessage("准备连接，官方线路失败会自动切换 CDN…");
+    dialog.setMessage("正在连接，连不上会自动换备用线路…");
     dialog.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
     dialog.setIndeterminate(true);
     dialog.setCancelable(false);
@@ -161,13 +161,13 @@ final class Updates {
         if (cancel.get()) { toast(a, "已取消更新下载"); return; }
         if (source == null) {
           new AlertDialog.Builder(a).setTitle("下载或安全校验失败")
-              .setMessage("已尝试官方及备用 CDN 线路。未通过完整性校验的安装包不会安装；请检查网络后重试。")
+              .setMessage("官方和备用线路都试过了。未通过验证的安装包不会安装，请检查网络后再试。")
               .setPositiveButton("重试", (d,w) -> download(a, r))
               .setNeutralButton("浏览器下载", (d,w) -> browserDownload(a, r))
               .setNegativeButton("稍后", null).show();
         } else {
           new AlertDialog.Builder(a).setTitle("下载完成，已通过安全校验")
-              .setMessage("线路：" + source + "\n已验证 APK SHA-256、原作者证书、包名与版本。安装由 Android 系统确认，不会自动安装。")
+              .setMessage("线路：" + source + "\n已核对 SHA-256、签名证书、包名和版本。请按系统提示确认安装，不会自动安装。")
               .setPositiveButton("安装", (d,w) -> install(a, verified, r))
               .setNegativeButton("稍后", null).show();
         }
@@ -193,7 +193,7 @@ final class Updates {
       if (manual) toast(a, "正在检查，请稍后再试");
       return;
     }
-    if (manual) toast(a, "正在检查 GitHub 更新，必要时切换 CDN…");
+    if (manual) toast(a, "正在检查更新…");
     new Thread(
             () -> {
               Release result;
@@ -211,7 +211,7 @@ final class Updates {
                       if (manual && available(a))
                         new AlertDialog.Builder(a)
                             .setTitle("检查更新失败")
-                            .setMessage("未能从 GitHub 或备用 CDN 安全读取版本信息，请检查网络后重试。")
+                            .setMessage("暂时无法读取可信的版本信息，请检查网络后重试。")
                             .setPositiveButton("重试", (d, w) -> check(a, true))
                             .setNeutralButton(
                                 "打开仓库", (d, w) -> open(a, Release.WEB + "tree/main/downloads"))
@@ -234,7 +234,7 @@ final class Updates {
                                   + r.name
                                   + "\n\n本次更新\n"
                                   + r.notes
-                                  + "\n\n直接下载会自动切换备用 CDN，并校验签名与完整性后交给系统安装。")
+                                  + "\n\n点击直接下载即可自动选择可用线路，验证安装包后由系统提示安装。")
                           .setPositiveButton("直接下载", (d, w) -> download(a, r))
                           .setNeutralButton("浏览器下载", (d, w) -> browserDownload(a, r))
                           .setNegativeButton("稍后", null);
@@ -243,7 +243,7 @@ final class Updates {
                           .setMessage(
                               r.code == local.getLongVersionCode()
                                   ? "本次更新\n" + r.notes
-                                  : "当前版本高于已查询的发布版；CDN 可能有短暂缓存。")
+                                  : "查到的版本号比你手机上的低，可能是备用线路还没同步。")
                           .setPositiveButton("知道了", null);
                     }
                     box.show();

@@ -16,6 +16,39 @@ final class ScreenLayout {
     chipPad=compact?9:16;
     chipText=compact?13:15;
   }
+  /** Lower control dock in dp, including real system-bar/cutout safe insets. */
+  static final class BottomDock {
+    final int center,shutterLeft,shutterGap,shutterSize,shutterBottom,
+        left,right,chipWidth,chipHeight,chipBottom,statusBottom;
+    final boolean stacked;
+    BottomDock(int width,int height,int safeLeft,int safeRight,int safeTop,int safeBottom) {
+      int available=Math.max(1,width-safeLeft-safeRight);
+      ScreenLayout layout=new ScreenLayout(available,Math.max(1,height-safeTop-safeBottom));
+      center=safeLeft+available/2;
+      shutterSize=layout.shutter;
+      shutterLeft=center-shutterSize/2;
+      shutterBottom=safeBottom+layout.bottom;
+      chipHeight=48;
+      shutterGap=8;
+      int capacity=(available-shutterSize-2*layout.side-2*shutterGap)/2;
+      stacked=capacity<48;
+      if(stacked){
+        // Extra-narrow fold split: keep the same two buttons in a compact row
+        // just above the shutter rather than squeezing touch targets below 48dp.
+        chipWidth=Math.max(48,Math.min(78,(available-2*layout.side-shutterGap)/2));
+        left=center-chipWidth-shutterGap/2;
+        right=center+shutterGap/2;
+        chipBottom=shutterBottom+shutterSize+6;
+        statusBottom=chipBottom+chipHeight+6;
+      }else{
+        chipWidth=Math.min(78,capacity);
+        left=shutterLeft-shutterGap-chipWidth;
+        right=shutterLeft+shutterSize+shutterGap;
+        chipBottom=shutterBottom+(shutterSize-chipHeight)/2;
+        statusBottom=shutterBottom+shutterSize+10;
+      }
+    }
+  }
   static int settingsWidth(int widthDp){return Math.min(Math.max(1,widthDp),680);}
   static boolean splitPreview(int widthDp,int heightDp){return widthDp>=500&&widthDp>heightDp*1.15f&&heightDp<620;}
   static int flowerColumns(int widthDp){return widthDp<330?2:widthDp>=750?8:4;}
