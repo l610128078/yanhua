@@ -378,7 +378,7 @@ public class Options extends Activity {
     check.setBackground(bg(0xff273450, dp(16)));
     TextView checkTitle = row("检查更新　 当前 v" + Updates.installed(this).versionName + "  ›", 16, -1);
     checkTitle.setPadding(0, 0, 0, dp(5));
-    TextView checkHelp = row("从 GitHub 查询最新版本和更新说明；不会上传你的照片或视频。", 14, 0xffc5cde2);
+    TextView checkHelp = row("从 GitHub 查询更新，失败自动切换 CDN；安装前安全校验，不上传照片或视频。", 14, 0xffc5cde2);
     checkHelp.setPadding(0, 0, 0, 0);
     check.addView(checkTitle);
     check.addView(checkHelp);

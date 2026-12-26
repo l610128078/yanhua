@@ -193,5 +193,12 @@ Show.district 按方位划分 1、3、6 或 12 区。每轮在各区按距离分
 - 当燃放半径大于零时，编排说明对应疏朗、热闹、盛典；固定主花仰角时，主花距离不可手动调节，并提示恢复方法。密集度与燃放节奏分别说明，麦克风隐私说明内置在对应设置。
 - 通过全部13组自动测试和 Android SDK 编译、原签名验证，并通过 main 保护规则要求的 GitHub Actions verify。v1.8.5 正式 Release 已核对签名 APK、授权文件及 SHA-256；设置卡片与弹窗在不同屏幕尺寸和字体缩放下的显示、选择交互仍需真机验证。
 
+## v1.8.6 更新下载优化
+- UpdateNetwork 仅请求公开仓库的 HTTPS 更新清单、Release 资产及 jsDelivr CDN（cdn、fastly、gcore）上固定版本的同一 APK；不会传输账户、照片、视频、GPS 或访问令牌。拒绝任意域名、HTTP、超限响应与跨信任级别重定向，支持超时切换、进度和取消。在云环境实际下载旧版安装包并确认官方及三节点 SHA-256 一致；未使用中国大陆网络验证。
+- Release 清单在原字段后增加 sha256、signature。SHA256withRSA 签名覆盖固定 UTF-8 格式、版本号、版本名、APK 哈希及解码后的更新说明。发布后一份签名清单保留在 main，旧版仍可识别原字段，新版拒绝不可信的新版本清单。CDN 的 main 分支可能短暂缓存旧版本。
+- 使用已有的原发布密钥在私有环境中运行 `bash scripts/sign-update-manifest.sh /绝对路径/私钥.p12 sky /绝对路径/密码.txt /绝对路径/update.properties /绝对路径/SkyBloom-版本.apk`，脚本验证 APK 哈希与签名证书，成功生成 signature 后再提交清单。**任何私钥和密码不得进入 Git 或 Actions。** 正式发布 APK 后再激活清单；版本 APK 应同时保留在 Git tag 中 downloads/，旧版原始下载及 CDN 路线依赖此文件。
+- Updates 下载至应用私有缓存，校验签名清单、SHA-256、包名、版本及原证书后才原子保存，向系统安装器授予单个 APK 的只读 URI；安装由用户确认。拒绝、取消或截断下载删除临时文件，已验证缓存可用于重试。首次启用安装来源由 Android 系统授权。
+- UpdateNetworkCheck 使用隔离传输替身验证清单与 APK 防篡改、直连超时、CDN 接力、重定向限制、取消、截断及版本限制，实际设备安装流程仍需真机确认。
+
 ## 许可证
 软件按 PolyForm Noncommercial 1.0.0 许可；原创文档、演示素材按 CC BY-NC 4.0。二创须保留 NOTICE 中作者署名，禁止商业使用（另行取得授权除外）。第三方文件按自己的原许可，详见 THIRD_PARTY_NOTICES.md。
