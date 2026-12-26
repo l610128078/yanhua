@@ -60,7 +60,28 @@ class CityDensityCheck {
     ok(mute.audibleCalls==0,"audio-off city must be silent");
     return stats;
   }
+  static void checkWideSmoke(){
+    int[] o=java.util.Arrays.copyOf(DensityCheck.opts(6,4,5),45);
+    o[38]=25;o[39]=1;o[23]=1;
+    float[] pose=Show.upright(0,-.11);
+    for(int mode=1;mode<=2;mode++){
+      o[18]=mode;
+      Show s=new Show(o,pose,null);
+      s.m=pose;s.fx=3*.70f;s.fy=1.38f*.70f;
+      CityLayer city=new CityLayer(s,new java.util.Random(912));
+      ok(s.field==1600&&city.bound==3200,"wide city fixture");
+      for(int i=0;i<=480;i++)city.advance(i*.1f);
+      city.smoke(48);
+      ok(s.smokePoints.position()>0,"burst smoke retained");
+      city.bursts.clear();
+      s.smokePoints.clear();
+      city.smoke(48);
+      ok(s.smokePoints.position()==0,"fixed skyline haze without burst sources");
+    }
+    System.out.println("PASS 48s wide skyline, natural and dense smoke tied to bursts");
+  }
   public static void main(String[] args){
+    checkWideSmoke();
     Metrics previous=sample(5),city=sample(6);
     previous.print("Previous maximum");
     city.print("New Year's Eve city");

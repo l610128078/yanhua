@@ -23,7 +23,6 @@ final class CityLayer {
   float frameSpan;
 
   final ArrayList<Burst> bursts = new ArrayList<>();
-  final float[] haze = new float[SECTORS];
   final float[] flash = new float[SECTORS];
   float last = 0;
   int visible, visibleFar, lastPoints, lastAudio;
@@ -250,9 +249,8 @@ final class CityLayer {
   void advance(float now) {
     float elapsed=Math.max(0,Math.min(10,now-last));
     last=now;
-    float fall=(float)Math.exp(-elapsed/(show.smokeMode==2?5f:3f));
     float blink=(float)Math.exp(-elapsed*5);
-    for(int i=0;i<SECTORS;i++){haze[i]*=fall;flash[i]*=blink;}
+    for(int i=0;i<SECTORS;i++)flash[i]*=blink;
     for (Iterator<Burst> it=bursts.iterator();it.hasNext();) {
       Burst b=it.next();
       float keep=b.life;
@@ -267,7 +265,6 @@ final class CityLayer {
         Burst b=new Burst(site,when);
         bursts.add(b);fired++;
         if(show.smokeMode>0){
-          haze[site.sector]=Math.min(1.35f,haze[site.sector]+.025f*b.transmission);
           flash[site.sector]=Math.min(1.15f,flash[site.sector]+.10f*b.transmission);
         }
       }
@@ -287,19 +284,8 @@ final class CityLayer {
 
   void smoke(float now) {
     if(show.smokeMode==0)return;
-    // Modest broad, warm, uneven horizon glow only when actual neighborhood
-    // bursts have seeded smoke. No screen-locked haze or light before bursts.
-    for(int i=0;i<SECTORS;i++)if(haze[i]>.01f){
-      double a=show.heading+(i+.42)*Math.PI*2/SECTORS;
-      float h=haze[i],light=Math.min(1,flash[i]+show.illumination*.26f);
-      float x=(float)Math.sin(a)*bound*.78f,y=(float)Math.cos(a)*bound*.78f;
-      int r=99+(int)(light*123),g=82+(int)(light*78),b=72+(int)(light*20);
-      int color=r<<16|g<<8|b;
-      float strength=(show.smokeMode==2?.30f:.16f)*h;
-      float drift=show.wind*2;
-      show.cloud(x+drift*show.origin[0],y+drift*show.origin[3],8+Observation.relativeGround(show.opt,x,y,show.heading)+1.5f,bound*.115f,color,strength,(i*.137f)%1);
-      if(show.quality!=Quality.LOW&&show.loadPressure<.60f)show.cloud(x*.91f,y*.91f,bound*.045f+Observation.relativeGround(show.opt,x,y,show.heading)+1.5f,bound*.085f,color,strength*.62f,(i*.293f)%1);
-    }
+    // Only drifting burst smoke has a source in the scene. Fixed sector
+    // centers formed a row of amber patches along the horizon in wide views.
     for(Burst b:bursts)b.smoke(now);
   }
 
