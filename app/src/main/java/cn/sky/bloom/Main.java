@@ -214,6 +214,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
         v -> {
           if (session != null && !busy) {
             v.setEnabled(false);
+            if (!recording) Orientation.apply(this, true);
             session.toggle();
           }
         });
@@ -235,6 +236,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 
   void style(boolean on) {
     recording = on;
+    Orientation.apply(this, on);
     settings.setVisibility(on ? 4 : 0);
     GradientDrawable g = Options.bg(on ? 0xffdb394d : 0xffffc57c, dp(60));
     g.setStroke(dp(4), 0xeeffffff);
@@ -372,6 +374,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 
   public void onResume() {
     super.onResume();
+    Orientation.apply(this, recording);
     resumed = true;
     refreshViewMode();
     begin();

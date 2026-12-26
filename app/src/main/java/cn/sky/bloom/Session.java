@@ -355,6 +355,7 @@ class Session implements SensorEventListener {
             return;
           }
           try {
+            applyScreenSize();
             movie = new Movie(ui, lens.vw, lens.vh, settings[Presets.MIC]==1);
             lens.record = lens.window(movie.surface);
             start = 0;

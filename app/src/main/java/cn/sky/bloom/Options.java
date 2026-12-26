@@ -360,8 +360,45 @@ public class Options extends Activity {
     }
   }
 
+  private void addOrientation(LinearLayout box) {
+    TextView title = row("屏幕方向", 16, 0xffdce3f4);
+    title.setPadding(dp(8), 0, 0, dp(8));
+    box.addView(title);
+    LinearLayout buttons = new LinearLayout(this);
+    buttons.setPadding(0, 0, 0, dp(16));
+    box.addView(buttons);
+    String[] names = {"跟随系统", "横屏", "竖屏"};
+    TextView[] choices = new TextView[names.length];
+    Runnable refresh = () -> {
+      int selected = Orientation.selected(this);
+      for (int i = 0; i < choices.length; i++) {
+        TextView chip = choices[i];
+        chip.setSelected(i == selected);
+        chip.setTextColor(i == selected ? 0xff171c28 : 0xffe4eafa);
+        chip.setBackground(bg(i == selected ? 0xffffcb88 : 0xff273450, dp(16)));
+      }
+    };
+    for (int i = 0; i < names.length; i++) {
+      final int mode = i;
+      TextView chip = choices[i] = row(names[i], 15, -1);
+      chip.setGravity(Gravity.CENTER);
+      chip.setPadding(dp(3), dp(8), dp(3), dp(8));
+      chip.setMinHeight(dp(48));
+      LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
+      params.setMargins(dp(3), 0, dp(3), 0);
+      buttons.addView(chip, params);
+      chip.setOnClickListener(v -> {
+        getSharedPreferences("show", 0).edit().putInt(Orientation.KEY, mode).apply();
+        refresh.run();
+        Orientation.apply(this, false);
+      });
+    }
+    refresh.run();
+  }
+
   public void onCreate(Bundle b) {
     super.onCreate(b);
+    Orientation.apply(this, false);
     ScrollView scroll = new ScrollView(this); settingsScroll=scroll;
     scroll.setBackgroundColor(0xff0d101c);
     LinearLayout box = new LinearLayout(this);
@@ -377,6 +414,7 @@ public class Options extends Activity {
     });
     setContentView(scroll);
     box.addView(row("烟花设置", 30, -1));
+    addOrientation(box);
     int[] a = load(this); currentOptions=a;
     Runnable[] rows = new Runnable[a.length];
     LinearLayout quick = new LinearLayout(this);
