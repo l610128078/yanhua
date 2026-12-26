@@ -60,6 +60,45 @@ final class Opening {
       }
     }
   }
+  // The cinematic camera is independent of the phone pose until the reveal.
+  // Coach the actual viewing angle early, so the first flower remains visible.
+  // The guide is a preview-only UI, not part of the particles or movie.
+  static final float GUIDE_AFTER=4.5f;
+  double guideDifference(float[] actual){
+    double target=Math.toDegrees(Math.atan2(first.z,Math.hypot(first.x,first.y)));
+    double pitch=Math.toDegrees(Math.asin(Math.max(-1,Math.min(1,-actual[8]))));
+    return target-pitch;
+  }
+  boolean aboveView(float[] actual,float fy){
+    // Use the actual vertical field of view at the current zoom. A viewer
+    // who already sees the main flower does not get another instruction.
+    double half=Math.toDegrees(Math.atan(1/Math.max(.001,Math.abs(fy))));
+    double depth=-(actual[2]*first.x+actual[5]*first.y+actual[8]*first.z);
+    double up=actual[1]*first.x+actual[4]*first.y+actual[7]*first.z;
+    return guideDifference(actual)>Math.max(7,half-3)
+        && (depth<=0 || fy*up/depth>1);
+  }
+  String guideText(float now,float[] actual,float fy,boolean dragging){
+    if(first==null||!Float.isFinite(now)||now<0)return "";
+    if(now>=burst){
+      if(now<burst+.24f||now>=burst+GUIDE_AFTER||!aboveView(actual,fy))return "";
+      return dragging?"↑ 烟花在上方，向上滑动视角":"↑ 烟花在上方，抬高一点手机";
+    }
+    double diff=guideDifference(actual);
+    if(Math.abs(diff)<=7)return now<FUSE?"保持这个角度，烟花就要升空了":"保持这个角度，等它绽放";
+    if(dragging){
+      if(diff>0)return now<FUSE?"准备好，向上滑动视角":"跟着火光，向上滑动";
+      return "稍微向下滑动，跟住火光";
+    }
+    if(diff>0)return now<FUSE?"准备好，慢慢抬起手机":"跟着火光，向上看";
+    return "稍微压低手机，跟住火光";
+  }
+  float guideAlpha(float now,float[] actual,float fy,boolean dragging){
+    if(guideText(now,actual,fy,dragging).isEmpty())return 0;
+    if(now<burst)return Math.min(smooth((now+.04f)/.20f),smooth((burst-now)/.30f));
+    return Math.min(smooth((now-burst-.24f)/.22f),smooth((burst+GUIDE_AFTER-now)/.35f));
+  }
+
   static float smooth(float t){
     t=Math.max(0,Math.min(1,t));
     return t*t*(3-2*t);
