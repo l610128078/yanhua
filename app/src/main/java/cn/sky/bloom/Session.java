@@ -17,6 +17,7 @@ class Session implements SensorEventListener {
   Lens lens;
   Movie movie;
   Show show;
+  Opening opening;
   volatile boolean closed, ready;
   boolean realTime;
   long start;
@@ -431,15 +432,14 @@ class Session implements SensorEventListener {
           movie.audio.startAt(start);
           if(movie.micRequested && !movie.startMic()) ui.runOnUiThread(()->android.widget.Toast.makeText(ui,"麦克风不可用，将仅录制烟花音效",android.widget.Toast.LENGTH_LONG).show());
           show = new Show(settings, pose, movie.audio);
+          opening=settings[Opening.KEY]==1?new Opening(show):null;
         }
         show.horizon=currentMask;
         show.zoomDetail=resolvedDetail;
-        n =
-            show.frame(
-                (now - start) * 1e-9f,
-                pose,
-                (settings[10] == 1 ? -lens.fx : lens.fx) * scale,
-                lens.fy * scale);
+        float elapsed=(now-start)*1e-9f;
+        n=opening==null?show.frame(elapsed,pose,horizontal,vertical)
+          :opening.frame(elapsed,pose,horizontal,vertical,currentMask);
+        lens.reveal=opening==null?1:opening.reveal;
       }
       lens.draw(false, show, n, 0);
       if (movie != null) {
@@ -493,6 +493,7 @@ class Session implements SensorEventListener {
     Movie m = movie;
     movie = null;
     show = null;
+    opening=null; lens.reveal=1;
     try {
       lens.detach();
       m.finish();
