@@ -14,6 +14,7 @@ final class IntensityPreset {
     // Region/pacing changes intentionally stop a themed arrangement from
     // overriding this mode. Its saved flowers/colors and all personal toggles stay.
     options[Presets.PRESET]=0;
+    if(mode==HOT&&options.length>Density.CUSTOM_KEY)options[Density.CUSTOM_KEY]=30;
   }
 
   static int state(int[] options) {

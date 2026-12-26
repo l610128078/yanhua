@@ -11,8 +11,11 @@ final class CityLayer {
   private static final int[] PALETTE = {0xff3826,0xffbe68,0xffe1ae,0xff9342,0xff5550,0xfff0d5,0x8ac9ff,0x82eaa0};
   final Show show;
   final Random random;
-  final float bound, pace;
-  final Site[] sites = new Site[SECTORS * PER_SECTOR];
+  final float bound, pace,factor;
+  final int perSector,eventCap;
+  final Site[] sites;
+  long fired;
+
   final ArrayList<Burst> bursts = new ArrayList<>();
   final float[] haze = new float[SECTORS];
   final float[] flash = new float[SECTORS];
@@ -20,6 +23,7 @@ final class CityLayer {
   int visible, visibleFar, lastPoints, lastAudio;
 
   private float rand() { return random.nextFloat(); }
+  static float phaseFor(int sector){return sector*.13f;}
 
   private final class Site {
     final int sector;
@@ -28,19 +32,26 @@ final class CityLayer {
     float next;
     Site(int sector, int index) {
       this.sector = sector;
-      bearing = show.heading + (sector + .04 + .92 * rand()) * Math.PI * 2 / SECTORS;
+      bearing = Observation.bearing(show.opt,show.heading,show.heading+(sector+.04+.92*rand())*Math.PI*2/SECTORS);
       // Independent clusters across near, middle and far districts, not a single ring.
-      float fraction = index < 8 ? .58f + .40f * rand()
-          : index < 13 ? .25f + .39f * rand() : .11f + .22f * rand();
-      range = bound * fraction;
+      index%=PER_SECTOR;
+      float fraction=index<8?.58f+.40f*rand():index<13?.25f+.39f*rand():.11f+.22f*rand();
+      float desired=bound*fraction;
+      if(factor>1){
+        // Do not turn all added fireworks into imperceptible far pinpoints.
+        // Preserve close/middle districts while extending the distant layer.
+        float r=rand();
+        desired=index<6?bound*(.51f+.46f*r):index<12?420+Math.min(1300,bound*.53f)*r:160+550*r;
+      }
+      range=Math.min(bound*.99f,Observation.range(show.opt,desired));
       float hscale = Math.min(1, bound / 800f);
       float pick = rand();
       // Relative observer coordinates allow low and slightly below-horizon sparks
       // when watching from an elevated city view (no fake altitude/GPS detection).
-      elevation = hscale * (pick < .59f ? -22f + 79f * rand()
-          : pick < .90f ? 45f + 85f * rand() : 110f + 130f * rand());
-      size = Math.max(3.5f, hscale * (index < 8 ? 11f + 28f * rand()
-          : index < 13 ? 11f + 27f * rand() : 9f + 22f * rand()));
+      elevation=hscale*(factor<=1?(pick<.59f?-22f+79f*rand():pick<.90f?45f+85f*rand():110f+130f*rand()):
+          (pick<.45f?16+98*rand():pick<.78f?115+155*rand():260+270*rand()));
+      float originalSize=hscale*(index<8?11f+28f*rand():index<13?11f+27f*rand():9f+22f*rand());
+      size=Math.max(3.5f,originalSize*(factor<=1?1:range>900?Math.min(2.4f,1+range/1800f):1.18f));
       next = .15f + rand() * 2.5f;
     }
     void schedule(float now) {
@@ -48,7 +59,10 @@ final class CityLayer {
       // Many families set off only intermittently, others fire short volleys.
       if (rand() < .19f) pause *= .36f;
       if (rand() < .16f) pause += 1.65f;
-      next = now + pause * pace;
+      // The additional neighborhood sites carry their independent schedule;
+      // brief citywide climaxes rise and subside without lockstep volleys.
+      float climax=factor<=1?1:1-.16f*Math.max(0,(float)Math.sin(now*.43f+phaseFor(sector)));
+      next=now+pause*pace*climax;
     }
   }
 
@@ -66,19 +80,21 @@ final class CityLayer {
       range = Math.min(bound * .99f, site.range * (.91f + .13f * rand()));
       x = (float)Math.sin(bearing) * range;
       y = (float)Math.cos(bearing) * range;
-      z = site.elevation + (rand() - .5f) * Math.min(30f,bound*.035f);
+      float altitude=site.elevation+(rand()-.5f)*Math.min(30f,bound*.035f)+1.5f;
+      z=(show.opt.length>Observation.KEY?Math.max(4f,altitude):altitude)+Observation.relativeGround(show.opt,x,y,show.heading);
       distance = (float)Math.sqrt(x*x+y*y+z*z);
       float pick = rand();
       kind = pick < .18f ? 0 : pick < .68f ? 1 : pick < .88f ? 2 : 3;
       radius = site.size * (.62f + .76f * rand()) * (kind == 0 ? .48f : 1);
       life = (kind == 0 ? .80f + .58f*rand() : 1.68f + 1.16f*rand())
           * (.84f+.16f*show.tail);
-      transmission = (float)Math.exp(-Math.max(0,distance-150)*.00036f);
+      transmission=(float)Math.exp(-Math.max(0,distance-150)*(factor<=1?.00036f:.00025f));
       phase = rand();
       col = show.opt[3] == 0 ? PALETTE[random.nextInt(PALETTE.length)] : Show.colors[show.opt[3]-1];
-      n = kind == 0 ? 5 : distance > bound*.64f ? 13 : distance > bound*.30f ? 19 : 27;
+      int base=kind==0?5:distance>bound*.64f?13:distance>bound*.30f?19:27;
+      n=factor<=1?base:distance>900?Math.max(4,base/2):Math.max(6,(int)(base*.76f));
       hazeSource = kind != 0 && rand() < .13f;
-      audible = rand() < (distance > bound*.55f ? .065f : .09f);
+      audible = rand() < (distance > bound*.55f ? .065f : .09f)/((factor<=1)?1:(float)Math.sqrt(factor));
       int flower = kind == 2 ? 2 : kind == 3 ? 4 : 1;
       if (show.opt[0] > 0 && show.opt[0] < Flowers.names.length) flower=show.opt[0];
       FlowerAudio.Cue cue = FlowerAudio.get(flower).burst[0];
@@ -124,6 +140,7 @@ final class CityLayer {
       float fall=(kind==2?2.9f:1.7f)*t*t;
       float drift=(show.wind+.9f)*t*.38f;
       int step=Quality.cityStep(show.quality,distance,bound);
+      if(factor>1&&distance>550&&show.loadPressure>.40f)step=Math.max(step,show.loadPressure>.72f?3:2);
       for(int j=0;j<n;j+=step) {
         int i=j*5;
         float a=t/(life*stars[i+3]);
@@ -151,9 +168,9 @@ final class CityLayer {
       float arrival=time;
       if(now>=arrival) {
         audioPlayed=true;
-        if(now-arrival>.65f || lastAudio>=8)return; // bound simultaneous distant reports
+        if(now-arrival>.65f || lastAudio>=(factor<=1?8:14))return; // bound simultaneous distant reports
         float pan=(show.m[0]*x+show.m[3]*y+show.m[6]*z)/distance;
-        float gain=show.volume*audioGain*transmission*(.11f+.05f*phase)
+        float gain=show.volume*audioGain*transmission*(.11f+.05f*phase)/(factor<=1?1:(float)Math.sqrt(factor))
             * Math.min(1,(float)Math.sqrt(240/distance));
         show.audioCue(AudioTiming.at(show.opt,now,distance),audioId,gain,Math.max(-.92f,Math.min(.92f,pan)),speed);
         lastAudio++;
@@ -170,7 +187,7 @@ final class CityLayer {
       float opacity=(show.smokeMode==2?.12f:.07f)*decay*transmission;
       show.cloud(x+drift*show.origin[0],y+drift*show.origin[3],z+t*.6f,
           radius*.66f+12+t*3f,color,opacity,phase);
-      if(show.quality!=Quality.LOW)show.cloud(x+radius*.36f+drift*show.origin[0],y-radius*.25f+drift*show.origin[3],z+t*.9f-4,
+      if(show.quality!=Quality.LOW&&show.loadPressure<.60f)show.cloud(x+radius*.36f+drift*show.origin[0],y-radius*.25f+drift*show.origin[3],z+t*.9f-4,
           radius*.73f+8+t*2.7f,color,opacity*.71f,1-phase);
     }
   }
@@ -178,10 +195,14 @@ final class CityLayer {
   CityLayer(Show show,Random random) {
     this.show=show;
     this.random=random;
-    bound=show.field>0?show.field:DEFAULT_RANGE;
+    factor=Density.cityFactor(show.opt);
+    bound=factor<=1?(show.field>0?show.field:DEFAULT_RANGE):Math.max(show.field,Density.level(show.opt)==5?1800f:3200f);
+    perSector=Math.max(PER_SECTOR,Math.round(PER_SECTOR*factor));
+    eventCap=factor<=1?MAX_EVENTS:Math.min(6400,Math.round(MAX_EVENTS*factor*.72f));
+    sites=new Site[SECTORS*perSector];
     pace=new float[]{1.30f,1f,.84f}[show.opt[4]];
     for(int sector=0;sector<SECTORS;sector++)
-      for(int i=0;i<PER_SECTOR;i++)sites[sector*PER_SECTOR+i]=new Site(sector,i);
+      for(int i=0;i<perSector;i++)sites[sector*perSector+i]=new Site(sector,i);
   }
 
   void advance(float now) {
@@ -198,11 +219,11 @@ final class CityLayer {
       if(b.age(now)>keep)it.remove();
     }
     for(Site site:sites)if(now>=site.next){
-      if(bursts.size()<MAX_EVENTS){
+      if(bursts.size()<eventCap){
         // Do not backfill many old bursts when the render loop stalls.
         float when=Math.max(site.next,now-.19f);
         Burst b=new Burst(site,when);
-        bursts.add(b);
+        bursts.add(b);fired++;
         if(show.smokeMode>0){
           haze[site.sector]=Math.min(1.35f,haze[site.sector]+.025f*b.transmission);
           flash[site.sector]=Math.min(1.15f,flash[site.sector]+.10f*b.transmission);
@@ -226,21 +247,22 @@ final class CityLayer {
       int color=r<<16|g<<8|b;
       float strength=(show.smokeMode==2?.30f:.16f)*h;
       float drift=show.wind*2;
-      show.cloud(x+drift*show.origin[0],y+drift*show.origin[3],8,bound*.115f,color,strength,(i*.137f)%1);
-      if(show.quality!=Quality.LOW)show.cloud(x*.91f,y*.91f,bound*.045f,bound*.085f,color,strength*.62f,(i*.293f)%1);
+      show.cloud(x+drift*show.origin[0],y+drift*show.origin[3],8+Observation.relativeGround(show.opt,x,y,show.heading)+1.5f,bound*.115f,color,strength,(i*.137f)%1);
+      if(show.quality!=Quality.LOW&&show.loadPressure<.60f)show.cloud(x*.91f,y*.91f,bound*.045f+Observation.relativeGround(show.opt,x,y,show.heading)+1.5f,bound*.085f,color,strength*.62f,(i*.293f)%1);
     }
     for(Burst b:bursts)b.smoke(now);
   }
 
   void lights(float now) {
     int start=show.points.position()/8;
-    int budget=show.quality==Quality.LOW?9000:MAX_POINTS;
+    int budget=factor<=1?(show.quality==Quality.LOW?9000:MAX_POINTS):(show.quality==Quality.LOW?12000:23000);
     visible=0;visibleFar=0;
     for(Burst b:bursts)if(b.live(now) && b.visible()){
       visible++;if(b.far())visibleFar++;
       // Reserve enough of the original 70k-point budget for detailed foreground
       // flowers. A single low-cost burst can contribute at most 42 points.
       if(show.points.position()/8-start+45<=budget)b.render(now);
+      else if(factor>1&&show.points.position()/8-start<budget&&now-b.time<.45f)show.dot(b.x,b.y,b.z,1.4f,b.col,.62f*b.transmission,0);
     }
     lastPoints=show.points.position()/8-start;
   }

@@ -16,6 +16,22 @@ class Lens {
   int camera, lights, clouds, texture, width, height, vw, vh;
   final int cameraWidth,cameraHeight;
   final float cameraFocal;
+  static final int MASK_SIZE=64;
+  int skyFbo,skyTexture;
+  boolean maskDisabled,maskPending;
+  long nextMask;
+  final ByteBuffer skyPixels=ByteBuffer.allocateDirect(MASK_SIZE*MASK_SIZE*4);
+  final java.util.concurrent.ExecutorService skyWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
+  static final class SkyResult {
+    final HorizonMask mask;final float[] pose;final float fx,fy;final long time;
+    SkyResult(HorizonMask mask,float[] pose,float fx,float fy,long time){this.mask=mask;this.pose=pose;this.fx=fx;this.fy=fy;this.time=time;}
+    boolean matches(float[] r,float x,float y,long now){
+      if(now-time>1200000000L||Math.abs(x/fx-1)>.12f||Math.abs(y/fy-1)>.12f)return false;
+      float d=0;for(int i=0;i<9;i++)d=Math.max(d,Math.abs(pose[i]-r[i]));return d<.22f;
+    }
+  }
+  volatile SkyResult skyResult;
+  volatile boolean skyBusy,skyClosed;
   SurfaceTexture image;
   Surface input;
   float[] matrix = new float[16];
@@ -146,6 +162,48 @@ class Lens {
     if(!recording)configureFrame(w,h,rotation,opt);
   }
 
+  HorizonMask horizon(int[] options,float[] physical,float horizontal,float vertical,long now){
+    int mode=HorizonMask.mode(options);
+    if(mode==HorizonMask.OFF)return null;
+    if(mode==HorizonMask.MANUAL)return HorizonMask.manual(physical,horizontal,vertical,HorizonMask.offset(options));
+    SkyResult old=skyResult;
+    if(!maskDisabled&&!skyClosed&&!skyBusy&&now>=nextMask){
+      nextMask=now+new long[]{600000000L,400000000L,250000000L}[Quality.level(options)];
+      try{
+        current(screen);
+        if(skyFbo==0){
+          int[] ids=new int[1];
+          glGenTextures(1,ids,0);skyTexture=ids[0];glBindTexture(GL_TEXTURE_2D,skyTexture);
+          glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+          glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+          glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,MASK_SIZE,MASK_SIZE,0,GL_RGBA,GL_UNSIGNED_BYTE,null);
+          glGenFramebuffers(1,ids,0);skyFbo=ids[0];glBindFramebuffer(GL_FRAMEBUFFER,skyFbo);
+          glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,skyTexture,0);
+          if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)throw new RuntimeException("sky FBO");
+        }else glBindFramebuffer(GL_FRAMEBUFFER,skyFbo);
+        glViewport(0,0,MASK_SIZE,MASK_SIZE);glDisable(GL_BLEND);
+        glActiveTexture(GL_TEXTURE0);glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,texture);
+        glUseProgram(camera);glUniformMatrix4fv(glGetUniformLocation(camera,"m"),1,false,matrix,0);
+        attr(camera,"a",quad,0,4,16);glDrawArrays(GL_TRIANGLE_STRIP,0,4);
+        skyPixels.clear();glReadPixels(0,0,MASK_SIZE,MASK_SIZE,GL_RGBA,GL_UNSIGNED_BYTE,skyPixels);
+        final byte[] tiny=new byte[MASK_SIZE*MASK_SIZE*4];skyPixels.position(0);skyPixels.get(tiny);
+        final float[] sampled=physical.clone();
+        final HorizonMask prior=old!=null&&old.matches(physical,horizontal,vertical,now)?old.mask:null;
+        skyBusy=true;
+        skyWorker.execute(()->{
+          try{
+            HorizonMask result=HorizonMask.analyze(tiny,MASK_SIZE,MASK_SIZE,sampled,horizontal,vertical,prior);
+            if(!skyClosed)skyResult=new SkyResult(result,sampled,horizontal,vertical,now);
+          }catch(RuntimeException e){android.util.Log.w("Sky","Skyline estimate skipped",e);}
+          finally{skyBusy=false;}
+        });
+      }catch(RuntimeException e){maskDisabled=true;skyBusy=false;android.util.Log.w("Sky","Skyline sampling unavailable",e);}
+      finally{glBindFramebuffer(GL_FRAMEBUFFER,0);}
+    }
+    SkyResult latest=skyResult;
+    return latest!=null&&latest.matches(physical,horizontal,vertical,now)?latest.mask:null;
+  }
+
   static void attr(int p, String name, FloatBuffer b, int offset, int size, int stride) {
     int loc = glGetAttribLocation(p, name);
     b.position(offset);
@@ -167,6 +225,7 @@ class Lens {
         h);
     glDisable(GL_BLEND);
     glUseProgram(camera);
+    glActiveTexture(GL_TEXTURE0);glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,texture);
     glUniformMatrix4fv(glGetUniformLocation(camera, "m"), 1, false, matrix, 0);
     attr(camera, "a", quad, 0, 4, 16);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
@@ -202,6 +261,7 @@ class Lens {
   }
 
   void close() {
+    skyClosed=true;skyWorker.shutdownNow();
     input.release();
     image.release();
     eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);

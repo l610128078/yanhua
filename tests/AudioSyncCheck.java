@@ -122,6 +122,11 @@ final class AudioSyncCheck {
       run.frame(at+5.5f,view,fx,fy);
     }
     ok(Math.abs(last-first)<.033334f,"no cumulative drift");
+    cap.mix.events.clear();cap.mix.first=0;
+    for(int i=0;i<200;i++)cap.mix.play(0,1,1.2f,(i%2==0?-.7f:.7f),.98f);
+    short[] dense=new short[2048];int peak=0;
+    for(int at=0;at<44100;at+=1024){cap.mix.render(at,1024,dense);for(short v:dense)peak=Math.max(peak,Math.abs((int)v));}
+    ok(peak>21000&&peak<=32500,"dense sound compressor avoids hard clipping");
     short[] ambient={800,800,800,800};byte[] mono={0,4,0,4};
     MicMix.add(new ByteArrayInputStream(mono),ambient,2);
     ok(ambient[0]==ambient[2]&&ambient[0]>800,"mic aligned to same block");

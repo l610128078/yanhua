@@ -62,6 +62,9 @@ final class FlowerInfo {
    if(o.length>Presets.PRESET)o[Presets.PRESET]=0;
    if(o.length>Presets.MIC)o[Presets.MIC]=0;
    if(o.length>Density.KEY)o[Density.KEY]=Density.DEFAULT;
+   if(o.length>Observation.KEY)o[Observation.KEY]=Observation.GROUND;
+   if(o.length>GroundEffects.ENABLE)o[GroundEffects.ENABLE]=0;
+   if(o.length>HorizonMask.KEY)o[HorizonMask.KEY]=HorizonMask.OFF;
    return o;
  }
 }

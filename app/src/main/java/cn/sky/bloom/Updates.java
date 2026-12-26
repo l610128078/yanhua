@@ -176,6 +176,7 @@ final class Updates {
   }
 
   static boolean available(Activity a) {
+    if(!"cn.sky.bloom".equals(a.getPackageName()))return false;
     if (a.isFinishing() || a.isDestroyed() || !a.hasWindowFocus()) return false;
     if (a instanceof Main) {
       Main m = (Main) a;
@@ -185,6 +186,7 @@ final class Updates {
   }
 
   static void check(Activity a, boolean manual) {
+    if(!"cn.sky.bloom".equals(a.getPackageName())){if(manual)toast(a,"验收版不检查正式更新。");return;}
     SharedPreferences prefs = a.getSharedPreferences("updates", 0);
     long elapsed = System.currentTimeMillis() - prefs.getLong("checked", 0);
     if (!manual && elapsed >= 0 && elapsed < 21600000L) return;

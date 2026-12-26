@@ -39,6 +39,21 @@ class Session implements SensorEventListener {
     });
   }
 
+  void setObservation(int mode){
+    handler.post(()->{
+      if(closed||settings==null||movie!=null)return;
+      settings[Observation.KEY]=mode;
+      targetPitch=(int)Math.round(Math.toDegrees(Show.elevation(settings)));
+      nextGuide=0;
+    });
+  }
+  void setHorizonCalibration(int index){
+    handler.post(()->{
+      if(closed||settings==null||movie!=null)return;
+      settings[HorizonMask.KEY]=HorizonMask.MANUAL;settings[HorizonMask.OFFSET]=index;
+    });
+  }
+
   void dragView(float dx,float dy,int width,int height,float zoom){
     handler.post(()->{
       if(closed||settings==null||ViewControl.mode(settings)!=ViewControl.DRAG)return;
@@ -318,6 +333,11 @@ class Session implements SensorEventListener {
               });
       }
       int n = 0;
+      float horizontal=(settings[10]==1?-lens.fx:lens.fx)*scale,vertical=lens.fy*scale;
+      float[] physical=sensed==null?Show.upright(0,0):sensed;
+      HorizonMask currentMask=lens.horizon(settings,physical,horizontal,vertical,now);
+      int[] fit=ScreenLayout.fit(screenWidth,screenHeight,lens.frame.width,lens.frame.height);
+      ui.calibrationLine(physical,horizontal,vertical,fit[0],fit[1]);
       if (movie != null) {
         if (start == 0) {
           // Prepare the output route before the first recorded frame. A device
@@ -331,6 +351,7 @@ class Session implements SensorEventListener {
           if(movie.micRequested && !movie.startMic()) ui.runOnUiThread(()->android.widget.Toast.makeText(ui,"麦克风不可用，将仅录制烟花音效",android.widget.Toast.LENGTH_LONG).show());
           show = new Show(settings, pose, movie.audio);
         }
+        show.horizon=currentMask;
         n =
             show.frame(
                 (now - start) * 1e-9f,
@@ -343,6 +364,7 @@ class Session implements SensorEventListener {
         movie.audio.commitFrame((now-start)*1e-9f);
         movie.drain(false);
         lens.draw(true, show, n, now - start + 1000000000L);
+        show.reportFrameCost((SystemClock.elapsedRealtimeNanos()-now)*1e-6f);
         if (now - start > 180000000000L) stop();
       }
       if (!ready) {

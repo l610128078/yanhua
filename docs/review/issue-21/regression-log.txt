@@ -1,0 +1,58 @@
+Camera projection passed: 1024 corners
+Range 200 m, diameter 280 m, pitch 56.2 deg, width 115.5%, delay 1.05s
+Range 300 m, diameter 280 m, pitch 44.9 deg, width 95.7%, delay 1.23s
+Range 450 m, diameter 280 m, pitch 33.6 deg, width 73.3%, delay 1.57s
+0 max=33227
+1 max=46560
+2 max=41426
+3 max=28522
+4 max=34460
+5 max=38595
+Pass: 8 sectors + zenith, pitch, width, stereo delay and decay. Peak=16345
+Field: 5 radii, 12 sectors, 3 depth bands, delayed reports. Peak=25583
+Custom mix: single, boundary, across groups and all 48 passed
+Passed: 48 flowers, 6 themed mixes
+Update checks passed for 1.9.1
+• 打开「设置 → 屏幕方向」就能切换横屏、竖屏或跟随系统，下次打开会记住你的选择。
+• 横屏取景支持左右横握。点火后锁定录像方向，结束后恢复。
+21 themes, smoke projection and optional stereo mic mix passed
+Independent spinning stars, 3D distribution, natural random mix, burnout passed.
+48 descriptions and isolated single-flower preview passed.
+Far shells: standard 60, maximum 153, high/fuller 87
+Six density levels, radius, budget, launch-only tracer, no pre-burst smoke passed. Peak=25253 shells=930
+48 distinct cue profiles and waveforms; synchronized distance delay passed.
+Far bursts visible in low-angle view: normal 8.2, maximum 19.6, themed maximum 13.8
+All 37 visible settings explained; dependent help verified
+Signed manifests, rejects tampering and redirects, verified CDN fallback, truncation, cancellation and downgrade checks passed.
+One-tap hottest / standard, persisted derived state, customization and preserved mic/camera/sound tested
+Previous maximum: visible 16.5, far 13.7, low 0.0, >=30 coverage 0.0%, min 4, peak points 26442 (city 0), events 0
+New Year's Eve city: visible 70.1, far 45.2, low 39.1, >=30 coverage 100.0%, min 45, peak points 27589 (city 1481), events 589
+Full 360° independent city bursts, varying elevated view, bounded particles/audio, smoke only after bursts passed.
+View mode default/persistence, capture, drag yaw/pitch, clamp, zoom and tap/pinch/long-press separation passed.
+9 phone/tablet/foldable/multiwindow sizes, camera aspect/resize, landscape rotations, controls, previews and normalized drag passed.
+quality 省电: avg points 6253.8, peak 8778, avg smoke puffs 321.9
+quality 标准: avg points 16220.8, peak 21700, avg smoke puffs 866.2
+quality 高画质: avg points 18385.4, peak 25432, avg smoke puffs 866.2
+Quality defaults, preserved density/locations, geometry equivalence, LOD/budgets, encoder aspect and presets passed.
+10 phone/tablet/landscape/fold widths, 48dp targets, lower dock separation and system safe insets passed.
+Midsummer: all quality levels, curtains, fans, finale, smoke off; peak=52320
+Landscape preview and recording passed on both sides.
+画面同步 range=200m flash=3.713366s onset=3.713243s difference=-0.12ms targetResidual=-0.12ms
+画面同步 range=450m flash=3.713366s onset=3.713243s difference=-0.12ms targetResidual=-0.12ms
+真实声速 range=200m flash=3.713366s onset=4.760794s difference=+1047.43ms targetResidual=-0.12ms
+真实声速 range=450m flash=3.713366s onset=5.287596s difference=+1574.23ms targetResidual=-0.12ms
+PASS 192 isolated main attacks, max residual 4.88ms; 10 anchors over 60s, first/last drift 0.00ms, mute, presets, two orientations, ambient sample index.
+地面 eye=1.5m center=(0.0,300.0,298.5) launchZ=-1.5 peak=89 nearFires=17
+楼顶 eye=60.0m center=(0.0,300.0,240.0) launchZ=-60.0 peak=1290 nearFires=19
+山顶 eye=300.0m center=(0.0,300.0,-6.6) launchZ=-306.6 peak=7866 nearFires=17
+江畔 eye=1.5m center=(0.0,300.0,298.5) launchZ=-1.5 peak=144 nearFires=18
+自定义 eye=300.0m center=(0.0,300.0,0.0) launchZ=-300.0 peak=7749 nearFires=17
+PASS observer world coordinates, continuous launch, opposite bank, below-eye burst, independent settings and rotating view.
+PASS local skyline contrast, occlusion, foreground, elevated view, pure sky, night decay, manual calibration and pose geometry.
+legacy 60s launches=18721 meanVisible=77.9 avgCityPoints=1190.4 CPU mean=3.49ms p95=5.31ms peakPoints=25671 heapDeltaPeak=7.45MiB events=605
+省电 60s launches=57902 ratio=3.09x meanVisible=265.2 avgCityPoints=1980.6 CPU mean=1.95ms p95=3.27ms peakPoints=10958 heapDeltaPeak=27.62MiB events=2172
+标准 60s launches=59946 ratio=3.20x meanVisible=271.8 avgCityPoints=2423.2 CPU mean=3.28ms p95=4.53ms peakPoints=27197 heapDeltaPeak=11.27MiB events=2255
+高画质 60s launches=59946 ratio=3.20x meanVisible=271.8 avgCityPoints=2903.6 CPU mean=3.52ms p95=4.65ms peakPoints=30520 heapDeltaPeak=27.16MiB events=2255
+PASS 60-second same-seed rate, visible counts, quality budgets and CPU/heap measurements (not Android GPU/FPS).
+
+Build: SDK35 compilation and review signature verification passed. Official feed unchanged.
