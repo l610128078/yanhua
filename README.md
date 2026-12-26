@@ -4,7 +4,7 @@
 
 **Android 10+ · Java · Camera2 · OpenGL ES 2.0 · 拍摄可离线**
 
-[下载 v1.8.5 签名 APK](https://github.com/l610128078/yanhua/releases/tag/v1.8.5) · [带声音的离线演示](https://github.com/l610128078/yanhua/raw/main/downloads/SkyBloom-1.5-Preview.mp4) · [项目交接与验收](HANDOVER.md) · [版本记录](CHANGELOG.md)
+[下载 v1.8.6 签名 APK](https://github.com/l610128078/yanhua/releases/tag/v1.8.6) · [CDN 下载备用](https://cdn.jsdelivr.net/gh/l610128078/yanhua@v1.8.6/downloads/SkyBloom-1.8.6.apk) · [带声音的离线演示](https://github.com/l610128078/yanhua/raw/main/downloads/SkyBloom-1.5-Preview.mp4) · [项目交接与验收](HANDOVER.md) · [版本记录](CHANGELOG.md)
 
 <img src="app/src/main/assets/author.jpg" width="56" alt="作者头像">
 
@@ -12,9 +12,11 @@
 
 ## 检查更新
 
-v1.6 起，在设置页点击「检查更新」查看版本和更新内容。相机就绪且空闲时尝试自动检查，成功后 6 小时内不重复自动请求。检测到更高版本时可以直接下载到系统下载目录，或选择浏览器下载。下载后由你确认安装。更新检查访问 GitHub，拍摄和相册视频不会上传。v1.5 及更早版本请先手动安装最新版。
+v1.6 起，在设置页点击「检查更新」查看版本和更新内容。相机就绪且空闲时尝试自动检查，成功后 6 小时内不重复自动请求。v1.8.6 起，直接下载先尝试 GitHub 官方线路，失败自动切换 jsDelivr 的 HTTPS CDN 备用节点；完成后校验开发者签名清单、APK 哈希、原证书、包名与版本，再由 Android 系统确认安装。也可手动选择浏览器下载。更新请求只读取公开的版本信息和安装包，不上传拍摄和相册视频。CDN 可能短暂缓存旧版本，网络可达性因地区而异。v1.5 及更早版本请先手动安装最新版。
 
-## v1.8.5 正式版（可覆盖安装）
+## v1.8.6 正式版（可覆盖安装）
+
+- 更新检查和直接下载加入多条 HTTPS CDN 备用线路，失败自动切换；下载进度、取消、安全校验和系统安装确认。
 
 - 20 个设置项内直接显示用途、当前值及操作效果；选择弹窗中同步展示说明。固定仰角时提示如何恢复主花距离的调节，区域编排随半径显示对应提示。
 
@@ -26,7 +28,7 @@ v1.6 起，在设置页点击「检查更新」查看版本和更新内容。相
 - 「真实烟雾」关闭、自然、浓郁三档，烟雾随风漂移、消散。仲夏花火夜增加彩烟开场。
 - 「麦克风录音」默认关闭，开启并授予权限后，录像会混入现实现场声音；不做后台录音，不上传。建议使用耳机防止扬声器声音重复收录。
 
-[本版签名 APK](downloads/SkyBloom-1.8.5.apk)；详见本版 Release 发布页。
+[本版签名 APK](downloads/SkyBloom-1.8.6.apk)；详见本版 Release 发布页。
 
 ## 48 种花型
 
