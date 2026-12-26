@@ -1,0 +1,42 @@
+name: Publish SkyBloom v1.7.1
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-1.7.1.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'l610128078/yanhua' && github.event.before == '91d52afad82ad76a0c743a8434c70a6ea40138ef'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 91d52afad82ad76a0c743a8434c70a6ea40138ef
+          persist-credentials: false
+      - name: Verify and publish signed APK
+        working-directory: downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: l610128078/yanhua
+        run: |
+          set -euo pipefail
+          echo 'bc8655be0eadef10dd73e825c821d1332006ba5e7afb00fac5daff0e3e40e94f  SkyBloom-1.7.1.apk' > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          cat > notes.md <<'NOTES'
+          **Android 10 及以上**，请在下方 Assets 下载 **SkyBloom-1.7.1.apk**。原签名用户可直接覆盖安装。
+
+          ### 本次更新
+
+          - 设置页新增作者「繁星所爱之人」的 GitHub 头像，离线也能显示。点按作者卡片可打开主页。
+          - 48 种花型支持跨组多选、整组选取、全选和清空。点「应用自选」保存组合，每轮随机且不重复。
+          - 保留六组随机、360° 环绕与头顶烟花、五档燃放半径、双指缩放和立体声视频录制。
+          - 支持自动与手动检查更新，查看更新说明后可选择系统下载或浏览器下载。
+
+          [花型图鉴](https://github.com/l610128078/yanhua/blob/v1.7.1/downloads/SkyBloom-1.5-Flowers.jpg) · [带声音的模拟演示](https://github.com/l610128078/yanhua/raw/v1.7.1/downloads/SkyBloom-1.5-Preview.mp4)
+
+          APK 校验值见 SHA256SUMS.txt。已通过自动构建和模拟测试，尚未完成 Android 真机验证。
+          NOTES
+          gh release create v1.7.1 SkyBloom-1.7.1.apk SHA256SUMS.txt --target 91d52afad82ad76a0c743a8434c70a6ea40138ef --title '天幕烟花 v1.7.1 · 自选花型与作者头像' --notes-file notes.md --latest
+          gh release view v1.7.1 --json url,isDraft,isPrerelease,assets
