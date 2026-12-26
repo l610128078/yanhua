@@ -6,7 +6,8 @@ class FlowerAudioCheck {
  static void ok(boolean test,String msg){if(!test)throw new AssertionError(msg);}
  static class Capture extends Sound{
    final ArrayList<Integer> ids=new ArrayList<>();
-   public void play(float t,int id,float gain,float pan,float rate){if(gain>0)ids.add(id);}
+   final ArrayList<Float> times=new ArrayList<>();
+   public void play(float t,int id,float gain,float pan,float rate){if(gain>0){ids.add(id);times.add(t);}}
  }
  public static void main(String[] args)throws Exception{
     ok(FlowerAudio.profiles.length==Flowers.names.length,"48 profiles count");
@@ -33,16 +34,16 @@ class FlowerAudioCheck {
       ok(energy>100000,"audible "+k);ok(waveforms.add(crc.getValue()),"duplicate waveform "+k);
     }
     Capture cap=new Capture();
-    int[] o={30,0,1,1,1,2,2,0,0,0,0,2,2,0,0,0,0,0,0,0,0,2};
+    int[] o={30,0,1,1,1,2,2,0,0,0,0,2,2,0,0,0,0,0,0,0,0,2,0,1,AudioTiming.PROPAGATION};
     float[] pose=Show.upright(0,Show.elevation(o));
     Show s=new Show(o,pose,cap);s.random.setSeed(91);s.frame(0,pose,2.4f,2f);s.next=Float.MAX_VALUE;
     Show.Shell h=s.shells.get(0);float arrival=h.time+h.distance/343;
-    s.frame(arrival-.05f,pose,2.4f,2f);
+    s.frame(h.time-.05f,pose,2.4f,2f);
     ok(!cap.ids.contains(FlowerAudio.get(30).burst[0].id),"no early main boom");
-    s.frame(arrival+.03f,pose,2.4f,2f);
-    ok(cap.ids.contains(FlowerAudio.get(30).burst[0].id),"main burst at distance delay");
-    int before=cap.ids.size();s.frame(arrival+1.1f,pose,2.4f,2f);
-    ok(cap.ids.size()>before,"later unique cues");
+    s.frame(h.time,pose,2.4f,2f);
+    int burst=cap.ids.indexOf(FlowerAudio.get(30).burst[0].id);
+    ok(burst>=0&&Math.abs(cap.times.get(burst)-arrival)<.001f,"main burst scheduled at distance delay");
+    ok(cap.ids.size()>=burst+FlowerAudio.get(30).burst.length,"later unique cues queued without next frame");
     System.out.println("48 distinct cue profiles and waveforms; synchronized distance delay passed.");
  }
 }

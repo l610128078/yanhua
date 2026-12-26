@@ -39,6 +39,21 @@ class Session implements SensorEventListener {
     });
   }
 
+  void setObservation(int mode){
+    handler.post(()->{
+      if(closed||settings==null||movie!=null)return;
+      settings[Observation.KEY]=mode;
+      targetPitch=(int)Math.round(Math.toDegrees(Show.elevation(settings)));
+      nextGuide=0;
+    });
+  }
+  void setHorizonCalibration(int index){
+    handler.post(()->{
+      if(closed||settings==null||movie!=null)return;
+      settings[HorizonMask.KEY]=HorizonMask.MANUAL;settings[HorizonMask.OFFSET]=index;
+    });
+  }
+
   void dragView(float dx,float dy,int width,int height,float zoom){
     handler.post(()->{
       if(closed||settings==null||ViewControl.mode(settings)!=ViewControl.DRAG)return;
@@ -296,17 +311,13 @@ class Session implements SensorEventListener {
             Math.abs(diff) <= 4
                 ? "已对准 · " + targetPitch + "°"
                 : (diff > 0 ? "↑ 抬高 " : "↓ 降低 ") + Math.abs(diff) + "°";
-        if (settings[13] == 4) guide = pitch > 72 ? "头顶花区" : "360° · 可抬头";
-        else if (settings[13] == 3) guide = "环绕 · " + targetPitch + "°";
         if (settings[15] > 0)
-          guide =
-              "方圆 "
-                  + Show.FIELD[settings[15]]
-                  + " 米 · "
-                  + (pitch > 72 && settings[13] == 4 ? "头顶" : pitch < 8 ? "抬高镜头" : "远近多层");
-        if(Density.level(settings)==6)
-          guide=pitch>45?"除夕 · 主花与头顶":"除夕 · 地平线万家齐放";
-        if(settings[Presets.PRESET]==5&&Density.level(settings)>0)
+          guide = "方圆 "+Show.FIELD[settings[15]]+" 米 · "+guide;
+        if(Density.cityEnabled(settings)&&Density.extended(settings))
+          guide="远景 "+Density.farLimit(settings)+" 米 · "+guide;
+        if(Show.adjusted(settings))
+          guide="实际 "+targetPitch+"° · "+(Math.abs(diff)<=4?"已对准":(diff>0?"抬高 ":"降低 ")+Math.abs(diff)+"°");
+        if(settings[Presets.PRESET]==5&&Density.level(settings)>0&&Observation.mode(settings)==Observation.GROUND)
           guide=pitch>31?"稍微压低镜头":pitch<12?"稍微抬高镜头":"仲夏花火夜";
         if(dragging)guide="手指视角 · "+guide;
         String hint = guide + "　·　轻触点火";
@@ -318,12 +329,25 @@ class Session implements SensorEventListener {
               });
       }
       int n = 0;
+      float horizontal=(settings[10]==1?-lens.fx:lens.fx)*scale,vertical=lens.fy*scale;
+      float[] physical=sensed==null?Show.upright(0,0):sensed;
+      HorizonMask currentMask=lens.horizon(settings,physical,horizontal,vertical,now);
+      int[] fit=ScreenLayout.fit(screenWidth,screenHeight,lens.frame.width,lens.frame.height);
+      ui.calibrationLine(physical,horizontal,vertical,fit[0],fit[1]);
       if (movie != null) {
         if (start == 0) {
+          // Prepare the output route before the first recorded frame. A device
+          // without a working audio route must never block the camera.
+          if(settings[6]>0&&!movie.audio.ready&&now<movie.audioWaitUntil){
+            lens.draw(false,null,0,0);
+            return;
+          }
           start = now;
+          movie.audio.startAt(start);
           if(movie.micRequested && !movie.startMic()) ui.runOnUiThread(()->android.widget.Toast.makeText(ui,"麦克风不可用，将仅录制烟花音效",android.widget.Toast.LENGTH_LONG).show());
           show = new Show(settings, pose, movie.audio);
         }
+        show.horizon=currentMask;
         n =
             show.frame(
                 (now - start) * 1e-9f,
@@ -333,8 +357,10 @@ class Session implements SensorEventListener {
       }
       lens.draw(false, show, n, 0);
       if (movie != null) {
+        movie.audio.commitFrame((now-start)*1e-9f);
         movie.drain(false);
         lens.draw(true, show, n, now - start + 1000000000L);
+        show.reportFrameCost((SystemClock.elapsedRealtimeNanos()-now)*1e-6f);
         if (now - start > 180000000000L) stop();
       }
       if (!ready) {

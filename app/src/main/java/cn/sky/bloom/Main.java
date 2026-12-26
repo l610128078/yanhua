@@ -17,7 +17,11 @@ public class Main extends Activity implements SurfaceHolder.Callback {
   TextView status, settings, shutter;
   boolean resumed, busy, requesting, recording;
   long started;
-  TextView zoomLabel, viewModeLabel;
+  TextView zoomLabel, viewModeLabel,positionLabel;
+  View calibrationOverlay;
+  volatile boolean calibrating;
+  volatile float calibrationLeft,calibrationRight;
+  volatile int calibrationOffsetIndex=3,calibrationWidth,calibrationHeight;
   volatile int viewMode=ViewControl.PHONE;
   final ViewControl.Gesture dragGesture=new ViewControl.Gesture();
   int layoutWidth,layoutHeight;
@@ -40,6 +44,57 @@ public class Main extends Activity implements SurfaceHolder.Callback {
       viewModeLabel.setText(dragging?"拖动⇄":"手机⇄");
       viewModeLabel.setContentDescription(dragging?"手指拖动，点击切换跟随手机":"跟随手机，点击切换手指拖动");
     }
+  }
+
+  void refreshPosition(){
+    if(positionLabel!=null){
+      int mode=Observation.mode(Options.load(this));
+      positionLabel.setText(Observation.names[mode]+"⌄");
+      positionLabel.setContentDescription("观景位置："+Observation.names[mode]+"，点击切换");
+    }
+  }
+  void choosePosition(){
+    if(recording||busy||calibrating||!shutter.isEnabled())return;
+    int mode=Observation.mode(Options.load(this));
+    new AlertDialog.Builder(this).setTitle("观景位置（模拟）")
+        .setSingleChoiceItems(Observation.names,mode,(dialog,k)->{
+          getSharedPreferences("show",0).edit().putInt("k"+Observation.KEY,k).apply();
+          refreshPosition();if(session!=null)session.setObservation(k);dialog.dismiss();
+        }).setNeutralButton("水平线校准",(d,w)->calibrateHorizon()).setNegativeButton("取消",null).show();
+  }
+  void calibrationLine(float[] pose,float fx,float fy,int width,int height){
+    if(!calibrating)return;
+    calibrationWidth=width;calibrationHeight=height;
+    float offset=HorizonMask.offsetValues[calibrationOffsetIndex];
+    calibrationLeft=HorizonMask.ground(-1,pose,fx,fy)+offset;
+    calibrationRight=HorizonMask.ground(1,pose,fx,fy)+offset;
+    runOnUiThread(()->{if(calibrationOverlay!=null&&calibrating)calibrationOverlay.invalidate();});
+  }
+  void calibrateHorizon(){
+    if(recording||busy||calibrating)return;
+    calibrating=true;calibrationOverlay.setVisibility(View.VISIBLE);
+    int original=Observation.value(Options.load(this),HorizonMask.OFFSET,3,HorizonMask.offsets.length);
+    calibrationOffsetIndex=original;
+    shutter.setEnabled(false);settings.setEnabled(false);positionLabel.setEnabled(false);
+    FrameLayout root=(FrameLayout)view.getParent();
+    LinearLayout controls=new LinearLayout(this);controls.setOrientation(1);controls.setPadding(dp(16),dp(6),dp(16),dp(8));
+    controls.setBackground(Options.bg(0xee161b29,dp(12)));
+    TextView help=new TextView(this);help.setTextColor(-1);help.setText("移动水平线，辅助线不会进入录像。");controls.addView(help);
+    SeekBar slider=new SeekBar(this);slider.setMax(HorizonMask.offsets.length-1);slider.setProgress(original);controls.addView(slider);
+    slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+      public void onProgressChanged(SeekBar b,int p,boolean user){
+        calibrationOffsetIndex=p;
+      }
+      public void onStartTrackingTouch(SeekBar b){} public void onStopTrackingTouch(SeekBar b){}
+    });
+    LinearLayout row=new LinearLayout(this);Button cancel=new Button(this),save=new Button(this);cancel.setText("取消");save.setText("应用");
+    row.addView(cancel,new LinearLayout.LayoutParams(0,-2,1));row.addView(save,new LinearLayout.LayoutParams(0,-2,1));controls.addView(row);
+    FrameLayout.LayoutParams params=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);params.setMargins(dp(10),0,dp(10),dp(10));
+    root.addView(controls,params);
+    Runnable close=()->{calibrating=false;calibrationOverlay.setVisibility(View.GONE);root.removeView(controls);settings.setEnabled(true);positionLabel.setEnabled(true);shutter.setEnabled(session!=null&&session.ready&&!busy);};
+    cancel.setOnClickListener(v->close.run());
+    save.setOnClickListener(v->{int p=slider.getProgress();getSharedPreferences("show",0).edit().putInt("k"+HorizonMask.KEY,HorizonMask.MANUAL).putInt("k"+HorizonMask.OFFSET,p).apply();
+      if(session!=null)session.setHorizonCalibration(p);close.run();});
   }
 
   void toggleViewMode() {
@@ -109,12 +164,13 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 
     placeBottomFixed(zoomLabel,dock.chipWidth,dock.chipHeight,dock.left,dock.chipBottom);
     placeBottomFixed(viewModeLabel,dock.chipWidth,dock.chipHeight,dock.right,dock.chipBottom);
+    placeBottomFixed(positionLabel,dock.chipWidth,dock.chipHeight,dock.right,dock.chipBottom+dock.chipHeight+3);
     placeBottomFixed(shutter,dock.shutterSize,dock.shutterSize,dock.shutterLeft,dock.shutterBottom);
     shutter.setPadding(dp(8),dp(10),dp(8),dp(10));
     shutter.setTextSize(l.compact?16:18);
 
     FrameLayout.LayoutParams statusP=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
-    statusP.bottomMargin=dp(dock.statusBottom);
+    statusP.bottomMargin=dp(Math.max(dock.statusBottom,dock.chipBottom+dock.chipHeight*2+8));
     status.setTranslationX(dp((insetL-insetR)/2));
     status.setPadding(dp(l.chipPad),dp(8),dp(l.chipPad),dp(8));
     status.setTextSize(l.chipText);
@@ -158,6 +214,17 @@ public class Main extends Activity implements SurfaceHolder.Callback {
     view = new SurfaceView(this);
     view.getHolder().addCallback(this);
     root.addView(view);
+    calibrationOverlay=new View(this){
+      final android.graphics.Paint line=new android.graphics.Paint(3);
+      @Override protected void onDraw(android.graphics.Canvas c){
+        super.onDraw(c);line.setColor(0xffffce92);line.setStrokeWidth(dp(2));
+        float w=calibrationWidth>0?calibrationWidth:getWidth(),h=calibrationHeight>0?calibrationHeight:getHeight();
+        float left=(getWidth()-w)*.5f,top=(getHeight()-h)*.5f;
+        c.save();c.clipRect(left,top,left+w,top+h);
+        c.drawLine(left,top+(1-calibrationLeft)*h*.5f,left+w,top+(1-calibrationRight)*h*.5f,line);c.restore();
+      }
+    };
+    root.addView(calibrationOverlay,new FrameLayout.LayoutParams(-1,-1));calibrationOverlay.setVisibility(View.GONE);
     zoomLabel = chip(root, "1.25×", Gravity.BOTTOM | Gravity.LEFT, 0, 44);
     compactControl(zoomLabel);
     zoomLabel.setContentDescription("双指缩放，点击恢复一倍");
@@ -204,6 +271,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
     compactControl(viewModeLabel);
     viewModeLabel.setOnClickListener(v->toggleViewMode());
     refreshViewMode();
+    positionLabel=chip(root,"地面⌄",Gravity.BOTTOM|Gravity.RIGHT,0,44);compactControl(positionLabel);positionLabel.setOnClickListener(v->choosePosition());refreshPosition();
     status = chip(root, "正在打开相机…", 81, 0, 158);
     shutter = chip(root, "点火", 81, 88, 52);
     shutter.setTextSize(18);
@@ -238,6 +306,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
     recording = on;
     Orientation.apply(this, on);
     settings.setVisibility(on ? 4 : 0);
+    if(positionLabel!=null){positionLabel.setVisibility(on?4:0);positionLabel.setEnabled(!on&&!busy);}
     GradientDrawable g = Options.bg(on ? 0xffdb394d : 0xffffc57c, dp(60));
     g.setStroke(dp(4), 0xeeffffff);
     shutter.setBackground(g);
@@ -290,6 +359,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
     style(false);
     shutter.setEnabled(false);
     settings.setEnabled(false);
+    positionLabel.setEnabled(false);
     viewModeLabel.setEnabled(false);
     status.setText("录制完成");
     new AlertDialog.Builder(this)
@@ -329,6 +399,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
   void reset(String s) {
     busy = false;
     settings.setEnabled(true);
+    positionLabel.setEnabled(true);
     viewModeLabel.setEnabled(true);
     shutter.setEnabled(session != null && session.ready);
     status.setText(s);
@@ -377,6 +448,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
     Orientation.apply(this, recording);
     resumed = true;
     refreshViewMode();
+    refreshPosition();
     begin();
   }
 

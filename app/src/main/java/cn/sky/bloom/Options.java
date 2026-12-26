@@ -11,7 +11,7 @@ import android.widget.*;
 public class Options extends Activity {
   static String[] labels = {
     "花型", "编排", "主花距离", "配色", "燃放节奏", "拖尾", "音效", "风向", "取景", "方向校正", "镜像", "绽放直径", "火星粗细", "方位",
-    "主花仰角", "燃放半径", "", "", "真实烟雾", "麦克风录音", "烟花秀", "烟花密集度", "视角控制", "画质"
+    "主花仰角", "燃放半径", "", "", "真实烟雾", "麦克风录音", "烟花秀", "烟花密集度", "视角控制", "画质", "声画同步", "观景位置", "地面相对高度", "楼顶相对高度", "山顶相对高度", "江畔相对高度", "自定义相对高度", "自定义主花距离", "地面发射效果", "近景燃放密度", "发射烟雾", "发射光照", "天际线遮挡", "手动水平校准", "全城密集度", "城市远景"
   };
   static String[][] choices = {
     Flowers.names,
@@ -29,9 +29,9 @@ public class Options extends Activity {
     {"纤细 · 0.90×", "原版 · 1.00×", "自然 · 1.35×", "丰厚 · 1.60×", "浓烈 · 1.85×"},
     {"正前方", "90° 扇形", "180° 半环", "360° 环绕", "360° 环绕＋头顶"},
     {"随距离自动", "60° 高空", "75° 近顶", "90° 正上方"},
-    {"关闭 · 仅主花编排", "方圆 300 米", "方圆 500 米", "方圆 800 米", "方圆 1200 米", "方圆 1600 米"}, {}, {}, {"关闭", "自然", "浓郁"}, {"关闭（仅烟花声）", "开启（录像混入环境声）"}, {}, Density.names, {"跟随手机", "手指拖动"}, Quality.names
+    {"关闭 · 仅主花编排", "方圆 300 米", "方圆 500 米", "方圆 800 米", "方圆 1200 米", "方圆 1600 米"}, {}, {}, {"关闭", "自然", "浓郁"}, {"关闭（仅烟花声）", "开启（录像混入环境声）"}, {}, Density.names, {"跟随手机", "手指拖动"}, Quality.names, AudioTiming.names, Observation.names, Observation.heights(0), Observation.heights(1), Observation.heights(2), Observation.heights(3), Observation.heights(4), Observation.ranges(), GroundEffects.switching, GroundEffects.densityNames, GroundEffects.switching, GroundEffects.switching, HorizonMask.names, HorizonMask.offsets, Density.factors(), {"限于燃放半径","延伸到远处"}
   };
-  static int[] def = {0, 1, 1, 0, 1, 1, 2, 0, 0, 0, 0, 2, 2, 4, 0, 4, 0, 0, 0, 0, 0, Density.DEFAULT, ViewControl.PHONE, Quality.STANDARD};
+  static int[] def = {0, 1, 1, 0, 1, 1, 2, 0, 0, 0, 0, 2, 2, 4, 0, 4, 0, 0, 0, 0, 0, Density.DEFAULT, ViewControl.PHONE, Quality.STANDARD, AudioTiming.SYNC, Observation.GROUND,0,1,2,0,1,2,1,1,1,1,HorizonMask.AUTO,3,Density.DEFAULT_FACTOR,1};
 
   static int[] load(Context c) {
     int[] a = def.clone();
@@ -70,6 +70,15 @@ public class Options extends Activity {
 
   static String[] items(int j, int[] a) {
     if (j == 1 && a[15] > 0) return new String[] {"疏朗", "热闹", "盛典"};
+    if(j==14){
+      String[] labels=choices[j].clone();
+      int[] candidate=a.clone();
+      for(int i=1;i<labels.length;i++){
+        candidate[14]=i;
+        if(Show.adjusted(candidate)) labels[i]+="（实际 "+Math.round(Math.toDegrees(Show.elevation(candidate)))+"°）";
+      }
+      return labels;
+    }
     return choices[j];
   }
 
@@ -112,8 +121,7 @@ public class Options extends Activity {
 
   FlowerPreview activePreview;
   Dialog flowerDialog;
-  FlowerAudition audition;
-  void stopAudition(){if(audition!=null){audition.stop();audition=null;}}
+  void stopAudition(){if(activePreview!=null)activePreview.stopAudio();}
   void previewFlower(int id,int[] a){
     if(flowerDialog!=null)flowerDialog.dismiss();
     Dialog dialog=new Dialog(this,android.R.style.Theme_Material_NoActionBar);
@@ -140,7 +148,7 @@ public class Options extends Activity {
     controls.addView(badge);
     ScrollView details=new ScrollView(this);
     details.setFillViewport(true);
-    TextView desc=row(FlowerInfo.describe(id)+"\n\n声音："+FlowerAudio.get(id).description+"。\n预览默认没有声音，想听可以点试听。正式燃放时，烟花越远，声音来得越慢。预览不会改变你的选择。",15,0xffe0e5f1);
+    TextView desc=row(FlowerInfo.describe(id)+"\n\n声音："+FlowerAudio.get(id).description+"。\n预览默认没有声音，想听可以点试听。试听会跟着当前画面演示；选了真实声速时，远处烟花会晚一些响。预览不会改变你的选择。",15,0xffe0e5f1);
     if(compact)desc.setPadding(dp(8),dp(5),dp(8),dp(5));
     details.addView(desc);
     controls.addView(details,split?new LinearLayout.LayoutParams(-1,0,1):
@@ -148,7 +156,7 @@ public class Options extends Activity {
     LinearLayout actions=new LinearLayout(this);
     TextView replay=row("重播",15,0xffffcb88), listen=row("试听音效",15,0xffffcb88), close=row("返回选择",15,0xff141a28);
     replay.setPadding(dp(8),dp(13),dp(8),dp(13));listen.setPadding(dp(8),dp(13),dp(8),dp(13));close.setPadding(dp(8),dp(13),dp(8),dp(13));
-    listen.setGravity(17);listen.setOnClickListener(v->{stopAudition();preview.replay();audition=new FlowerAudition(this,id);});
+    listen.setGravity(17);listen.setOnClickListener(v->{preview.listen();});
     close.setGravity(17);close.setBackground(bg(0xffffcb88,dp(18)));
     replay.setOnClickListener(v->{stopAudition();preview.replay();});
     close.setOnClickListener(v->dialog.dismiss());
@@ -540,7 +548,15 @@ public class Options extends Activity {
       box.addView(t, p);
       rows[j] =
           () -> {
-            String value = j == 20 ? (Presets.active(a)==null?"自定义":Presets.active(a).name) : j == 0 ? Flowers.label(a[0]) : items(j, a)[a[j]];
+            String value = j==Density.KEY?Density.label(a): j == 20 ? (Presets.active(a)==null?"自定义":Presets.active(a).name) : j == 0 ? Flowers.label(a[0]) : items(j, a)[a[j]];
+            if(j==14 && Show.adjusted(a)) value="自动 · "+Math.round(Math.toDegrees(Show.elevation(a)))+"°";
+            if(j==Density.FAR_KEY && Density.extended(a)) value="延伸至 "+Density.farLimit(a)+" 米";
+            boolean visible=!(j>=Observation.GROUND_HEIGHT&&j<=Observation.CUSTOM_HEIGHT&&j!=Observation.heightKey(a))
+                &&(j!=Observation.CUSTOM_RANGE||Observation.mode(a)==Observation.CUSTOM)
+                &&(j!=HorizonMask.OFFSET||HorizonMask.mode(a)==HorizonMask.MANUAL)
+                &&(j!=Density.CUSTOM_KEY||Density.level(a)==6)
+                &&(j!=Density.FAR_KEY||Density.level(a)>=5);
+            t.setVisibility(visible?View.VISIBLE:View.GONE);
             if (j == 0 && a[0] == Flowers.CUSTOM) {
               long selected = Flowers.mask(a);
               value =
@@ -548,10 +564,11 @@ public class Options extends Activity {
                       ? Flowers.names[Long.numberOfTrailingZeros(selected) + 1]
                       : "自选混合 · " + Long.bitCount(selected) + " 种";
             }
-            if (j == 2 && a[14] > 0) value = "按仰角计算";
+            if(j==2&&Observation.mode(a)==Observation.CUSTOM)value="自定义观景距离";
+            else if (j == 2 && a[14] > 0) value = Math.round(Show.targetRange(a))+" 米（实际）";
             else if (j == 2 && Show.mainRange(a) < Show.RANGE[a[2]])
               value = (int) Show.mainRange(a) + " 米（受半径限制）";
-            t.setEnabled(j != 2 || a[14] == 0);
+            t.setEnabled((j!=2||(a[14]==0&&Observation.mode(a)!=Observation.CUSTOM))&&(j!=14||Observation.mode(a)!=Observation.CUSTOM));
             title.setAlpha(t.isEnabled() ? 1f : .72f);
             selectedValue.setAlpha(t.isEnabled() ? 1f : .72f);
             selectedValue.setText(value + (t.isEnabled() ? "  ›" : ""));
@@ -559,6 +576,32 @@ public class Options extends Activity {
             t.setContentDescription(labels[j] + "，当前：" + value + "。" + help.getText());
           };
       rows[j].run();
+      if(j==Density.KEY){
+        t.setOnClickListener(v->new AlertDialog.Builder(this)
+            .setCustomTitle(dialogHeading("烟花密集度",SettingHelp.describe(j,a)))
+            .setSingleChoiceItems(Density.uiNames,Density.uiIndex(a),(d,k)->{
+              a[Density.KEY]=Density.UI_LEVELS[k];saveAll(a);refresh.run();d.dismiss();
+            }).show());continue;
+      }
+      if(j==Density.CUSTOM_KEY){
+        t.setOnClickListener(v->{
+          LinearLayout body=new LinearLayout(this);body.setOrientation(1);body.setPadding(dp(24),dp(12),dp(24),0);
+          TextView value=row("",17,0xffc68a48);SeekBar slider=new SeekBar(this);slider.setMax(40);slider.setProgress(a[j]);
+          value.setText(Density.factors()[slider.getProgress()]);body.addView(value);body.addView(slider);
+          slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar b,int p,boolean user){value.setText(Density.factors()[p]);}
+            public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}
+          });
+          new AlertDialog.Builder(this).setTitle("全城密集度").setView(body).setNegativeButton("取消",null)
+             .setPositiveButton("应用",(d,k)->{a[j]=slider.getProgress();saveAll(a);refresh.run();}).show();
+        });continue;
+      }
+      if(j>=Observation.GROUND_HEIGHT&&j<=Observation.CUSTOM_HEIGHT){
+        t.setOnClickListener(v->new AlertDialog.Builder(this).setTitle(labels[j])
+            .setSingleChoiceItems(items(j,a),a[j],(d,k)->{a[j]=k;saveAll(a);refresh.run();d.dismiss();})
+            .setNeutralButton("恢复默认",(d,k)->{a[j]=Observation.DEFAULT_HEIGHT[j-Observation.GROUND_HEIGHT];saveAll(a);refresh.run();}).show());
+        continue;
+      }
       if(j==Presets.PRESET){ t.setOnClickListener(v->showPicker(a,refresh)); continue; }
       if (j == 0) {
         t.setOnClickListener(v -> picker(a, refresh));

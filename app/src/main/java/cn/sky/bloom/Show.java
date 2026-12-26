@@ -19,6 +19,11 @@ class Show {
   final int[] opt;
   final Bag bag;
   final float dist, wind, tail, volume, height, diameter;
+  final float eye;
+  HorizonMask horizon;
+  long totalShells;
+  float loadPressure;
+  NearLayer near;
   // Japan Pyrotechnics Association, Hanabi Nyumon (2026), p.17.
   static final int[] HEIGHT = {200, 280, 300, 450},
       DIAMETER = {150, 250, 280, 450},
@@ -37,16 +42,35 @@ class Show {
   }
 
   static float mainRange(int[] o) {
-    return field(o) == 0 ? RANGE[o[2]] : Math.min(field(o), RANGE[o[2]]);
+    float wanted=Observation.mainRange(o,RANGE[o[2]]);
+    return Observation.range(o,field(o)==0?wanted:Math.min(field(o),wanted));
   }
 
   final double heading;
   int wave;
 
+  // Main bursts use a common altitude above the valley floor. Local terrain
+  // changes launch height, not the target that the viewfinder points at.
+  static float mainRise(int[] o) {
+    return HEIGHT[o[11]] - Observation.eye(o);
+  }
+
+  static float targetRange(int[] o) {
+    if (Observation.mode(o)==Observation.CUSTOM || o.length<=14 || o[14]==0 || mainRise(o)<=0)
+      return mainRange(o);
+    float desired=o[14]==3 ? 0 : (float)(mainRise(o)/Math.tan(Math.toRadians(45+15*o[14])));
+    if(field(o)>0) desired=Math.min(desired,field(o));
+    return Observation.range(o,desired);
+  }
+
   static double elevation(int[] o) {
-    if(Presets.active(o)==Presets.all[4]&&Density.level(o)>0)return Math.toRadians(21);
-    if (o.length > 14 && o[14] != 0) return Math.toRadians(o[14] == 1 ? 60 : o[14] == 2 ? 75 : 90);
-    return Math.atan2(HEIGHT[o[11]] - 1.5, mainRange(o));
+    if(Presets.active(o)==Presets.all[4] && Density.level(o)>0 && Observation.mode(o)==Observation.GROUND) return Math.toRadians(21);
+    return Math.atan2(mainRise(o),targetRange(o));
+  }
+
+  static boolean adjusted(int[] o) {
+    return o.length>14 && o[14]>0 && (Observation.mode(o)==Observation.CUSTOM ||
+        Math.abs(Math.toDegrees(elevation(o))-(45+15*o[14]))>.5);
   }
 
   static float[] upright(double a, double pitch) {
@@ -58,7 +82,11 @@ class Show {
   }
 
   final float[] origin;
-  final Sound sound;
+  Sound sound;
+  float audioOffset; // preview starts partway through the lift; recordings use zero
+  void audioCue(float at,int id,float gain,float pan,float speed){
+    if(sound!=null&&gain>0)sound.play(Math.max(0,at-audioOffset),id,gain,pan,speed);
+  }
   static final int[] colors = {
     0xffbe74, 0x799cff, 0xff2641, 0x48ffc3, 0xffe2aa, 0xff9461, 0xffedd9
   };
@@ -70,12 +98,13 @@ class Show {
   Show(int[] o, float[] rotation, Sound s) {
     opt = o;
     quality=Quality.level(o);
-    cityMode=Density.level(o)==6;
+    cityMode=Density.cityEnabled(o);
     density=Math.min(5,Density.level(o)); // Keep original full-density foreground exactly as before.
     smokeMode=Presets.smoke(o); profile=Presets.active(o);
     bag = o[0] == CUSTOM ? new Bag(mask(o) == 0 ? 1 : mask(o)) : null;
     field = field(o);
     height = HEIGHT[o[11]] - 1.5f;
+    eye=Observation.eye(o);
     diameter = DIAMETER[o[11]];
     double azimuth =
         Math.hypot(rotation[2], rotation[5]) > .02
@@ -86,10 +115,7 @@ class Show {
     thickness = WIDTH[o.length > 12 ? o[12] : 2];
     origin = upright(azimuth, elevation(o));
     sound = s;
-    dist =
-        o.length > 14 && o[14] > 0
-            ? (o[14] == 3 ? 0 : (float) (height / Math.tan(elevation(o))))
-            : mainRange(o);
+    dist = targetRange(o);
     wind = new float[] {0, -5, 5}[o[7]];
     tail = .58f + .42f * o[5];
     volume = o[6] * .41f;
@@ -122,6 +148,8 @@ class Show {
         b = fy * (m[1] * x + m[4] * y + m[7] * z) / depth;
     float r = size * Math.abs(fx) / depth;
     if (Math.abs(a) > 1 + r || Math.abs(b) > 1 + r) return;
+    if(horizon!=null)power*=horizon.visibility(a,b,depth,eye);
+    if(power<.007f)return;
     float k = power / 255;
     points
         .put(a)
@@ -149,7 +177,9 @@ class Show {
     float[] star, child;
     final float[] curlNow=new float[3],curlBefore=new float[3];
     boolean pop, up, crack;
-    float distance, delay, lean;
+    boolean mainAudio,secondaryAudio;
+    float mainAudioAnchor;
+    float distance, delay, lean,groundZ;
     float crackDelay, rate;
     int boom,cueIndex;
     final FlowerAudio.Profile audioProfile;
@@ -167,7 +197,9 @@ class Show {
     }
     Shell(float start,float side,float level,double bearing,float range,float scale,int fixed) {
       this.scale = scale;
-      basis = upright(bearing, Math.atan2(height + level, range));
+      bearing=Observation.bearing(opt,heading,bearing);range=Observation.range(opt,range);
+      basis = upright(bearing, Math.atan2(height+level+1.5f-eye, range));
+      totalShells++;
       crackDelay = .24f + rand() * .56f;
       rate = .93f + rand() * .15f;
       int pick = 1 + random.nextInt(5);
@@ -196,8 +228,9 @@ class Show {
               * (.78f + .22f * tail);
       x = basis[0] * side - basis[3] * range;
       y = basis[3] * side + basis[0] * range;
-      z = height + level;
-      distance = (float) Math.sqrt(x * x + y * y + z * z);
+      groundZ=Observation.relativeGround(opt,launchX(-delay),launchY(-delay),heading);
+      z=level==0 && side==0 && scale==1 ? mainRise(opt) : groundZ+Math.max(5,height+level+1.5f);
+      distance = Math.max(1,(float)Math.sqrt(x*x+y*y+z*z));
       n = type == 5 ? 312 : type == 3 ? 324 : type == 2 ? 440 : 608;
       transmission = field == 0 ? 1 : (float)Math.exp(-Math.max(0,distance-300)*(density>=4?.00027:.00043));
       if (scale < 1)
@@ -307,6 +340,47 @@ class Show {
       }
     }
 
+    float launchSide(float q){return q*lean+.16f*((float)Math.sin(9*q+lean)-(float)Math.sin(lean))+cross*q/delay;}
+    float launchArc(float q){return (Math.abs(x)+Math.abs(y)<100?height*.6f:0)*(-q/delay);}
+    float launchX(float q){return x+launchSide(q)*basis[0]-launchArc(q)*basis[3];}
+    float launchY(float q){return y+launchSide(q)*basis[3]+launchArc(q)*basis[0];}
+    float launchZ(float q){return groundZ+GroundEffects.launchHeight(q+delay,delay,z-groundZ);}
+    void groundFlash(float age){
+      if(!GroundEffects.enabled(opt)||age<0||age>3.6f)return;
+      float gx=launchX(-delay),gy=launchY(-delay),range=(float)Math.hypot(gx,gy);
+      float fade=(float)Math.exp(-age*13);
+      if(age<.26f){
+        dot(gx,gy,groundZ+.45f,range>550?2:1.6f,0xffb766,fade*scale,0);
+        if(GroundEffects.light(opt))dot(gx,gy,groundZ+.2f,Math.max(4,9*scale),0xff823e,fade*.38f*scale,1);
+      }
+      if(range<650&&age<.85f){
+        int count=quality==Quality.LOW?5:quality==Quality.HIGH?14:9;
+        for(int i=0;i<count;i++){
+          float angle=i*2.39996f+lean, travel=(2+i%4)*age;
+          float h=GroundEffects.sparkHeight(age,2.1f+(i%5)*.72f);
+          dot(gx+travel*sin(angle),gy+travel*(float)Math.cos(angle),groundZ+h,.25f,0xffbd6b,
+              Math.max(0,1-age/.85f)*.83f*scale,0);
+        }
+      }
+      if(GroundEffects.smoke(opt)&&smokeMode>0&&age<3.6f&&range<850){
+        float fadeSmoke=(1-age/3.6f)*(float)Math.exp(-age*.45f);
+        cloud(gx+wind*age*.4f,gy,groundZ+.5f+age*.9f,2+age*1.9f,0xb7a08c,fadeSmoke*.13f*scale,lean*.07f);
+      }
+    }
+
+    void scheduleCues(float visual,int from,int to,float gain,float pan){
+      if(from>=to)return;
+      float anchor=AudioTiming.at(opt,visual,distance);
+      float firstDelay=audioProfile.burst[from].delay;
+      for(int ix=from;ix<to;ix++){
+        FlowerAudio.Cue cue=audioProfile.burst[ix];
+        if(ix>0&&(scale<.35f||distance>1150)&&ix%2==0)continue;
+        float variation=ix==0?1f:transmission;
+        float cuePan=Math.max(-.92f,Math.min(.92f,pan+(ix==0?0:(ix%2==0?-.08f:.08f))));
+        audioCue(anchor+cue.delay-firstDelay,cue.id,gain*cue.gain*variation,cuePan,rate*cue.speed);
+      }
+    }
+
     void draw(float now) {
       float t = now - time;
 
@@ -319,24 +393,36 @@ class Show {
               * (coverage >= 3 ? .68f : opt[1] == 2 ? .74f : .91f);
       if (field > 0) gain *= scale * transmission * (coverage >= 3 ? .78f : .86f);
       if(density>=4)gain*=density==5?.69f:.83f;
-      if(sound!=null && !up && t>=-delay+(float)Math.hypot(x,y)/343){
-        up=true;
-        if(scale>=.55f && (coverage<3||lean>1||Math.hypot(x,y)<5))
-          sound.play(now,audioProfile.lift,gain*audioProfile.liftGain,pan,rate*audioProfile.liftRate);
-      }
-      float arrival=distance/343;
-      // Dispatch each visual-type-specific cue at its own arrival time, sampling
-      // current orientation instead of fixing all future sounds at the main burst.
-      if(sound!=null)while(cueIndex<audioProfile.burst.length &&
-          t>=arrival+audioProfile.burst[cueIndex].delay){
-        int ix=cueIndex++;
-        FlowerAudio.Cue cue=audioProfile.burst[ix];
-        if(ix>0&&(scale<.35f||distance>1150)&&ix%2==0)continue;
-        float variation=ix==0?1f:transmission;
-        float cuePan=Math.max(-.92f,Math.min(.92f,pan+(ix==0?0:(ix%2==0?-.08f:.08f))));
-        sound.play(now,cue.id,gain*cue.gain*variation,cuePan,rate*cue.speed);
+      if(sound!=null && volume>0){
+        // Anchor to the frame that actually shows the transition, including
+        // irregular camera frames. Schedule the whole cue group immediately;
+        // delayed cues are NOT quantized to a later rendering callback.
+        if(!up){
+          up=true;
+          if(t<0 && scale>=.55f && (coverage<3||lean>1||Math.hypot(x,y)<5)){
+            float gx=launchX(-delay),gy=launchY(-delay);
+            boolean spatial=Observation.mode(opt)!=Observation.GROUND||GroundEffects.enabled(opt);
+            float launchDistance=spatial?Math.max(1,(float)Math.sqrt(gx*gx+gy*gy+groundZ*groundZ)):(float)Math.hypot(x,y);
+            float liftPan=spatial?(m[0]*gx+m[3]*gy+m[6]*groundZ)/launchDistance:pan;
+            float liftGain=spatial?gain*Math.min(1.6f,(float)Math.sqrt(distance/launchDistance)):gain;
+            float at=AudioTiming.at(opt,now,launchDistance);
+            audioCue(at,audioProfile.lift,liftGain*audioProfile.liftGain,liftPan,rate*audioProfile.liftRate);
+            if(GroundEffects.enabled(opt)&&launchDistance<650)
+              audioCue(at,12,liftGain*.13f,liftPan,.83f*rate);
+          }
+        }
+        int secondary=AudioTiming.secondaryIndex(type);
+        if(!mainAudio&&t>=0){
+          mainAudio=true;mainAudioAnchor=now;
+          scheduleCues(now,0,Math.min(secondary,audioProfile.burst.length),gain,pan);
+        }
+        if(!secondaryAudio&&secondary<audioProfile.burst.length&&t>=splitTime(type)){
+          secondaryAudio=true;
+          scheduleCues(Math.max(now,mainAudioAnchor+splitTime(type)),secondary,audioProfile.burst.length,gain,pan);
+        }
       }
       if (t > 5.8f) return;
+      groundFlash(t+delay);
       if (t < 0) {
         // Reject launch paths behind the camera before drawing their sparks.
         if (-(m[2] * x + m[5] * y) + Math.max(0, -m[8] * z) < -65 && Math.hypot(x, y) > 100) return;
@@ -344,13 +430,7 @@ class Show {
         for (int i = 0; i < 85; i+=launchStep) {
           float q = t - i * .006f;
           if (q < -delay) break;
-          float h = (z + 1.5f) * (q / delay) * (.35f - .65f * q / delay),
-              side = q * lean + .16f * (float) Math.sin(9 * q + lean);
-          float arc = (Math.abs(x) + Math.abs(y) < 100 ? height * .6f : 0) * (-q / delay);
-          side+=cross*q/delay;
-          float a = x + side * basis[0] - arc * basis[3],
-              b = y + side * basis[3] + arc * basis[0],
-              c = z + h;
+          float a=launchX(q),b=launchY(q),c=launchZ(q);
           float v = (1 - i / 85f);
           float fade=Math.min(1,Math.max(0,-t/.24f));
           // No stationary luminous anchor or pre-ignited burst. The faint
@@ -378,7 +458,7 @@ class Show {
           if (willow && age<1.26f && seed>.44f && type!=13 && type!=14 && distance<850 && quality!=Quality.LOW) {
             float drift=wind*t*.76f, fade=(1.26f-age)/.26f;
             float end=z+star[j+2]-4.45f*t*t+4.7f*t;
-            if(end>0)dot(x+star[j]+drift*origin[0],y+star[j+1]+drift*origin[3],end,
+            if(end>groundZ)dot(x+star[j]+drift*origin[0],y+star[j+1]+drift*origin[3],end,
               1.45f,0xff8131,fade*.32f*transmission*(.6f+.4f*sin(seed*159+t*14)),0);
           }
           continue;
@@ -495,7 +575,7 @@ class Show {
           float vertical=4.7f-2*fall*q;
           if(type==14)vertical-=radius*.32f;
           if(type==13)vertical-=radius*.46f*q;
-          if(c<0)continue;
+          if(c<groundZ)continue;
           if(k>0&&willow){
             float elapsed=t-q;
             a+=origin[0]*elapsed*(breeze+1.6f*sin(seed*65+q*13));
@@ -559,6 +639,8 @@ class Show {
     float b=fy*(m[1]*x+m[4]*y+m[7]*z)/depth;
     float r=Math.min(.9f,size*Math.abs(fx)/depth);
     if(Math.abs(a)>1+r||Math.abs(b)>1+r)return;
+    if(horizon!=null)opacity*=horizon.visibility(a,b,depth,eye);
+    if(opacity<.003f)return;
     smokePoints.put(a).put(b).put(r).put((color>>16&255)/255f).put((color>>8&255)/255f)
       .put((color&255)/255f).put(opacity).put(seed);
   }
@@ -567,7 +649,7 @@ class Show {
     float age=now-h.time;
     if(smokeMode==0 || age<0 || age>smokeLife())return;
     float dusk=Math.max(0,age);
-    float drift=wind*dusk*(.78f+.22f*h.z/300);
+    float drift=wind*dusk*(.78f+.22f*(h.z-h.groundZ)/300);
     float decay=(float)Math.exp(-dusk/(smokeMode==2?7f:4f));
     int n=Quality.smokePuffs(quality,h.scale<.5?10:24,h.distance);
     float opacity=(smokeMode==2?.13f:.077f)*decay*h.transmission*Math.min(1,h.scale+.25f);
@@ -759,8 +841,8 @@ class Show {
       double center = heading + shift + (coverage >= 3 ? i : i - (sectors - 1) * .5) * step;
       float phase = i == 0 ? 0 : rand() * period * .71f;
       boolean primary = coverage >= 3 ? i % stride == 0 : i == sectors / 2;
-      if (primary && (dist != 0 || coverage >= 3)) {
-        float range = dist == 0 ? height * .56f : dist;
+      if (primary) {
+        float range = dist == 0 && i != 0 && coverage >= 3 ? height * .56f : dist;
         shells.add(
             new Shell(
                 t + (coverage >= 3 ? phase : 0), 0, 0, coverage >= 3 ? center : heading, range));
@@ -810,10 +892,16 @@ class Show {
         }
       }
     }
-    if (coverage == 4 || dist == 0)
+    if (coverage == 4 && dist != 0)
       shells.add(new Shell(t + .7f + rand() * .65f, 0, 0, heading + wave * 1.7, 0));
   }
 
+  void reportFrameCost(float milliseconds){
+    // Only render quality reacts to sustained device load. Do not collapse the
+    // independent city scheduling just because one rendering frame is slow.
+    float sample=Math.max(0,Math.min(1,(milliseconds-18)/28));
+    loadPressure=loadPressure*.91f+sample*.09f;
+  }
   int frame(float t, float[] rotation, float horizontal, float vertical) {
     points.clear();
     smokePoints.clear();
@@ -868,7 +956,7 @@ class Show {
         }
         if (around) period = Math.max(3.35f, period);
       }
-      if(density>=3&&(field==0||coverage<=1||profile!=null&&profile.pattern!=0))fillDensity(t,period);
+      if(density>=3&&(field>0||opt.length<=Density.FAR_KEY)&&(field==0||coverage<=1||profile!=null&&profile.pattern!=0))fillDensity(t,period);
       if(profile!=null&&profile.pattern!=0)themedFarCurtain(t,period);
       wave++;
       next = t + period + rand() * .33f;
@@ -903,6 +991,7 @@ class Show {
       colorMist(t);
     }
     if(city!=null)city.lights(t);
+    if(GroundEffects.enabled(opt)){if(near==null)near=new NearLayer(this);near.frame(t);}
     for (Shell s : shells)
       if (t >= s.time && t - s.time < s.life * 1.13f && s.visible()) {
         int step=Quality.starStep(quality,s.distance);
@@ -911,7 +1000,7 @@ class Show {
     maxTrail = Math.max(2, (Quality.trailBudget(quality)-(city==null?0:city.lastPoints)) / Math.max(1, active) - 3);
     for (Iterator<Shell> it = shells.iterator(); it.hasNext(); ) {
       Shell s = it.next();
-      if (t - s.time > Math.max(smokeMode==0?5.8:smokeLife(), s.distance / 343 + s.audioProfile.lastDelay + .25)) it.remove();
+      if (t - s.time > Math.max(smokeMode==0?5.8:smokeLife(), AudioTiming.travel(opt,s.distance) + s.audioProfile.lastDelay + .25)) it.remove();
       else s.draw(t);
     }
     int n = points.position() / 8;

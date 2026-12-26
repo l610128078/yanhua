@@ -21,6 +21,7 @@ class Movie {
   final Context context;
   final boolean micRequested;
   boolean micStarted;
+  long audioWaitUntil;
 
   Movie(Context ctx, int w, int h, boolean ambient) throws Exception {
     context=ctx.getApplicationContext(); micRequested=ambient;
@@ -38,6 +39,8 @@ class Movie {
       surface = encoder.createInputSurface();
       encoder.start();
       mux = new MediaMuxer(file.getPath(), 0);
+      audio.prepare();
+      audioWaitUntil=android.os.SystemClock.elapsedRealtimeNanos()+250000000L;
     } catch (Exception e) {
       release();
       file.delete();
