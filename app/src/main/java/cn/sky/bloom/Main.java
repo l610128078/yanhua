@@ -20,7 +20,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
   TextView zoomLabel, viewModeLabel,positionLabel;
   View calibrationOverlay;
   volatile boolean calibrating;
-  volatile float calibrationLeft,calibrationRight;
+  volatile HorizonMask calibrationPlane;
   volatile int calibrationOffsetIndex=3,calibrationWidth,calibrationHeight;
   volatile int viewMode=ViewControl.PHONE;
   final ViewControl.Gesture dragGesture=new ViewControl.Gesture();
@@ -66,8 +66,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
     if(!calibrating)return;
     calibrationWidth=width;calibrationHeight=height;
     float offset=HorizonMask.offsetValues[calibrationOffsetIndex];
-    calibrationLeft=HorizonMask.ground(-1,pose,fx,fy)+offset;
-    calibrationRight=HorizonMask.ground(1,pose,fx,fy)+offset;
+    calibrationPlane=HorizonMask.manual(pose,fx,fy,offset);
     runOnUiThread(()->{if(calibrationOverlay!=null&&calibrating)calibrationOverlay.invalidate();});
   }
   void calibrateHorizon(){
@@ -79,7 +78,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
     FrameLayout root=(FrameLayout)view.getParent();
     LinearLayout controls=new LinearLayout(this);controls.setOrientation(1);controls.setPadding(dp(16),dp(6),dp(16),dp(8));
     controls.setBackground(Options.bg(0xee161b29,dp(12)));
-    TextView help=new TextView(this);help.setTextColor(-1);help.setText("移动水平线，辅助线不会进入录像。");controls.addView(help);
+    TextView help=new TextView(this);help.setTextColor(-1);help.setText("线下的烟花会被遮住，辅助线不会录入视频。");controls.addView(help);
     SeekBar slider=new SeekBar(this);slider.setMax(HorizonMask.offsets.length-1);slider.setProgress(original);controls.addView(slider);
     slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
       public void onProgressChanged(SeekBar b,int p,boolean user){
@@ -221,7 +220,12 @@ public class Main extends Activity implements SurfaceHolder.Callback {
         float w=calibrationWidth>0?calibrationWidth:getWidth(),h=calibrationHeight>0?calibrationHeight:getHeight();
         float left=(getWidth()-w)*.5f,top=(getHeight()-h)*.5f;
         c.save();c.clipRect(left,top,left+w,top+h);
-        c.drawLine(left,top+(1-calibrationLeft)*h*.5f,left+w,top+(1-calibrationRight)*h*.5f,line);c.restore();
+        HorizonMask m=calibrationPlane;
+        if(m!=null && Math.abs(m.b)>=Math.abs(m.a) && m.b!=0)
+          c.drawLine(left,top+(1+(m.c-m.a)/m.b)*h*.5f,left+w,top+(1+(m.c+m.a)/m.b)*h*.5f,line);
+        else if(m!=null && m.a!=0)
+          c.drawLine(left+(1-(m.c+m.b)/m.a)*w*.5f,top,left+(1-(m.c-m.b)/m.a)*w*.5f,top+h,line);
+        c.restore();
       }
     };
     root.addView(calibrationOverlay,new FrameLayout.LayoutParams(-1,-1));calibrationOverlay.setVisibility(View.GONE);

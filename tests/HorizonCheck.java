@@ -25,6 +25,23 @@ final class HorizonCheck {
     ok(first>mask.visibility(0,.02f,350,1.5f)&&dark.visibility(0,.02f,350,1.5f)==1,"night confidence decays");
     HorizonMask manual=HorizonMask.manual(level,2,2,.30f);
     ok(manual.visibility(0,.60f,350,1.5f)==1&&manual.visibility(0,.1f,350,1.5f)<.1,"manual line");
+    ok(manual.visibility(0,.10f,20,1.5f)==0,"manual near station");
+    ok(manual.visibility(0,.10f,350,300)==0,"manual from mountain");
+    for(int rotation=0;rotation<4;rotation++)for(float fx:new float[]{-2,2}){
+      float[] screen=new float[9];
+      ScreenLayout.screenPose(level,rotation,screen);
+      HorizonMask line=HorizonMask.manual(screen,fx,2,0);
+      float x=screen[6]*fx*.3f,y=screen[7]*.6f;
+      ok(line.visibility(x,y,20,60)==1&&line.visibility(-x,-y,20,60)==0,"manual orientation "+rotation);
+    }
+    float[] pitched=Show.upright(0,.18);
+    HorizonMask moved=mask.project(level,2,2,pitched,2,2);
+    ok(mask.visibility(0,.14f,350,1.5f)<.1 && moved.visibility(0,.14f,350,1.5f)>.99,"old mask follows tilt");
+    ok(moved.visibility(0,-.25f,350,1.5f)<.1,"tilted silhouette still blocks");
+    HorizonMask pan=mask.project(level,2,2,Show.upright(.18,0),2,2);
+    ok(pan.visibility(.95f,.02f,350,1.5f)==1,"no stale occlusion on revealed edge");
+    HorizonMask zoom=mask.project(level,2,2,level,2.2f,2.2f);
+    ok(Math.abs(zoom.edge[12]-1.1f*mask.edge[12])<.03f,"zoom reprojects skyline");
     float[] roll=level.clone();
     ScreenLayout.screenPose(level,1,roll);
     float a=HorizonMask.ground(-.5f,roll,2,2),b=HorizonMask.ground(.5f,roll,2,2);

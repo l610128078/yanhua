@@ -19,12 +19,15 @@ class Lens {
   static final int MASK_SIZE=64;
   int skyFbo,skyTexture;
   boolean maskDisabled,maskPending;
-  long nextMask;
+  long nextMask,lastSample;
   final ByteBuffer skyPixels=ByteBuffer.allocateDirect(MASK_SIZE*MASK_SIZE*4);
   final java.util.concurrent.ExecutorService skyWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
   static final class SkyResult {
     final HorizonMask mask;final float[] pose;final float fx,fy;final long time;
     SkyResult(HorizonMask mask,float[] pose,float fx,float fy,long time){this.mask=mask;this.pose=pose;this.fx=fx;this.fy=fy;this.time=time;}
+    HorizonMask aligned(float[] r,float x,float y,long now){
+      return matches(r,x,y,now)?mask.project(pose,fx,fy,r,x,y):null;
+    }
     boolean matches(float[] r,float x,float y,long now){
       if(now-time>1200000000L||Math.abs(x/fx-1)>.12f||Math.abs(y/fy-1)>.12f)return false;
       float d=0;for(int i=0;i<9;i++)d=Math.max(d,Math.abs(pose[i]-r[i]));return d<.22f;
@@ -63,7 +66,7 @@ class Lens {
                 + " main(){"
                 + " gl_Position=vec4(a.xy,0.,1.);axis=delta;gl_PointSize=clamp(abs(a.z)*w*(1.+length(delta)),1.3,400.);c=rgb;fog=step(a.z,0.);}",
             "precision mediump float; varying mediump vec3 c;varying mediump vec2 axis; varying"
-                + " mediump float fog; void main(){vec2"
+                + " mediump float fog; uniform vec3 clipLine; void main(){if(dot(clipLine,vec3(gl_FragCoord.xy,1.))<0.)discard;vec2"
                 + " d=(gl_PointCoord*2.-1.)*(1.+length(axis));float"
                 + " h=clamp(dot(d,axis)/max(dot(axis,axis),.0002),-1.,1.);d-=axis*h;float"
                 + " r=dot(d,d);float"
@@ -132,7 +135,7 @@ class Lens {
     lights=lightProgram();
     clouds=program(
       "attribute vec3 a;attribute vec3 rgb;attribute vec2 delta;uniform float w;varying vec3 c;varying vec2 v;void main(){gl_Position=vec4(a.xy,0.,1.);gl_PointSize=clamp(a.z*w,2.,400.);c=rgb;v=delta;}",
-      "precision mediump float;varying vec3 c;varying vec2 v;void main(){vec2 d=2.*gl_PointCoord-1.;float r=dot(d,d);float noise=.71+.16*sin(d.x*7.+v.y*15.+sin(d.y*9.))+.11*cos(d.y*12.-v.y*8.+sin(d.x*8.))+.08*cos((d.x+d.y)*23.+v.y*19.);float a=max(0.,1.-r);gl_FragColor=vec4(c,v.x*a*a*noise);}");
+      "precision mediump float;varying vec3 c;varying vec2 v;uniform vec3 clipLine;void main(){if(dot(clipLine,vec3(gl_FragCoord.xy,1.))<0.)discard;vec2 d=2.*gl_PointCoord-1.;float r=dot(d,d);float noise=.71+.16*sin(d.x*7.+v.y*15.+sin(d.y*9.))+.11*cos(d.y*12.-v.y*8.+sin(d.x*8.))+.08*cos((d.x+d.y)*23.+v.y*19.);float a=max(0.,1.-r);gl_FragColor=vec4(c,v.x*a*a*noise);}");
     glGenTextures(1, tmp, 0);
     texture = tmp[0];
     int ext = GLES11Ext.GL_TEXTURE_EXTERNAL_OES;
@@ -167,7 +170,8 @@ class Lens {
     if(mode==HorizonMask.OFF)return null;
     if(mode==HorizonMask.MANUAL)return HorizonMask.manual(physical,horizontal,vertical,HorizonMask.offset(options));
     SkyResult old=skyResult;
-    if(!maskDisabled&&!skyClosed&&!skyBusy&&now>=nextMask){
+    if(!maskDisabled&&!skyClosed&&!skyBusy&&(now>=nextMask || old!=null&&!old.matches(physical,horizontal,vertical,now)&&now>=lastSample+100000000L)){
+      lastSample=now;
       nextMask=now+new long[]{600000000L,400000000L,250000000L}[Quality.level(options)];
       try{
         current(screen);
@@ -188,7 +192,7 @@ class Lens {
         skyPixels.clear();glReadPixels(0,0,MASK_SIZE,MASK_SIZE,GL_RGBA,GL_UNSIGNED_BYTE,skyPixels);
         final byte[] tiny=new byte[MASK_SIZE*MASK_SIZE*4];skyPixels.position(0);skyPixels.get(tiny);
         final float[] sampled=physical.clone();
-        final HorizonMask prior=old!=null&&old.matches(physical,horizontal,vertical,now)?old.mask:null;
+        final HorizonMask prior=old==null?null:old.aligned(physical,horizontal,vertical,now);
         skyBusy=true;
         skyWorker.execute(()->{
           try{
@@ -201,7 +205,7 @@ class Lens {
       finally{glBindFramebuffer(GL_FRAMEBUFFER,0);}
     }
     SkyResult latest=skyResult;
-    return latest!=null&&latest.matches(physical,horizontal,vertical,now)?latest.mask:null;
+    return latest==null?null:latest.aligned(physical,horizontal,vertical,now);
   }
 
   static void attr(int p, String name, FloatBuffer b, int offset, int size, int stride) {
@@ -209,6 +213,14 @@ class Lens {
     b.position(offset);
     glEnableVertexAttribArray(loc);
     glVertexAttribPointer(loc, size, GL_FLOAT, false, stride, b);
+  }
+
+  void clip(int program,HorizonMask mask,boolean video,int w,int h){
+    int location=glGetUniformLocation(program,"clipLine");
+    if(mask==null||!mask.manual){glUniform3f(location,0,0,0);return;}
+    int left=video?0:(width-w)/2,bottom=video?0:(height-h)/2;
+    float x=2*mask.a/w,y=2*mask.b/h;
+    glUniform3f(location,x,y,mask.c-mask.a-mask.b-left*x-bottom*y);
   }
 
   void draw(boolean video, Show show, int n, long ns) {
@@ -232,6 +244,7 @@ class Lens {
     if(show!=null&&show.smokeCount>0){
       glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
       glUseProgram(clouds);
+      clip(clouds,show.horizon,video,w,h);
       glUniform1f(glGetUniformLocation(clouds,"w"),w*.5f);
       attr(clouds,"a",show.smokePoints,0,3,32);
       attr(clouds,"rgb",show.smokePoints,3,3,32);
@@ -242,6 +255,7 @@ class Lens {
       glEnable(GL_BLEND);
       glBlendFunc(GL_ONE, GL_ONE);
       glUseProgram(lights);
+      clip(lights,show.horizon,video,w,h);
       glUniform1f(glGetUniformLocation(lights, "w"), w * .5f);
       attr(lights, "a", show.points, 0, 3, 32);
       attr(lights, "rgb", show.points, 3, 3, 32);
