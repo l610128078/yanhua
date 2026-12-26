@@ -1,6 +1,6 @@
 # 天幕烟花 Android 开发交接
 
-基线为 [l610128078/yanhua](https://github.com/l610128078/yanhua) 的 [v1.2 源码导入提交](https://github.com/l610128078/yanhua/commit/5880a6c32c199e9bf775ad2171304bc330e02bdc)。后续工程配置和交接文档以 main 为准。应用包名 cn.sky.bloom，v1.9.0 正式版，versionCode 20，最低 API 29，目标 API 35。项目无服务器、无账号体系，不依赖其他项目。
+基线为 [l610128078/yanhua](https://github.com/l610128078/yanhua) 的 [v1.2 源码导入提交](https://github.com/l610128078/yanhua/commit/5880a6c32c199e9bf775ad2171304bc330e02bdc)。后续工程配置和交接文档以 main 为准。应用包名 cn.sky.bloom，v1.9.1 正式版，versionCode 21，最低 API 29，目标 API 35。项目无服务器、无账号体系，不依赖其他项目。
 
 ## 接手后先做什么
 
@@ -229,3 +229,9 @@ Show.district 按方位划分 1、3、6 或 12 区。每轮在各区按距离分
 - 保留 1.8.9 的设置键和主题编号，主题 5 在非零星档按八段循环。Show.midsummer 负责主花、左右交叉和收尾。Shell.silverRain 使用独立速度与寿命，分画质限制采样。长尾保留余烬，普通烟雾取最多 12 个近期亮点按空间距离加权。
 - [参考视频](https://www.bilibili.com/video/BV1JQuZzKEJX/)仅供观察色彩及效果，未包含其视频或音乐。scripts/midsummer.sh 使用 Java 粒子流、实际 GLES 着色器与独立绘制的城市示意背景生成 out/Midsummer.mp4。依赖与 city-preview.sh 相同，请为中间文件预留约 1 GB。
 - 共 21 组检查。MidsummerCheck 覆盖三档画质、完整循环、烟雾关闭、扇面及粒子预算。真机重点复核横屏倍率、烟雾叠加、外放回声和录像帧率。签名私钥不得提交。
+
+## v1.9.1 横屏验收
+
+Orientation 读取 show 中独立的 screenMode 偏好（0 跟随系统、1 横屏、2 竖屏）。主界面在开始录制前锁定当前方向，结束、失败或重新进入预览时恢复偏好。烟花预设不改变屏幕方向。
+
+真机检查请分别从桌面快捷方式和相机设置切换，左右横握对准有水平线的场景，检查预览、拖动、双指缩放和保存视频的方向及比例。录制时转动手机，结束后检查方向恢复。另测取消保存、切后台和再次打开。

@@ -4,7 +4,7 @@
 
 **Android 10+ · Java · Camera2 · OpenGL ES 2.0 · 拍摄可离线**
 
-[下载 v1.9.0 签名 APK](https://github.com/l610128078/yanhua/releases/tag/v1.9.0) · [CDN 下载备用](https://cdn.jsdelivr.net/gh/l610128078/yanhua@v1.9.0/downloads/SkyBloom-1.9.0.apk) · [带声音的离线演示](https://github.com/l610128078/yanhua/raw/main/downloads/SkyBloom-1.5-Preview.mp4) · [项目交接与验收](HANDOVER.md) · [版本记录](CHANGELOG.md)
+[下载 v1.9.1 签名 APK](https://github.com/l610128078/yanhua/releases/tag/v1.9.1) · [CDN 下载备用](https://cdn.jsdelivr.net/gh/l610128078/yanhua@v1.9.1/downloads/SkyBloom-1.9.1.apk) · [带声音的离线演示](https://github.com/l610128078/yanhua/raw/main/downloads/SkyBloom-1.5-Preview.mp4) · [项目交接与验收](HANDOVER.md) · [版本记录](CHANGELOG.md)
 
 <img src="app/src/main/assets/author.jpg" width="56" alt="作者头像">
 
@@ -13,6 +13,10 @@
 ## 检查更新
 
 v1.6 起，在设置页点击「检查更新」查看版本和更新内容。相机就绪且空闲时尝试自动检查，成功后 6 小时内不重复自动请求。v1.8.6 起，直接下载先尝试 GitHub 官方线路，失败自动切换 jsDelivr 的 HTTPS CDN 备用节点；完成后校验开发者签名清单、APK 哈希、原证书、包名与版本，再由 Android 系统确认安装。也可手动选择浏览器下载。更新请求只读取公开的版本信息和安装包，不上传拍摄和相册视频。CDN 可能短暂缓存旧版本，网络可达性因地区而异。v1.5 及更早版本请先手动安装最新版。
+
+## v1.9.1 横屏拍摄
+
+打开「设置 → 屏幕方向」，选「横屏」，把手机向左或向右横过来，再点火。录像期间方向固定，结束后恢复。也可以选「竖屏」或默认的「跟随系统」。下次打开会沿用上次选择。
 
 ## v1.9.0 正式版（可覆盖安装）
 
