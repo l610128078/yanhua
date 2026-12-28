@@ -1,0 +1,75 @@
+name: Publish SkyBloom 1.14.4
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-1.14.4.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'l610128078/yanhua' && github.event.before == '1f16f6a01a3d90a2617ad76b2092d2e56f3d83fe'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify and publish v1.14.4 signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: l610128078/yanhua
+        run: |
+          set -euo pipefail
+          tag=v1.14.4
+          apk=SkyBloom-1.14.4.apk
+          expected=5a08039d2d5d5329f1d90b264e603722ace1813f5f38273cba24af04502b4908
+          target="$GITHUB_SHA"
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          cp "downloads/$apk" "$dir/$apk"
+          cp LICENSE NOTICE THIRD_PARTY_NOTICES.md "$dir/"
+          printf '%s  %s\n' "$expected" "$apk" > "$dir/SHA256SUMS.txt"
+          (cd "$dir" && sha256sum -c SHA256SUMS.txt)
+          grep -Fx "  versionCode 37" app/build.gradle
+          grep -Fx '  versionName "1.14.4"' app/build.gradle
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          if [[ ! -x "$bt/apksigner" ]]; then
+            bt="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          fi
+          "$bt/apksigner" verify --print-certs "$dir/$apk" | grep -F 'certificate SHA-256 digest: 45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211'
+          "$bt/aapt" dump badging "$dir/$apk" | grep -m1 -F "package: name='cn.sky.bloom' versionCode='37' versionName='1.14.4'"
+          cat > "$dir/notes.md" <<'NOTES'
+          **Android 10 及以上**：下载签名 APK，可覆盖安装旧版，无须卸载。
+
+          - [备用线路（jsDelivr）](https://cdn.jsdelivr.net/gh/l610128078/yanhua@v1.14.4/downloads/SkyBloom-1.14.4.apk)
+          - [备用线路（Fastly）](https://fastly.jsdelivr.net/gh/l610128078/yanhua@v1.14.4/downloads/SkyBloom-1.14.4.apk)
+          - [备用线路（Gcore）](https://gcore.jsdelivr.net/gh/l610128078/yanhua@v1.14.4/downloads/SkyBloom-1.14.4.apk)
+
+          ### 这次更新
+          - 主文字和主图案像普通烟花一样升空、爆开，之后停留在实际空间位置并持续闪烁；转动手机不会跟随屏幕移动。
+          - 自定义烟花库改为花型选择式卡片布局，点击选择、长按预览，单独设置每份作品。
+          - 优化图片智能提取，保留主体轮廓、细节与孔洞；新增手动框选。旧作品需重新导入原图才会应用新提取算法。
+          - 关于页面增加本次及历史版本更新日志，离线可查看。
+
+          ### 验证
+          [PR #62](https://github.com/l610128078/yanhua/pull/62) 精确源码树 2a91e006541d5c483f4d3ad1879b743b54a66fe2：43 组回归、两轮 AOSP 实操 [52226921162](https://github.com/l610128078/yanhua/actions/runs/52226921162)、[52226915594](https://github.com/l610128078/yanhua/actions/runs/52226915594) 通过；Android SDK 正式构建，原签名、版本、APK 内置更新日志核验通过。合成相机和图像测试不代表真实相机、复杂照片及大陆网络实际体验。
+
+          ### 许可
+          允许非商业使用、修改、二创及非商业分发；保留作者繁星所爱之人（@l610128078）署名及原项目链接。商业使用须另行取得授权。软件采用 [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/)，原创文档、演示按 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)，第三方资源遵循自身许可。
+          NOTES
+          files=("$dir/$apk" "$dir/SHA256SUMS.txt" "$dir/LICENSE" "$dir/NOTICE" "$dir/THIRD_PARTY_NOTICES.md")
+          if gh release view "$tag" --repo "$GH_REPO" >/dev/null 2>&1; then
+            git fetch --no-tags origin "refs/tags/$tag:refs/tags/$tag"
+            [[ "$(git rev-parse "refs/tags/$tag^{}")" == "$target" ]]
+            mkdir "$dir/verified"
+            gh release download "$tag" --repo "$GH_REPO" --dir "$dir/verified" --pattern "$apk"
+            printf '%s  %s\n' "$expected" "$apk" | (cd "$dir/verified" && sha256sum -c -)
+            for asset in "${files[@]}"; do
+              if ! gh release view "$tag" --repo "$GH_REPO" --json assets --jq '.assets[].name' | grep -Fxq "$(basename "$asset")"; then
+                gh release upload "$tag" "$asset" --repo "$GH_REPO"
+              fi
+            done
+          else
+            gh release create "$tag" "${files[@]}" --repo "$GH_REPO" --target "$target" --title '天幕烟花 v1.14.4 · 主作品空间常显与作品库' --notes-file "$dir/notes.md" --latest=true
+          fi
+          gh release view "$tag" --repo "$GH_REPO" --json url,tagName,isDraft,isPrerelease,assets
