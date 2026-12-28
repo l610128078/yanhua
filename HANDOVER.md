@@ -1,6 +1,12 @@
 # 天幕烟花 Android 开发交接
 
-基线为 [l610128078/yanhua](https://github.com/l610128078/yanhua) 的 [v1.2 源码导入提交](https://github.com/l610128078/yanhua/commit/5880a6c32c199e9bf775ad2171304bc330e02bdc)。后续工程配置和交接文档以 main 为准。应用包名 cn.sky.bloom，当前源码版本 v1.13.0，versionCode 32（当前正式发布以 Releases 和 update.properties 为准），最低 API 29，目标 API 35。项目无服务器、无账号体系，不依赖其他项目。
+基线为 [l610128078/yanhua](https://github.com/l610128078/yanhua) 的 [v1.2 源码导入提交](https://github.com/l610128078/yanhua/commit/5880a6c32c199e9bf775ad2171304bc330e02bdc)。后续工程配置和交接文档以 main 为准。应用包名 cn.sky.bloom，当前源码版本 v1.14.0，versionCode 33（当前正式发布以 Releases 和 update.properties 为准），最低 API 29，目标 API 35。项目无服务器、无账号体系，不依赖其他项目。
+
+## v1.14.0 自定义主花
+
+- ArtEditor 负责系统文件选择器、文字排版、预览确认和应用私有存储 sparkArt。SparkArt 的点阵上限为 1600，按实际内容边界等比缩放。仅保存编辑文字和粒子，不持有原图 URI。Subject 在 192 像素以内估计边缘底色、清理碎块、抽稀轮廓和内部色点。SparkArt.sizeFactor 依据主体长宽比及有效点数调整主花直径，上限 1.28 倍。
+- Show.featured 在世界坐标生成主花，按现有图案烟花声型触发。Session 的首次演示和仅地面燃放不应用自定义。Opening 使用首份作品；后续按轮次继续。关闭自定义不影响原花型选择。
+- SparkArtCheck 覆盖文字换行、图案采样、方向、存储、交替、音效、片头和地面隔离。真机检查系统选择器取消、横竖屏重建、透明 PNG、旋转 EXIF、密集场景性能及录制结果。此分支依赖 v1.13.0，正式发布前核对基线和签名。
 
 ## v1.13.0 原声与遮挡交接
 

@@ -5,7 +5,7 @@ final class SettingSections {
   static final int HOME=-1, SHOW=0, AIR=1, GROUND=2, CAMERA=3, MEDIA=4, OPENING=5, ABOUT=6;
   static final String[] TITLES={"燃放与花型","烟花效果","地面烟花","观景与相机","画质与声音","点火与录像","关于与更新"};
   static final String[] DESCRIPTIONS={
-    "燃放类型、烟花秀、空中花型、配色与节奏",
+    "燃放类型、文字与图片、花型、烟花秀与配色",
     "主花大小、距离、方位、光尾及烟雾",
     "地面花型、距离、规模、编排和发射效果",
     "视角、观景高度、屏幕方向与画面校准",

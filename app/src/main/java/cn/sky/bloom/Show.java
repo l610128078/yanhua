@@ -193,7 +193,16 @@ class Show {
     points.put(sx * scale).put(sy * scale);
   }
 
+  SparkArt[] designs;
+  int designIndex;
+  Shell featured(float start){
+    if(designs==null)return new Shell(start,0,0,heading,dist);
+    SparkArt design=designs[designIndex++%designs.length];
+    return new Shell(start,0,0,heading,dist,1,41,design);
+  }
+
   class Shell {
+    final SparkArt design;
     float x, y, z, time, radius, life;
     int type, col, n;
     float[] star, child;
@@ -221,6 +230,10 @@ class Show {
       this(start,side,level,bearing,range,scale,0);
     }
     Shell(float start,float side,float level,double bearing,float range,float scale,int fixed) {
+      this(start,side,level,bearing,range,scale,fixed,null);
+    }
+    Shell(float start,float side,float level,double bearing,float range,float scale,int fixed,SparkArt art){
+      design=art;
       this.scale = scale;
       bearing=Observation.bearing(opt,heading,bearing);
       range=coverage==4&&range==0?0:Observation.range(opt,range);
@@ -249,6 +262,7 @@ class Show {
       time = start + delay;
       lean = rand() * 13 - 6;
       radius = diameter * .5f * scale;
+      if(design!=null)radius*=design.sizeFactor();
       life =
           (longTail(type) || type == 28 ? 3.92f : split(type) ? 3.1f : 2.67f)
               * (.78f + .22f * tail);
@@ -264,6 +278,10 @@ class Show {
         n = type == 3 ? 324 : Math.max(100, (int) (n * scale * Math.min(1, 620 / distance)));
       if(density>=4&&scale<.6f&&distance<700)n=Math.max(75,(int)(n*(density==5?.85f:.92f)));
       n = number(type, n);
+      if(design!=null){
+        n=design.rgb.length;life=3.55f;
+        basis=upright(bearing,Math.atan2(z,Math.hypot(x,y)));
+      }
       star = new float[n * 5];
       if (split(type)) child = new float[n * 3];
       float[] vector = new float[3];
@@ -295,7 +313,11 @@ class Show {
           vector[0] = u;
           vector[1] = v;
           vector[2] = w;
-          shape(type, i, n, vector, rand(), tilt);
+          if(design==null)shape(type, i, n, vector, rand(), tilt);
+          else{
+            vector[0]=design.x[i]*(opt[10]==1?-1:1);
+            vector[1]=design.y[i];vector[2]=.012f*(rand()-.5f);
+          }
           if (child != null) {
             float length =
                 radius * (type == 23 ? .58f : type == 20 ? .15f : type == 19 ? .24f : .28f);
@@ -325,6 +347,7 @@ class Show {
           star[j + k] = speed * (basis[k * 3] * u + basis[k * 3 + 1] * v + basis[k * 3 + 2] * w);
         star[j + 3] =
             life * ((type >= 34 || split(type)) ? .78f + rand() * .35f : .56f + rand() * .65f);
+        if(design!=null)star[j+3]=life*(.87f+.16f*rand());
         star[j + 4] = rand();
       }
     }
@@ -492,7 +515,8 @@ class Show {
       boolean willow = longTail(type);
       int ideal = (int) ((willow ? 39 : 23) * tail);
       int count = Quality.trailCap(quality,distance,ideal,maxTrail);
-      int starStep=Quality.starStep(quality,distance);
+      int starStep=design==null?Quality.starStep(quality,distance):1;
+      if(design!=null)count=Math.min(4,count);
       boolean spinner=Realism.spinner(type);
       boolean usesStrobe=type==4||type==12||type==20||type==28;
       for (int i = 0; i < n; i+=starStep) {
@@ -554,6 +578,12 @@ class Show {
         if (type == 13) bright *= .42f;
         if (type == 14 || type == 13) history *= 1.55f;
         float drag = (willow ? 1.21f : 1.72f)*(.90f+.20f*seed);
+        if(design!=null){
+          drag=2.46f;
+          if(design.color&&opt[3]==0)color=design.rgb[i];
+          history*=.24f;
+          bright*=.47f+.48f*Math.min(1,t*2);
+        }
         float fall=willow?4.1f+.7f*seed:3.92f;
         float breeze=wind*(.68f+.24f*seed+.18f*star[j+2]/radius);
         if(willow)color=Realism.tailColor(color,Math.max(0,(age-.55f)*1.85f));
@@ -562,7 +592,7 @@ class Show {
           if (q < 0) break;
           float f = Math.min(1, (1 - (float) Math.exp(-drag * q)) / (willow ? .945f : .96f)),
               drift = breeze*q*(1-.78f/(1+q));
-          float wobble = sin(q*(3+seed*2)+seed*63)*q*(willow?.73f:.32f);
+          float wobble = (design==null?1:.2f)*sin(q*(3+seed*2)+seed*63)*q*(willow?.73f:.32f);
           float a = x + star[j] * f + origin[0] * (drift + wobble),
               b = y + star[j + 1] * f + origin[3] * (drift + wobble),
               c = z + star[j + 2] * f + origin[6] * (drift + wobble) - fall * q * q + q * 4.7f;
@@ -643,7 +673,7 @@ class Show {
                 star[j] * speed+curlDX,
                 star[j + 1] * speed+curlDY,
                 star[j + 2] * speed + (.022f*vertical)+curlDZ);
-            if(quality!=Quality.LOW||distance<650||(i/starStep)%2==0)
+            if((design==null||!design.color)&&(quality!=Quality.LOW||distance<650||(i/starStep)%2==0))
               dot(a,b,c,.78f,0xfff8de,1.08f*bright,0);
             if (type == 4 && strobe > .88f && t > .65f)
               dot(a, b, c, 4, 0xfff4ca, 1.42f * bright, 0);
@@ -976,6 +1006,7 @@ class Show {
       if(GroundShow.mode(opt)==GroundShow.ONLY)return finishFrame();
     }
     if (t >= next) {
+      int waveStart=shells.size();
       int n = new int[] {1, 3, 6}[opt[1]];
       if(density==1)n=Math.max(1,(n+1)/2);
       float period = new float[] {6.2f, 4.25f, 3.35f}[opt[4]];
@@ -1028,6 +1059,18 @@ class Show {
         themedFarCurtain(t,period);
         if(density>0&&coverage>=3&&(density<3||field==0))themedSurround(t,period);
       }
+      if(designs!=null){
+        Shell hero=featured(t);
+        // Replace a coincident central shell. Leave peripheral choreography intact.
+        for(int i=waveStart;i<shells.size();i++){
+          Shell other=shells.get(i);
+          if(Math.abs(other.time-hero.time)<.36f&&Math.abs(other.z-hero.z)<hero.radius*.22f
+              &&Math.hypot(other.x-hero.x,other.y-hero.y)<hero.radius*.25f){
+            shells.remove(i);break;
+          }
+        }
+        shells.add(waveStart,hero);
+      }
       wave++;
       next = t + period + rand() * .33f;
     }
@@ -1064,7 +1107,7 @@ class Show {
     if(GroundShow.mode(opt)==GroundShow.ORIGINAL&&GroundEffects.enabled(opt)){if(near==null)near=new NearLayer(this);near.frame(t);}
     for (Shell s : shells)
       if (t >= s.time && t - s.time < s.life * 1.13f && s.visible()) {
-        int step=Quality.starStep(quality,s.distance);
+        int step=s.design==null?Quality.starStep(quality,s.distance):1;
         active+=(s.n+step-1)/step;
       }
     maxTrail = Math.max(2, (Quality.trailBudget(quality)-(city==null?0:city.lastPoints)) / Math.max(1, active) - 3);
