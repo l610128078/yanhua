@@ -1,5 +1,14 @@
 # 天幕烟花 Android 开发交接
 
+## 最新发布 · v1.14.0（2026-12-28）
+
+- 当前正式 APK：[GitHub Release](https://github.com/l610128078/yanhua/releases/tag/v1.14.0)，Android 10+，`cn.sky.bloom` versionCode 33、3,340,112 字节，SHA256 `d065f9109076e9ecccd773ea20435322f81df90d1e25de0718f3fb31030653a9`。正式版可用原签名覆盖升级 1.12.4；不建议卸载。原发布证书 SHA256 `45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211` 保持不变。私有密钥和密码保留原用户备份，不上 GitHub。
+- 源码合入：PR [#49](https://github.com/l610128078/yanhua/pull/49) 原声与前景遮挡、[#50](https://github.com/l610128078/yanhua/pull/50) 文字与图片烟花；合并 6f5c0bf19e3f74b4bf2e2133198db8913a511dc9（tree 4cc6fdb6aeaa24c878bcb9b0ab6dc82b98cdce17）；发布 tag e10aa3f3f096c6e8866570c426611189cac3b3ac，PR #51 完整 CI [52210810877](https://github.com/l610128078/yanhua/actions/runs/52210810877) 与发布任务 [52211038754](https://github.com/l610128078/yanhua/actions/runs/52211038754) 成功。独立实跑 36 组 `scripts/check.sh`、Android SDK 35 正式构建及原证书、包名、版本核验成功。官方 Release 与 jsDelivr cdn、Fastly、Gcore 三节点实际下载的 APK 字节完全相同；云端网络验证，非大陆真机实测。更新清单以已签名 v1.14.0 为准。
+- 1.13：`FieldAudio / Sound / Mix` 用 27 段现场烟花录音按燃放动作及距离选择与立体声定位，保留同步/真实传播选项。没有每种独立录音、独立引信或哨声。素材 CC0 / CC BY-SA 4.0 原许可详见 THIRD_PARTY_NOTICES.md。 `Foreground / Lens / Movie` 采用二维前景估计与姿态重投影，暗光、复杂枝叶或近色可能误判，保留手动校准/关闭。
+- 1.14：`ArtEditor / SparkArt / Subject` 在本地选图、智能简化/轮廓、彩色图案和两行文字，最多 1600 粒子、图案自动放大不超过 28%。仅保存粒子和编辑文本，原图不复制、不上传；菜单可预览、试听、关闭、清除。仅地面时暂停自定义。保留原更新、相机、录像与设置键。
+- 真机待验：实际 Camera2、建筑/植物遮挡、耳机声像和音画同步、相册选择器、多机型性能、录像与原签名覆盖安装（签名包名版本已核验，未在真机实施）。若需回退，应从可靠源码修复并提高 versionCode，勿要求用户降级。
+
+
 基线为 [l610128078/yanhua](https://github.com/l610128078/yanhua) 的 [v1.2 源码导入提交](https://github.com/l610128078/yanhua/commit/5880a6c32c199e9bf775ad2171304bc330e02bdc)。后续工程配置和交接文档以 main 为准。应用包名 cn.sky.bloom，当前源码版本 v1.14.0，versionCode 33（当前正式发布以 Releases 和 update.properties 为准），最低 API 29，目标 API 35。项目无服务器、无账号体系，不依赖其他项目。
 
 ## v1.14.0 自定义主花
