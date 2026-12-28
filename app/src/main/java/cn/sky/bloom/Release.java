@@ -28,12 +28,22 @@ final class Release {
     } catch (IllegalArgumentException invalid) {
       throw new IOException("Invalid release", invalid);
     }
-    if (code <= 0 || !name.matches("[0-9]{1,6}(\\.[0-9]{1,6}){1,2}(-beta\\.[1-9][0-9]{0,5})?")
+    if (code <= 0 || !validVersionName(name)
         || notes.isEmpty() || notes.length() > 5000
         || (!sha256.isEmpty() && !sha256.matches("[0-9a-f]{64}"))
         || signature.length() > 1024
         || (!signature.isEmpty() && sha256.isEmpty()))
       throw new IOException("Invalid release");
+  }
+
+  // One grammar for the signed manifest and the installer provider filename.
+  static boolean validVersionName(String name) {
+    return name != null && name.matches("[0-9]{1,6}(\\.[0-9]{1,6}){1,2}(-beta\\.[1-9][0-9]{0,5})?");
+  }
+
+  static boolean validApkName(String name) {
+    return name != null && name.startsWith("SkyBloom-") && name.endsWith(".apk")
+        && validVersionName(name.substring("SkyBloom-".length(), name.length() - ".apk".length()));
   }
 
   boolean beta() { return name.contains("-beta."); }
