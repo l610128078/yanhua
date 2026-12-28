@@ -11,7 +11,7 @@ import java.io.IOException;
 /** Only bounded spark coordinates and the editable caption are saved locally. */
 final class ArtEditor {
   static final int PICK=710;
-  static final String CATALOG="catalog-v2";
+  static final String CATALOG="catalog-v3",PREVIOUS_CATALOG="catalog-v2";
   final Options host;
   final SharedPreferences prefs;
   final TextView card;
@@ -34,6 +34,7 @@ final class ArtEditor {
   }
   static ArtCollection collection(SharedPreferences p){
     String saved=p.getString(CATALOG,null);
+    if(saved==null)saved=p.getString(PREVIOUS_CATALOG,null);
     if(saved!=null){
       if(saved.length()>4*((ArtCollection.MAX_BYTES+2)/3))return new ArtCollection();
       try{return ArtCollection.read(Base64.decode(saved,Base64.NO_WRAP));}
@@ -46,7 +47,9 @@ final class ArtEditor {
     ArtCollection c=collection(prefs);
     String value=c.entries.isEmpty()?"未添加作品":c.activeCount()+" 个启用 / "+c.entries.size()+" 个作品";
     if(!c.enabled&&!c.entries.isEmpty())value="已暂停 · 保留 "+c.entries.size()+" 个作品";
-    if(c.activeCount()>0&&GroundShow.mode(host.currentOptions)==GroundShow.ONLY)value+=" · 仅地面时暂停";
+    int mains=(c.main(false)==null?0:1)+(c.main(true)==null?0:1);
+    if(mains>0)value+=" · "+mains+" 个主作品";
+    if(c.activeCount()>0&&GroundShow.mode(host.currentOptions)==GroundShow.ONLY)value+=" · 仅地面时混放暂停";
     card.setText("自定义文字与图片　›\n"+value);
   }
   void toast(String s){Toast.makeText(host,s,Toast.LENGTH_LONG).show();}
@@ -64,7 +67,7 @@ final class ArtEditor {
   void menu(){
     ArtCollection c=collection(prefs);
     String[] actions={"添加文字","从相册添加图片","管理作品（"+c.entries.size()+"/"+ArtCollection.MAX+"）",
-        "启用全部作品","暂停混合，保留作品","清除全部作品"};
+        "启用全部作品","暂停全部，保留作品","清除全部作品"};
     new AlertDialog.Builder(host).setTitle("自定义烟花库").setItems(actions,(dialog,k)->{
       if(k==0){if(room())edit();return;}
       if(k==1){
@@ -88,7 +91,7 @@ final class ArtEditor {
     String[] rows=new String[c.entries.size()];
     for(int i=0;i<rows.length;i++){
       ArtCollection.Entry e=c.entries.get(i);
-      rows[i]=(i+1)+". "+(e.art.color?"图片 · ":"文字 · ")+e.label.replace('\n',' ')+"   "+(e.enabled&&c.enabled?"已启用":e.enabled?"已选 · 暂停":"未启用");
+      rows[i]=(i+1)+". "+(e.art.color?"图片 · ":"文字 · ")+e.label.replace('\n',' ')+" · "+e.seconds+" 秒"+(e.main?" · 主作品":"")+"   "+(e.enabled&&c.enabled?"混放中":e.enabled?"已选 · 暂停":"未混放");
     }
     new AlertDialog.Builder(host).setTitle("作品库").setItems(rows,(d,i)->work(i)).setNegativeButton("返回",null).show();
   }
@@ -96,7 +99,9 @@ final class ArtEditor {
     ArtCollection current=collection(prefs);
     if(index<0||index>=current.entries.size())return;
     ArtCollection.Entry item=current.entries.get(index);
-    String[] actions={"预览并启用",item.enabled?"暂不燃放":"启用此作品","删除此作品"};
+    String type=item.art.color?"主图案":"主文字";
+    String[] actions={"预览并启用",item.enabled?"暂不燃放":"启用此作品",
+        "显示时长 · "+item.seconds+" 秒",item.main?"取消"+type:"设为"+type+"（持续显示）","删除此作品"};
     new AlertDialog.Builder(host).setTitle(item.label.replace('\n',' ')).setItems(actions,(d,k)->{
       if(k==0){
         host.previewFlower(41,host.currentOptions,item.art,()->{
@@ -106,6 +111,16 @@ final class ArtEditor {
       }else if(k==1){
         ArtCollection c=collection(prefs);
         if(index<c.entries.size()){c.set(index,!c.entries.get(index).enabled);save(c);manage();}
+      }else if(k==2){
+        duration(index,item.seconds);
+      }else if(k==3){
+        ArtCollection c=collection(prefs);
+        if(index<c.entries.size()){
+          boolean on=!c.entries.get(index).main;
+          c.main(index,on);
+          if(save(c))toast(on?type+"会在画面上方持续动态显示":"已取消"+type);
+          manage();
+        }
       }else new AlertDialog.Builder(host).setMessage("删除这个作品？")
           .setNegativeButton("取消",null).setPositiveButton("删除",(dd,ii)->{
             ArtCollection c=collection(prefs);
@@ -115,6 +130,16 @@ final class ArtEditor {
             }
           }).show();
     }).show();
+  }
+  void duration(int index,int current){
+    String[] values=new String[8];
+    for(int i=0;i<values.length;i++)values[i]=(i+3)+" 秒"+(i==2?"（默认）":"");
+    new AlertDialog.Builder(host).setTitle("混放显示时长")
+        .setSingleChoiceItems(values,current-3,(d,k)->{
+          ArtCollection c=collection(prefs);
+          if(index<c.entries.size()){c.duration(index,k+3);save(c);}
+          d.dismiss();manage();
+        }).setNegativeButton("取消",null).show();
   }
   void edit(){
     EditText input=new EditText(host);

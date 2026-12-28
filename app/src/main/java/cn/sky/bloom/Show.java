@@ -21,6 +21,7 @@ class Show {
   final float dist, wind, tail, volume, height, diameter;
   final float eye;
   HorizonMask horizon;
+  Foreground.View foreground;
   long totalShells;
   float loadPressure;
   NearLayer near;
@@ -194,6 +195,11 @@ class Show {
   }
 
   SparkArt[] designs;
+  MainArt mainArt;
+  int mainArtPoints;
+  void setMainArt(SparkArt text,SparkArt picture){
+    mainArt=text==null&&picture==null?null:new MainArt(text,picture,new Random());
+  }
   // Separate random streams preserve stock timing, even when works are added.
   final Random artRandom=new Random(),cityArtRandom=new Random();
   final ArtMix artMix=new ArtMix(artRandom,5),cityArtMix=new ArtMix(cityArtRandom,36);
@@ -276,7 +282,7 @@ class Show {
       n = number(type, n);
       if(design!=null){
         n=previewDesign==design?design.rgb.length:ArtMix.pointCount(design,quality,distance,scale);
-        life=3.55f;
+        life=design.seconds;
         double facing=Math.hypot(x,y)<.01?bearing:Math.atan2(x,y);
         basis=upright(facing,Math.atan2(z,Math.hypot(x,y)));
       }
@@ -346,7 +352,7 @@ class Show {
           star[j + k] = speed * (basis[k * 3] * u + basis[k * 3 + 1] * v + basis[k * 3 + 2] * w);
         star[j + 3] =
             life * ((type >= 34 || split(type)) ? .78f + rand() * .35f : .56f + rand() * .65f);
-        if(design!=null)star[j+3]=life*(.87f+.16f*rand());
+        if(design!=null)star[j+3]=life*(.96f+.08f*rand());
         star[j + 4] = rand();
       }
     }
@@ -490,7 +496,7 @@ class Show {
           scheduleCues(Math.max(now,mainAudioAnchor+splitTime(type)),secondary,audioProfile.burst.length,gain,pan);
         }
       }
-      if (t > 5.8f) return;
+      if (t > (design==null?5.8f:life*1.04f+.05f)) return;
       groundFlash(t+delay);
       if (t < 0) {
         // Reject launch paths behind the camera before drawing their sparks.
@@ -535,7 +541,7 @@ class Show {
           }
           continue;
         }
-        float bright = transmission * Realism.brightness(age,seed,t);
+        float bright = transmission * (design==null?Realism.brightness(age,seed,t):ArtHold.brightness(t,star[j+3],seed));
         float strobe = usesStrobe?(float) Math.sin(seed * 120 + t * (18 + seed * 24)):0;
         if (type == 4 && t > .52f && strobe < .34f) bright *= .055f;
         int color=sparkColor(i);
@@ -570,9 +576,9 @@ class Show {
         if(design!=null){
           drag=2.46f;
           history*=.24f;
-          bright*=.47f+.48f*Math.min(1,t*2);
         }
-        float fall=willow?4.1f+.7f*seed:3.92f;
+        float fall=design!=null?ArtHold.shellFall(life):willow?4.1f+.7f*seed:3.92f;
+        float rise=design==null?4.7f:ArtHold.shellRise(life);
         float breeze=wind*(.68f+.24f*seed+.18f*star[j+2]/radius);
         if(willow)color=Realism.tailColor(color,Math.max(0,(age-.55f)*1.85f));
         for (int k = 0; k <= count; k++) {
@@ -583,7 +589,7 @@ class Show {
           float wobble = (design==null?1:.2f)*sin(q*(3+seed*2)+seed*63)*q*(willow?.73f:.32f);
           float a = x + star[j] * f + origin[0] * (drift + wobble),
               b = y + star[j + 1] * f + origin[3] * (drift + wobble),
-              c = z + star[j + 2] * f + origin[6] * (drift + wobble) - fall * q * q + q * 4.7f;
+              c = z + star[j + 2] * f + origin[6] * (drift + wobble) - fall * q * q + q * rise;
           if (child != null) {
             float age2 = q - wait;
             if (age2 < 0 && t >= wait) break;
@@ -636,7 +642,7 @@ class Show {
           }
           if (type == 14) c -= radius * .32f * q;
           if (type == 13) c -= radius * .23f * q * q;
-          float vertical=4.7f-2*fall*q;
+          float vertical=rise-2*fall*q;
           if(type==14)vertical-=radius*.32f;
           if(type==13)vertical-=radius*.46f*q;
           if(c<groundZ)continue;
@@ -986,6 +992,7 @@ class Show {
     m = rotation;
     fx = horizontal;
     fy = vertical;
+    mainArtPoints=mainArt==null?0:mainArt.frame(this,t);
     if(GroundShow.active(opt)){
       if(ground==null)ground=new GroundShow(this);
       ground.frame(t);
@@ -1088,11 +1095,11 @@ class Show {
         int step=s.design==null?Quality.starStep(quality,s.distance):1;
         active+=(s.n+step-1)/step;
       }
-    maxTrail = Math.max(2, (Quality.trailBudget(quality)-(city==null?0:city.lastPoints)) / Math.max(1, active) - 3);
+    maxTrail = Math.max(2, (Quality.trailBudget(quality)-mainArtPoints-(city==null?0:city.lastPoints)) / Math.max(1, active) - 3);
     int kept=0,oldCount=shells.size();
     for(int i=0;i<oldCount;i++){
       Shell s=shells.get(i);
-      if(t-s.time>Math.max(smokeMode==0?5.8:smokeLife(), AudioTiming.travel(opt,s.distance)+s.audioProfile.lastDelay+.25))continue;
+      if(t-s.time>Math.max(Math.max(smokeMode==0?5.8:smokeLife(),s.design==null?0:s.life*1.04+.05), AudioTiming.travel(opt,s.distance)+s.audioProfile.lastDelay+.25))continue;
       if(kept!=i)shells.set(kept,s);
       kept++;
       s.draw(t);

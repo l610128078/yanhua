@@ -5,18 +5,22 @@ import java.util.*;
 
 /** Local-only bounded library. Image entries contain points, not source files. */
 final class ArtCollection {
-  static final int MAX=24, MAGIC=0x53424132;
+  static final int MAX=24, MAGIC_V2=0x53424132, MAGIC=0x53424133;
   static final int MAX_BYTES=MAX*(SparkArt.LIMIT*12+256)+16;
   static final class Entry {
     final String label;
     final SparkArt art;
-    final boolean enabled;
-    Entry(String label,SparkArt art,boolean enabled){
-      if(art==null||label==null||label.isEmpty()||label.length()>64)
+    final boolean enabled,main;
+    final int seconds;
+    Entry(String label,SparkArt art,boolean enabled){this(label,art,enabled,5,false);}
+    Entry(String label,SparkArt art,boolean enabled,int seconds,boolean main){
+      if(art==null||label==null||label.isEmpty()||label.length()>64||seconds<3||seconds>10)
         throw new IllegalArgumentException("invalid work");
-      this.label=label;this.art=art;this.enabled=enabled;
+      this.label=label;this.art=art.withDuration(seconds);this.enabled=enabled;this.seconds=seconds;this.main=main;
     }
-    Entry enabled(boolean value){return new Entry(label,art,value);}
+    Entry enabled(boolean value){return new Entry(label,art,value,seconds,main);}
+    Entry timing(int value){return new Entry(label,art,enabled,value,main);}
+    Entry main(boolean value){return new Entry(label,art,enabled,seconds,value);}
   }
   final ArrayList<Entry> entries=new ArrayList<>();
   boolean enabled;
@@ -40,6 +44,23 @@ final class ArtCollection {
     if(on)enabled=true;
   }
   void all(){for(int i=0;i<entries.size();i++)entries.set(i,entries.get(i).enabled(true));enabled=true;}
+  void duration(int i,int seconds){entries.set(i,entries.get(i).timing(seconds));}
+  void main(int i,boolean value){
+    Entry selected=entries.get(i);
+    if(value){
+      for(int k=0;k<entries.size();k++){
+        Entry work=entries.get(k);
+        if(work.art.color==selected.art.color&&work.main)entries.set(k,work.main(false));
+      }
+      enabled=true;
+    }
+    entries.set(i,entries.get(i).main(value));
+  }
+  SparkArt main(boolean picture){
+    if(!enabled)return null;
+    for(Entry work:entries)if(work.main&&work.art.color==picture)return work.art;
+    return null;
+  }
   static ArtCollection legacy(int mode,SparkArt text,String caption,SparkArt image){
     ArtCollection out=new ArtCollection();
     if(text!=null)out.entries.add(new Entry(caption==null||caption.trim().isEmpty()?"文字":caption,text,mode!=2));
@@ -53,7 +74,7 @@ final class ArtCollection {
     DataOutputStream out=new DataOutputStream(buffer);
     out.writeInt(MAGIC);out.writeBoolean(enabled);out.writeByte(entries.size());
     for(Entry entry:entries){
-      out.writeUTF(entry.label);out.writeBoolean(entry.enabled);
+      out.writeUTF(entry.label);out.writeBoolean(entry.enabled);out.writeByte(entry.seconds);out.writeBoolean(entry.main);
       byte[] data=entry.art.bytes();out.writeInt(data.length);out.write(data);
     }
     if(buffer.size()>MAX_BYTES)throw new IOException("Library too large");
@@ -62,16 +83,25 @@ final class ArtCollection {
   static ArtCollection read(byte[] data)throws IOException{
     if(data==null||data.length>MAX_BYTES)throw new IOException("Library too large");
     DataInputStream in=new DataInputStream(new ByteArrayInputStream(data));
-    if(in.readInt()!=MAGIC)throw new IOException("Unknown library");
+    int magic=in.readInt();if(magic!=MAGIC&&magic!=MAGIC_V2)throw new IOException("Unknown library");
     ArtCollection collection=new ArtCollection();
     collection.enabled=in.readBoolean();
     int count=in.readUnsignedByte();if(count>MAX)throw new IOException("Too many works");
     try{
+      boolean textMain=false,pictureMain=false;
       for(int i=0;i<count;i++){
-        String label=in.readUTF();boolean enabled=in.readBoolean();int size=in.readInt();
+        String label=in.readUTF();boolean enabled=in.readBoolean();
+        int seconds=magic==MAGIC_V2?5:in.readUnsignedByte();
+        boolean main=magic==MAGIC_V2?false:in.readBoolean();
+        int size=in.readInt();
         if(size<5||size>5+12*SparkArt.LIMIT||size>in.available())throw new IOException("Invalid work length");
         byte[] art=new byte[size];in.readFully(art);
-        collection.entries.add(new Entry(label,SparkArt.read(art),enabled));
+        SparkArt work=SparkArt.read(art);
+        if(main){
+          if(work.color?pictureMain:textMain)throw new IOException("Multiple main works of same type");
+          if(work.color)pictureMain=true;else textMain=true;
+        }
+        collection.entries.add(new Entry(label,work,enabled,seconds,main));
       }
     }catch(IllegalArgumentException bad){throw new IOException("Invalid work",bad);}
     if(in.available()!=0)throw new IOException("Trailing bytes");

@@ -10,6 +10,7 @@ final class UpdateStrip extends LinearLayout {
   private final TextView title;
   private final float density;
   private final Runnable timeout;
+  long shownAt=-1,hiddenAt=-1; // monotonic actual view transition timing for diagnostics
   private int dp(int value){return Math.round(value*density);}
   UpdateStrip(Activity host,Runnable accept,Runnable expire){
     super(host);
@@ -41,10 +42,11 @@ final class UpdateStrip extends LinearLayout {
   void display(String label){
     title.setText(label);
     removeCallbacks(timeout);
+    shownAt=android.os.SystemClock.uptimeMillis();hiddenAt=-1;
     setVisibility(VISIBLE);
     postDelayed(timeout,LaunchNotice.DURATION);
   }
-  void dismiss(){removeCallbacks(timeout);setVisibility(GONE);}
+  void dismiss(){if(getVisibility()==VISIBLE)hiddenAt=android.os.SystemClock.uptimeMillis();removeCallbacks(timeout);setVisibility(GONE);}
   @Override protected void onDetachedFromWindow(){
     removeCallbacks(timeout);super.onDetachedFromWindow();
   }
