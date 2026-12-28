@@ -47,7 +47,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
       KeyPairGenerator generator=KeyPairGenerator.getInstance("RSA");
       generator.initialize(2048);key=generator.generateKeyPair();
       String sha=Release.digest("fixture only, no APK".getBytes(StandardCharsets.UTF_8));
-      String properties="versionCode=44\nversionName=1.14.11\nnotes=仅限隔离验收\nsha256="+sha+"\n";
+      String properties="versionCode=45\nversionName=1.14.12\nnotes=仅限隔离验收\nsha256="+sha+"\n";
       Release unsigned=new Release(properties);
       Signature signer=Signature.getInstance("SHA256withRSA");
       signer.initSign(key.getPrivate());signer.update(unsigned.signingBytes());
@@ -214,12 +214,12 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
   private void history(Options o)throws Exception{
     runOnMainSync(()->o.openSettingsPage(SettingSections.ABOUT,0));
     click("本次更新日志");
-    await(()->windowText("当前安装版本 v1.14.10")&&windowText("巨型单发"),8000,"Current actual version notes absent");
+    await(()->windowText("当前安装版本 v1.14.11")&&windowText("三羊开泰"),8000,"Current actual version notes absent");
     click("‹ 返回");
     click("历史版本更新日志");
-    await(()->windowText("v1.14.9"),8000,"Prior version is not first visible");
-    actionOnDescription("v1.14.9，展开更新内容",AccessibilityNodeInfo.ACTION_CLICK);
-    await(()->windowText("升空轨迹比例"),8000,"Previous release must expand");
+    await(()->windowText("v1.14.10"),8000,"Prior version is not first visible");
+    actionOnDescription("v1.14.10，展开更新内容",AccessibilityNodeInfo.ACTION_CLICK);
+    await(()->windowText("巨型单发"),8000,"Previous release must expand");
     await(()->enterText(getUiAutomation().getRootInActiveWindow(),"v1.14.3"),8000,"Cannot filter history");
     await(()->windowText("共 1 个历史版本")&&windowText("v1.14.3"),8000,"Exact version filter");
     actionOnDescription("v1.14.3，展开更新内容",AccessibilityNodeInfo.ACTION_CLICK);
@@ -227,7 +227,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     click("‹ 返回");
     try(java.io.InputStreamReader reader=new java.io.InputStreamReader(app.getAssets().open(ReleaseHistory.ASSET),StandardCharsets.UTF_8)){
       java.util.List<ReleaseHistory.Entry> records=ReleaseHistory.read(reader);
-      require(ReleaseHistory.current(records,43)!=null&&ReleaseHistory.previous(records,43).get(0).code==42&&records.get(records.size()-1).code==1,"Packaged full history through 1.0");
+      require(ReleaseHistory.current(records,44)!=null&&ReleaseHistory.previous(records,44).get(0).code==43&&records.get(records.size()-1).code==1,"Packaged full history through 1.0");
     }
   }
   private boolean enterText(AccessibilityNodeInfo n,String value){
@@ -396,7 +396,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     try{
       app=getTargetContext().getApplicationContext();
       require("cn.sky.bloom".equals(app.getPackageName()),"Expected normal application id, not review APK");
-      require(Updates.installed(app).getLongVersionCode()==43,"Expected candidate version 43");
+      require(Updates.installed(app).getLongVersionCode()==44,"Expected candidate version 44");
       // Isolate the update flow from the separate first-run show. This is
       // an existing local preference in a disposable emulator install.
       require(app.getSharedPreferences("show",0).edit().putBoolean(Opening.SEEN,true)

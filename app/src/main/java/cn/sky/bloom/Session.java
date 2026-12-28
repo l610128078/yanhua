@@ -464,6 +464,7 @@ class Session implements SensorEventListener {
           guide="远景 "+Density.farLimit(settings)+" 米 · "+guide;
         if(Show.adjusted(settings))
           guide="实际 "+targetPitch+"° · "+(Math.abs(diff)<=4?"已对准":(diff>0?"抬高 ":"降低 ")+Math.abs(diff)+"°");
+        if(Presets.newYear(settings))guide="三羊开泰 · "+(Math.abs(diff)<=4?"已对准":(diff>0?"抬高 ":"降低 ")+Math.abs(diff)+"°");
         if(settings[Presets.PRESET]==5&&Density.level(settings)>0&&Observation.mode(settings)==Observation.GROUND)
           guide=pitch>31?"稍微压低镜头":pitch<12?"稍微抬高镜头":"仲夏花火夜";
         if(GroundShow.mode(settings)==GroundShow.ONLY){
@@ -499,7 +500,7 @@ class Session implements SensorEventListener {
           int[] active=demo!=null?Opening.demoOptions(settings):settings;
           show=new Show(active,pose,audio);
           if(demo==null){show.designs=designs;show.setMainArt(mainText,mainPicture);}
-          opening=!GiantShow.solo(active)&&active[Opening.KEY]==1?new Opening(show):null;
+          opening=!Presets.newYear(active)&&!GiantShow.solo(active)&&active[Opening.KEY]==1?new Opening(show):null;
           if(demo!=null&&opening!=null)opening.showcase();
           now=SystemClock.elapsedRealtimeNanos();
           start=now;
