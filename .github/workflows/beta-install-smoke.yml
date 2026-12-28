@@ -1,0 +1,74 @@
+name: Signed beta native package installer smoke
+on:
+  push:
+    branches: [qa/beta-install-smoke]
+    paths:
+      - 'qa/beta_install_smoke.py'
+      - '.github/workflows/beta-install-smoke.yml'
+permissions:
+  contents: read
+jobs:
+  public-beta-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      BETA_APK_SHA256: d98f5d9ec16994d2adf9f15582e1595eead7e610742f3ab04907ce8df5c13be0
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          sparse-checkout: qa
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Boot disposable AOSP API 30 and install through actual signed app
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = 'refs/heads/qa/beta-install-smoke'
+          mkdir -p out/beta-install-smoke
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          avdmanager="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          if [ ! -x "$sdkmanager" ]; then sdkmanager="$(command -v sdkmanager)"; fi
+          if [ ! -x "$avdmanager" ]; then avdmanager="$(command -v avdmanager)"; fi
+          "$sdkmanager" --install emulator platform-tools 'build-tools;35.0.0' 'system-images;android-30;default;x86_64'
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/sky-beta-native-user"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          unset ANDROID_SDK_HOME
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$avdmanager" create avd --force -n skybloom-beta-native -k 'system-images;android-30;default;x86_64' --device pixel_4 --path "$ANDROID_AVD_HOME/skybloom-beta-native.avd"
+          emulator -avd skybloom-beta-native -port 5584 -no-window -noaudio -no-boot-anim -gpu swiftshader_indirect -memory 4096 -cores 2 -no-snapshot >out/beta-install-smoke/emulator.log 2>&1 &
+          pid=$!
+          trap 'timeout 10 adb -s emulator-5584 logcat -d -s AndroidRuntime PackageInstaller PackageManager SkyBloom >out/beta-install-smoke/logcat.txt || true; timeout 10 adb -s emulator-5584 emu kill || true; kill "$pid" 2>/dev/null || true; rm -f out/beta-install-smoke/SkyBloom-1.14.16.apk out/beta-install-smoke/SkyBloom-1.14.17-beta.2.apk' EXIT
+          export PID="$pid"
+          timeout 300s bash -c 'until [ "$(adb -s emulator-5584 get-state 2>/dev/null || true)" = device ]; do kill -0 "$PID" || exit 1; sleep 2; done; until [ "$(adb -s emulator-5584 shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do kill -0 "$PID" || exit 1; sleep 2; done'
+          adb -s emulator-5584 shell input keyevent 82
+          adb -s emulator-5584 shell settings put global window_animation_scale 0
+          adb -s emulator-5584 shell settings put global transition_animation_scale 0
+          adb -s emulator-5584 shell settings put global animator_duration_scale 0
+          sleep 10
+          # Unlike synthetic instrumentation, genuine public-feed smoke requires
+          # guest HTTPS network; no DNS, certificate, proxy, or trust modification.
+          # The single adb install is initial stable setup inside QA script.
+          timeout 650s python3 qa/beta_install_smoke.py --serial emulator-5584 --confirm-disposable \
+            --beta-sha "$BETA_APK_SHA256" \
+            --aapt2 "$ANDROID_HOME/build-tools/35.0.0/aapt2" \
+            --apksigner "$ANDROID_HOME/build-tools/35.0.0/apksigner" \
+            --out out/beta-install-smoke | tee out/beta-install-smoke/result.txt
+          grep -F 'SKYBLOOM_SIGNED_BETA_NATIVE_INSTALL_SMOKE_PASS code49->50' out/beta-install-smoke/result.txt
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: signed-beta-native-installer-evidence
+          path: |
+            out/beta-install-smoke/*.xml
+            out/beta-install-smoke/*.png
+            out/beta-install-smoke/*.txt
+            out/beta-install-smoke/emulator.log
+          if-no-files-found: warn
+          retention-days: 1
