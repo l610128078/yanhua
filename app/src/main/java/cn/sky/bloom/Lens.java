@@ -33,18 +33,15 @@ class Lens {
   final float[] warp=new float[9];
   SkyResult active,uploaded;
   int skyFbo,skyTexture;
-  boolean maskDisabled;
+  long retryMaskAt;
   volatile int framingGeneration;
   long nextMask,lastSample;
   final ByteBuffer skyPixels=ByteBuffer.allocateDirect(MASK_SIZE*MASK_SIZE*4);
   final java.util.concurrent.ExecutorService skyWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
   static final class SkyResult {
-    final HorizonMask mask;final float[] pose;final float fx,fy;final long time;final int generation;
+    final float[] pose;final float fx,fy;final long time;final int generation;
     final ByteBuffer pixels;
-    SkyResult(HorizonMask mask,ByteBuffer pixels,float[] pose,float fx,float fy,long time,int generation){this.pixels=pixels;this.mask=mask;this.pose=pose;this.fx=fx;this.fy=fy;this.time=time;this.generation=generation;}
-    HorizonMask aligned(float[] r,float x,float y,long now){
-      return matches(r,x,y,now)?mask.project(pose,fx,fy,r,x,y):null;
-    }
+    SkyResult(ByteBuffer pixels,float[] pose,float fx,float fy,long time,int generation){this.pixels=pixels;this.pose=pose;this.fx=fx;this.fy=fy;this.time=time;this.generation=generation;}
     boolean matches(float[] r,float x,float y,long now){
       if(now-time>1200000000L||Math.abs(x/fx-1)>.30f||Math.abs(y/fy-1)>.30f)return false;
       float d=0;for(int i=0;i<9;i++)d=Math.max(d,Math.abs(pose[i]-r[i]));return d<.22f;
@@ -232,7 +229,7 @@ class Lens {
       for(int i=0;i<9;i++)motion=Math.max(motion,Math.abs(old.pose[i]-physical[i]));
       moving=motion>.035f;
     }
-    if(!maskDisabled&&!skyClosed&&!skyBusy&&(now>=nextMask||moving&&now-lastSample>=50000000L)){
+    if(now>=retryMaskAt&&!skyClosed&&!skyBusy&&(now>=nextMask||moving&&now-lastSample>=50000000L)){
       lastSample=now;
       int quality=Quality.level(options);
       nextMask=now+(quality==Quality.LOW?150000000L:quality==Quality.HIGH?66000000L:92000000L);
@@ -256,17 +253,26 @@ class Lens {
         final byte[] tiny=new byte[MASK_SIZE*MASK_SIZE*4];skyPixels.position(0);skyPixels.get(tiny);
         final float[] sampled=physical.clone();
         final int generation=framingGeneration;
-        final HorizonMask prior=old==null?null:old.aligned(physical,horizontal,vertical,now);
+        final SkyResult prior=old;
+        final boolean steady=!moving;
         skyBusy=true;
         skyWorker.execute(()->{
           try{
-            HorizonMask result=HorizonMask.analyze(tiny,MASK_SIZE,MASK_SIZE,sampled,horizontal,vertical,prior);
-            ByteBuffer pixels=Foreground.estimate(tiny,MASK_SIZE);
-            if(!skyClosed&&generation==framingGeneration)skyResult=new SkyResult(result,pixels,sampled,horizontal,vertical,now,generation);
+            ByteBuffer pixels=Foreground.estimate(tiny,MASK_SIZE,sampled[6]*Math.signum(horizontal),sampled[7]);
+            // Bridge one missed sample without extending the old timestamp.
+            if(pixels==null&&steady&&prior!=null&&prior.pixels!=null&&now-prior.time<180000000L)return;
+            if(!skyClosed&&generation==framingGeneration)skyResult=new SkyResult(pixels,sampled,horizontal,vertical,now,generation);
           }catch(RuntimeException e){android.util.Log.w("Sky","Skyline estimate skipped",e);}
           finally{skyBusy=false;}
         });
-      }catch(RuntimeException e){maskDisabled=true;skyBusy=false;android.util.Log.w("Sky","Skyline sampling unavailable",e);}
+      }catch(RuntimeException e){
+        // Rebuild a failed sampling target instead of losing AUTO until restart.
+        retryMaskAt=now+500000000L;skyBusy=false;
+        if(skyFbo!=0)glDeleteFramebuffers(1,new int[]{skyFbo},0);
+        if(skyTexture!=0)glDeleteTextures(1,new int[]{skyTexture},0);
+        skyFbo=skyTexture=0;
+        android.util.Log.w("Sky","Skyline sampling will retry",e);
+      }
       finally{glBindFramebuffer(GL_FRAMEBUFFER,0);}
     }
     SkyResult latest=skyResult;
@@ -275,7 +281,9 @@ class Lens {
       Foreground.warp(warp,latest.pose,latest.fx,latest.fy,physical,horizontal,vertical);
       return null;
     }
-    return latest==null||latest.generation!=framingGeneration?null:latest.aligned(physical,horizontal,vertical,now);
+    // A column skyline cannot represent separate openings. Do not extend
+    // the lintel down through the entire image when the matte is unknown.
+    return null;
   }
 
   Foreground.View foreground(){return active==null?null:new Foreground.View(active.pixels,MASK_SIZE,warp);}

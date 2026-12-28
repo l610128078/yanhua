@@ -31,7 +31,42 @@ final class ForegroundCheck {
     Foreground.View shifted=new Foreground.View(p,N,new float[]{1,0,0,0,1,0,.45f,0,1});
     require(shifted.visibility(0,0)==1&&shifted.visibility(.99f,0)==1,"warp and unknown edge");
   }
+  static void frames(){
+    for(int side=0;side<4;side++){
+      byte[] p=new byte[4*N*N];
+      for(int y=0;y<N;y++)for(int x=0;x<N;x++){
+        int rgb=0x65696b;
+        if(x>=14&&x<146&&y>=42&&y<119&&Math.abs(x-80)>4)rgb=0xa6c7ed;
+        if(x>32&&x<58&&y>10&&y<31)rgb=0xa6c7ed;
+        int i=rot(x,y,side);
+        pixel(p,i%N,i/N,rgb);
+      }
+      ByteBuffer mask=Foreground.estimate(p,N,new float[]{0,1,0,-1}[side],new float[]{1,0,-1,0}[side]);
+      require(mask!=null,"framed daylight "+side);
+      for(int[] xy:new int[][]{{36,91,0},{112,77,0},{80,91,255},{50,125,255},{40,20,255},{3,50,255}}){
+        int i=rot(xy[0],xy[1],side);
+        require(alpha(mask,i%N,i/N)==xy[2],"opening, frame or facade "+side+" "+Arrays.toString(xy));
+      }
+      for(int i=0;i<p.length;i++)if(i%4!=3)require(mask.get(i)==p[i],"RGB orientation");
+    }
+    byte[] p=new byte[4*N*N];
+    for(int y=0;y<N;y++)for(int x=0;x<N;x++){
+      int color=y>128||y<121&&y>42&&x>18&&x<135?0x11151a:0x484649;
+      pixel(p,x,y,color);
+    }
+    ByteBuffer night=Foreground.estimate(p,N);
+    require(night!=null&&alpha(night,58,80)==0&&alpha(night,58,124)==255,"night crossbar");
+  }
+  static int rot(int x,int y,int side){
+    switch(side){
+      case 1:return (N-x-1)*N+y;
+      case 2:return (N-y-1)*N+N-x-1;
+      case 3:return x*N+N-y-1;
+      default:return y*N+x;
+    }
+  }
   public static void main(String[] args){
+    frames();
     caseOf(0x06090f,0x574630,0x010203,false,"night, bright building");
     caseOf(0x7492b4,0x8b8b8b,0x34512c,true,"day gradient, grey wall, tree");
     caseOf(0x9d9d9d,0xbcbcbc,0x222222,false,"overcast, brighter neutral roof");
