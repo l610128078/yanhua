@@ -67,6 +67,13 @@ public class FlightRecorderCheck {
     check(s.snapshot().reason.length()<100&&!s.snapshot().reason.contains("/"),"bounded non-sensitive diagnostic");
     long reset=s.start(240,120);
     check(reset>restart&&s.snapshot().reason.isEmpty(),"new generation clears diagnostic");
+    FlightRecorderState quick=new FlightRecorderState();
+    check(quick.start(128,72,0)==0&&quick.start(128,72,FlightRecorderState.MAX_FRAMES+1)==0,"invalid recording limit denied");
+    long q=quick.start(128,72,900);check(quick.ready(q,100)&&quick.snapshot().limitFrames==900,"30s fixed limit");
+    for(int i=0;i<899;i++)check(quick.due(q,100+(i*1_000_000_000L+29)/30)==1&&quick.submitted(q,i),"30s tick");
+    check(quick.due(q,100+30_000_000_000L)==1&&quick.submitted(q,899),"catch-up stops at 900");
+    check(quick.due(q,100+31_000_000_000L)==0&&!quick.submitted(q,900),"no 901st sample");
+    check(quick.requestStop(q)&&quick.saving(q)&&quick.snapshot().durationUs()==30_000_000L,"exact stop");
     System.out.println("FlightRecorderCheck PASS "+checks+" assertions; 900 frame and duration bounds");
   }
 }

@@ -1,114 +1,144 @@
 package cn.sky.bloom;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
-/** Render-thread simulation. Coordinates are metres relative to the moving eye. */
+/** Fictional scenic camera; a single monotonic display clock and immutable scene anchors. */
 final class Flight {
-  static final int MANUAL=0, WEAVE=1, ORBIT=2, DIVE=3, BAY=4;
+  static final int MANUAL=0,WEAVE=1,ORBIT=2,DIVE=3,BAY=4;
+  static final long DEFAULT_SEED=0x536b794261795630L,RESUME_US=2_000_000L;
   final Show show;
+  final FlightWorld.Scene scene;
+  final FlightTimeline timeline;
+  private FlightWorld.World world;
+  private FlightWorld.Snapshot snapshot;
+  private final LinkedHashMap<String,Show.Shell> active=new LinkedHashMap<>();
+  private final ArrayList<FlightWorld.Cue> incoming=new ArrayList<>();
+  private final ArrayList<String> retired=new ArrayList<>();
+  private FlightTimeline.Pose transition;
+  private FlightTimeline.Resume resume;
+  private long transitionStart,clockUs;
+  private double stepRemainder;
   int mode=BAY;
-  float east,north,pitch;
-  float time,phase,yaw,altitude=28,forward,side,turn,climb,bank,next;
-  int wave;
-
-  Flight(int[] options){
-    show=new Show(options,Show.upright(0,0),null);
-    show.flight=true;
+  float east,north,pitch,time,phase,yaw,altitude=28,forward,side,turn,climb,bank,viewScale=1.35f;
+  Flight(int[] options){this(options,DEFAULT_SEED);}
+  Flight(int[] options,long seed){
+    show=new Show(options,Show.upright(0,0),null);show.flight=true;
+    scene=new FlightWorld.Scene(seed);
+    timeline=new FlightTimeline(seed,id->{FlightWorld.Region r=scene.requireRegion(id);
+      return new FlightTimeline.Region(r.id,r.center.east,r.center.north,r.center.up,r.halfEast,r.halfNorth,r.halfUp);});
+    restart();
   }
-
+  /** Only explicit replay resets the clock; route selection and takeover never do. */
+  void restart(){
+    clockUs=0;stepRemainder=0;time=phase=0;mode=BAY;transition=null;resume=null;transitionStart=0;
+    forward=side=turn=climb=0;world=new FlightWorld.World(scene);active.clear();show.shells.clear();
+    show.totalShells=0;show.soundIndex=0;show.points.clear();show.smokePoints.clear();
+    apply(timeline.poseAt(0));syncCues();
+  }
+  long timeUs(){return clockUs;}
+  FlightWorld.Snapshot snapshot(){return snapshot;}
+  Show.Shell shell(String id){return active.get(id);}
+  FlightWorld.Vec3 eye(){return new FlightWorld.Vec3(east,north,altitude);}
+  FlightTimeline.Pose pose(){return new FlightTimeline.Pose(east,north,altitude,yaw,pitch,bank,viewScale,null);}
   void select(int route){
-    mode=route;
-    phase=0;
+    if(route<MANUAL||route>BAY||mode==route)return;
+    mode=route;phase=0;forward=side=turn=climb=0;transition=null;resume=null;
+    if(route==BAY)resume=timeline.resumeFrom(pose(),clockUs,RESUME_US);
+    else if(route!=MANUAL){transition=pose();transitionStart=clockUs;}
   }
-
   static float clamp(float v,float limit){return Math.max(-limit,Math.min(limit,v));}
-
-  static float ramp(float t,float a,float b){
-    float u=Math.max(0,Math.min(1,(t-a)/(b-a)));
-    return u*u*(3-2*u);
-  }
-
+  static float ramp(float t,float a,float b){float u=Math.max(0,Math.min(1,(t-a)/(b-a)));return u*u*(3-2*u);}
+  private static double limit(double x,double lo,double hi){return Math.max(lo,Math.min(hi,x));}
+  private static double ease(double u){u=limit(u,0,1);return u*u*u*(10+u*(-15+6*u));}
+  private static double lerp(double a,double b,double u){return a+(b-a)*u;}
   void step(float dt,float steering,float lift,float strafe,float thrust){
-    phase+=dt;
-    time+=dt;
-    float look=0;
-    if(mode==BAY){
-      // Smooth transitions between the water run, climbing turn, lateral pass and dive.
-      float t=phase%28;
-      float rise=ramp(t,1,6),pass=ramp(t,6,9),dive=ramp(t,11,16);
-      float pull=ramp(t,16,22),home=ramp(t,22,27);
-      float target=28+235*rise-224*dive+323*pull-334*home;
-      lift=clamp((target-altitude)/29,1);
-      strafe=.96f*(pass-ramp(t,10,13));
-      steering=.27f*(rise-pass)-.36f*(pass-dive)+.31f*(pull-home);
-      thrust=1-.64f*(pass-dive)-.82f*(ramp(t,19,21)-ramp(t,22,24));
-      look=-.77f*(ramp(t,19,21)-ramp(t,22,25));
-    }else if(mode!=MANUAL){
-      float wave=(float)Math.sin(phase*.85);
-      steering=mode==ORBIT?.38f:mode==WEAVE?.49f*wave:.16f*wave;
-      thrust=mode==ORBIT?.7f:1;
-      strafe=0;
-      float target=250+(mode==DIVE?115:32)*(float)Math.sin(phase*(mode==DIVE?.52:.65));
-      lift=clamp((target-altitude)/62,1);
+    if(!Float.isFinite(dt)||dt<0||dt>1)throw new IllegalArgumentException("display delta");
+    double micros=dt==1f/30?1000000.0/30:dt==1f/60?1000000.0/60:dt*1e6;
+    double sum=stepRemainder+micros;long add=(long)Math.floor(sum+1e-7);stepRemainder=sum-add;
+    advanceTo(clockUs+add,steering,lift,strafe,thrust);
+  }
+  void advanceTo(long targetUs,float steering,float lift,float strafe,float thrust){
+    if(targetUs<clockUs||targetUs>FlightTimeline.MAX_TIME_US)throw new IllegalArgumentException("display time");
+    if(!Float.isFinite(steering)||!Float.isFinite(lift)||!Float.isFinite(strafe)||!Float.isFinite(thrust))throw new IllegalArgumentException("display gesture");
+    float dt=(float)Math.min(1,(targetUs-clockUs)/1e6);clockUs=targetUs;time=(float)(targetUs/1e6);phase+=dt;
+    if(mode==MANUAL)manual(dt,clamp(steering,1),clamp(lift,1),clamp(strafe,1),clamp(thrust,1));
+    else{
+      FlightTimeline.Pose target=routePose(mode,targetUs);
+      if(resume!=null){target=resume.poseAt(targetUs);if(targetUs-resume.startUs>=resume.durationUs)resume=null;}
+      else if(transition!=null){double w=ease((targetUs-transitionStart)/(double)RESUME_US);target=blend(transition,target,w);if(targetUs-transitionStart>=RESUME_US)transition=null;}
+      apply(target);
     }
-    float ease=1-(float)Math.exp(-6*dt);
-    forward+=(thrust*88-forward)*ease;
-    side+=(strafe*58-side)*ease;
-    turn+=(steering*1.65f-turn)*ease;
-    climb+=(lift*65-climb)*ease;
-    bank+=((-turn*.24f-side*.004f)-bank)*ease;
-    yaw+=turn*dt;
-    float dz=Math.max(20,Math.min(430,altitude+climb*dt))-altitude;
-    altitude+=dz;
-    pitch+=((climb*.007f+look)-pitch)*ease;
+    syncCues();
+  }
+  private void manual(float dt,float steering,float lift,float strafe,float thrust){
+    float e=1-(float)Math.exp(-6*dt);forward+=(thrust*88-forward)*e;side+=(strafe*58-side)*e;
+    turn+=(steering*1.65f-turn)*e;climb+=(lift*65-climb)*e;bank+=((-turn*.24f-side*.004f)-bank)*e;
+    yaw+=turn*dt;altitude=(float)limit(altitude+climb*dt,20,430);pitch+=((climb*.007f)-pitch)*e;
     float sin=(float)Math.sin(yaw),cos=(float)Math.cos(yaw);
-    float dx=(forward*sin+side*cos)*dt,dy=(forward*cos-side*sin)*dt;
-    east+=dx;north+=dy;
-    for(int i=show.shells.size()-1;i>=0;i--){
-      Show.Shell h=show.shells.get(i);
-      if(time-h.time>5.8f){show.shells.remove(i);continue;}
-      h.x-=dx;h.y-=dy;h.z-=dz;h.groundZ-=dz;
-    }
-    if(time>=next){
-      // Alternate a nearby burst on the projected path with distant skyline lights.
-      float lead=1.45f;
-      double bearing=yaw+turn*lead*.5;
-      spawn(bearing,Math.max(105,forward*lead),climb*lead+12+look*110,.76f,.24f);
-      spawn(yaw+(wave%2==0?.52:-.52),275+show.rand()*135,show.rand()*140-50,1,.66f);
-      if(wave++==0)spawn(yaw-.22,190,30,1,-.85f);
-      next=time+1.06f;
-    }
+    // Bounds of the fictional stage, entirely inside the graphic scene.
+    east=(float)limit(east+(forward*sin+side*cos)*dt,-650,650);
+    north=(float)limit(north+(forward*cos-side*sin)*dt,-300,1050);
+    viewScale=(float)limit(1.48-.0034*Math.sqrt(forward*forward+side*side+climb*climb),.92,1.48);
   }
-
-  void spawn(double bearing,float range,float z,float scale,float delay){
-    Show.Shell h=show.new Shell(time,0,0,bearing,range,scale);
-    h.time=time+delay;
-    h.up=true; // Fly among aerial bursts, with no ground launch sequence.
-    h.z=Math.max(55-altitude,z);
-    h.groundZ=-altitude;
-    show.shells.add(h);
+  /** Alternate authored visual perspectives share the same scenic timeline and event stream. */
+  private FlightTimeline.Pose routePose(int route,long at){
+    FlightTimeline.Pose p=timeline.poseAt(at);if(route==BAY)return p;
+    double u=2*Math.PI*(at%FlightTimeline.DURATION_US)/FlightTimeline.DURATION_US;
+    double cos=Math.cos(p.yaw),sin=Math.sin(p.yaw),cp=Math.cos(p.pitch);
+    double fx=p.east+170*cp*sin,fy=p.north+170*cp*cos,fz=p.up+170*Math.sin(p.pitch);
+    double x=p.east,y=p.north,z=p.up,roll=0;
+    if(route==WEAVE){double offset=34*Math.sin(u*3);x+=offset*cos;y-=offset*sin;z+=12*Math.sin(u*2);roll=.10*Math.sin(u*3);}
+    else if(route==ORBIT){double angle=.55*Math.sin(u),dx=x-fx,dy=y-fy;x=fx+dx*Math.cos(angle)-dy*Math.sin(angle);y=fy+dx*Math.sin(angle)+dy*Math.cos(angle);z+=18*Math.sin(u*2);roll=.08*Math.sin(u);}
+    else if(route==DIVE){z+=62*Math.sin(u*2);x+=12*Math.sin(u*2)*cos;y-=12*Math.sin(u*2)*sin;}
+    x=limit(x,-650,650);y=limit(y,-300,1050);z=limit(z,20,430);
+    double dx=fx-x,dy=fy-y,dz=fz-z;
+    return new FlightTimeline.Pose(x,y,z,Math.atan2(dx,dy),Math.atan2(dz,Math.hypot(dx,dy)),roll,p.viewScale,p.focusRegion);
   }
-
+  private static FlightTimeline.Pose blend(FlightTimeline.Pose a,FlightTimeline.Pose b,double w){
+    return new FlightTimeline.Pose(lerp(a.east,b.east,w),lerp(a.north,b.north,w),lerp(a.up,b.up,w),a.yaw+FlightTimeline.angleDelta(a.yaw,b.yaw)*w,
+        lerp(a.pitch,b.pitch,w),a.roll+FlightTimeline.angleDelta(a.roll,b.roll)*w,lerp(a.viewScale,b.viewScale,w),b.focusRegion);
+  }
+  private void apply(FlightTimeline.Pose p){east=(float)p.east;north=(float)p.north;altitude=(float)p.up;yaw=(float)p.yaw;pitch=(float)p.pitch;bank=(float)p.roll;viewScale=(float)p.viewScale;}
+  private void syncCues(){
+    incoming.clear();for(FlightTimeline.Cue t:timeline.activeCues(clockUs))incoming.add(scene.cue(t.id,t.regionId,t.seed,t.startUs,t.burstUs,t.endUs,t.styleHint,new FlightWorld.Vec3(t.center.east,t.center.north,t.center.up)));
+    snapshot=world.advanceTo(clockUs,incoming);retired.clear();
+    for(Map.Entry<String,Show.Shell> e:active.entrySet()){boolean live=false;for(FlightWorld.Cue c:snapshot.activeCues)if(c.id.equals(e.getKey())){live=true;break;}if(!live)retired.add(e.getKey());}
+    for(String id:retired)active.remove(id);show.shells.clear();
+    for(FlightWorld.Cue cue:snapshot.activeCues){Show.Shell h=active.get(cue.id);if(h==null){h=create(cue);active.put(cue.id,h);}anchor(h,cue);show.shells.add(h);}
+  }
+  private static int flower(FlightWorld.Cue c){
+    int[] choices;switch(c.styleHint){case FlightTimeline.ARC:choices=new int[]{2,14,17};break;case FlightTimeline.BLOSSOM:choices=new int[]{1,4,6,7};break;case FlightTimeline.LAYER:choices=new int[]{8,10,18,21};break;default:choices=new int[]{7,12,22,24};}
+    return choices[(int)Math.floorMod(c.seed,choices.length)];
+  }
+  private Show.Shell create(FlightWorld.Cue c){
+    show.random.setSeed(c.seed);show.soundIndex=0;
+    double bearing=Math.atan2(c.center.east,c.center.north);float range=(float)Math.max(50,Math.hypot(c.center.east,c.center.north));
+    float scale=c.styleHint==FlightTimeline.HERO?.88f:c.styleHint==FlightTimeline.LAYER?.67f:.49f;
+    float level=(float)c.center.up-show.height+1.5f;
+    Show.Shell h=show.new Shell((float)(c.startUs/1e6),0,level,bearing,range,scale,flower(c));
+    h.worldCue=true;h.time=(float)(c.burstUs/1e6);h.delay=(c.burstUs-c.startUs)/1e6f;
+    float desired=(c.endUs-c.burstUs)/1e6f*.83f;
+    if(h.life>0){float factor=desired/h.life;for(int j=3;j<h.star.length;j+=5)h.star[j]*=factor;h.life=desired;}
+    if(clockUs-c.startUs>150_000)h.up=true;
+    if(clockUs-c.burstUs>150_000){h.mainAudio=true;h.mainAudioAnchor=h.time;}
+    if(clockUs-c.burstUs>Math.round(Flowers.splitTime(h.type)*1e6)+150_000)h.secondaryAudio=true;
+    return h;
+  }
+  private void anchor(Show.Shell h,FlightWorld.Cue c){
+    h.x=(float)(c.center.east-east);h.y=(float)(c.center.north-north);h.z=(float)(c.center.up-altitude);
+    h.flightGroundX=(float)(c.ground.east-east);h.flightGroundY=(float)(c.ground.north-north);
+    h.groundZ=(float)(c.ground.up-altitude);h.distance=Math.max(1,(float)Math.sqrt(h.x*h.x+h.y*h.y+h.z*h.z));
+  }
+  void beginAudioAtCurrentTime(){
+    for(FlightWorld.Cue c:snapshot.activeCues){Show.Shell h=active.get(c.id);if(clockUs>c.startUs)h.up=true;if(clockUs>c.burstUs){h.mainAudio=true;h.mainAudioAnchor=h.time;}if(clockUs>c.burstUs+Math.round(Flowers.splitTime(h.type)*1e6))h.secondaryAudio=true;}
+  }
   int render(float aspect){
-    float[] pose=Show.upright(yaw,pitch);
-    float c=(float)Math.cos(bank),s=(float)Math.sin(bank);
-    for(int i=0;i<9;i+=3){
-      float right=pose[i],up=pose[i+1];
-      pose[i]=right*c+up*s;
-      pose[i+1]=up*c-right*s;
-    }
-    show.m=pose;
-    show.flightAltitude=altitude;
-    float speed=(float)Math.sqrt(forward*forward+side*side+climb*climb);
-    show.fx=(1.48f-.0034f*speed)/Math.max(1,aspect);
-    show.fy=show.fx*aspect;
-    show.points.clear();
-    show.smokePoints.clear();
-    show.maxTrail=show.quality==Quality.LOW?5:12;
-    for(int i=show.shells.size()-1;i>=0;i--){
-      Show.Shell h=show.shells.get(i);
-      if(time<h.time)continue;
-      h.distance=Math.max(1,(float)Math.sqrt(h.x*h.x+h.y*h.y+h.z*h.z));
-      h.draw(time);
-    }
-    return show.finishFrame();
+    if(!Float.isFinite(aspect)||aspect<=0)throw new IllegalArgumentException("display aspect");
+    float[] pose=Show.upright(yaw,pitch);float c=(float)Math.cos(bank),s=(float)Math.sin(bank);
+    for(int i=0;i<9;i+=3){float r=pose[i],u=pose[i+1];pose[i]=r*c+u*s;pose[i+1]=u*c-r*s;}
+    show.m=pose;show.flightAltitude=altitude;show.fx=viewScale/Math.max(1,aspect);show.fy=show.fx*aspect;
+    show.points.clear();show.smokePoints.clear();show.maxTrail=show.quality==Quality.LOW?5:12;
+    for(Show.Shell h:show.shells)h.draw(time);return show.finishFrame();
   }
 }
