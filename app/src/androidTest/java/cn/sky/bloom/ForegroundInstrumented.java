@@ -49,6 +49,41 @@ final class ForegroundInstrumented {
       }return a;
     }finally{image.close();}
   }
+  static int centerPeak(ImageReader reader){
+    long deadline=SystemClock.uptimeMillis()+4000;Image image=null;
+    while(image==null&&SystemClock.uptimeMillis()<deadline){image=reader.acquireLatestImage();if(image==null)SystemClock.sleep(15);}
+    require(image!=null,"Ascent EGL frame not delivered");
+    try{
+      Image.Plane plane=image.getPlanes()[0];ByteBuffer bytes=plane.getBuffer();int peak=0;
+      int cx=image.getWidth()/2,cy=image.getHeight()/2;
+      for(int y=cy-6;y<=cy+6;y++)for(int x=cx-6;x<=cx+6;x++){
+        int j=y*plane.getRowStride()+x*plane.getPixelStride();
+        peak=Math.max(peak,bytes.get(j)&255);
+      }
+      return peak;
+    }finally{image.close();}
+  }
+  static void ascent(Lens lens,ImageReader screen,ImageReader video,int[] opts){
+    opts[HorizonMask.KEY]=HorizonMask.OFF;
+    opts[Density.KEY]=6;opts[Density.FAR_KEY]=1;opts[Density.CUSTOM_KEY]=40;opts[6]=0;
+    float[] pose=Show.upright(0,.12);
+    camera(lens,Color.rgb(3,5,9),0,0,false);
+    lens.horizon(opts,pose,lens.fx,lens.fy,SystemClock.elapsedRealtimeNanos());
+    Show s=new Show(opts,pose,null);s.next=Float.MAX_VALUE;s.cityRandom.setSeed(9173);
+    s.frame(.6f,pose,lens.fx,lens.fy);
+    CityLayer.Burst distant=null;
+    for(CityLayer.Burst b:s.city.bursts)if(b.range>1800&&b.z-b.groundZ>40){distant=b;break;}
+    require(distant!=null,"Missing distant synthetic city event");
+    float t=distant.start+distant.ascent*.6f;
+    s.m=Show.upright(Math.atan2(distant.x,distant.y),Math.atan2(distant.launchZ(t),distant.range));
+    s.fx=lens.fx;s.fy=lens.fy;s.points.clear();s.smokeCount=0;s.groundPoints=0;s.groundSmoke=0;
+    lens.draw(false,null,0,0);int base=centerPeak(screen);
+    lens.draw(true,null,0,SystemClock.elapsedRealtimeNanos());int baseVideo=centerPeak(video);
+    distant.renderLaunch(t,8);int n=s.points.position()/8;s.points.flip();
+    require(n>0&&distant.rising(t)&&!distant.live(t),"Distant event emitted only its ascent");
+    lens.draw(false,s,n,0);int screenRise=centerPeak(screen);require(screenRise>base+12,"Rise absent from GLES screen: "+base+" → "+screenRise);
+    lens.draw(true,s,n,SystemClock.elapsedRealtimeNanos());int videoRise=centerPeak(video);require(videoRise>baseVideo+12,"Rise absent from GLES record target: "+baseVideo+" → "+videoRise);
+  }
   static int delta(int a,int b){return Math.max(Math.abs((a>>16&255)-(b>>16&255)),Math.max(Math.abs((a>>8&255)-(b>>8&255)),Math.abs((a&255)-(b&255))));}
   static void compare(int[] baseline,int[] rendered,boolean enabled,String label){
     for(int i=0;i<baseline.length;i++){
@@ -111,6 +146,7 @@ final class ForegroundInstrumented {
         lens.draw(false,show,COORDS.length,0);compare(base,read(screen),false,"screen OFF");
         opts[HorizonMask.KEY]=HorizonMask.AUTO;
       }
+      ascent(lens,screen,video,opts);
       // Frame geometry changes invalidate old results before the worker returns.
       lens.resizeScreen(N,N,90,opts,false);
       require(lens.active==null&&lens.skyResult==null,"rotation retained stale matte");

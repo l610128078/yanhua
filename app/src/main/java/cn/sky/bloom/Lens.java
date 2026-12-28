@@ -83,7 +83,11 @@ class Lens {
             "attribute vec3 a; attribute vec3 rgb; attribute vec2 delta; uniform float w; varying"
                 + " mediump vec3 c; varying mediump vec2 axis; varying mediump float fog; void"
                 + " main(){"
-                + " gl_Position=vec4(a.xy,0.,1.);axis=delta;gl_PointSize=clamp(abs(a.z)*w*(1.+length(delta)),1.3,400.);c=rgb;fog=step(a.z,0.);}",
+                + " gl_Position=vec4(a.xy,0.,1.);float projected=abs(a.z)*w;float streak=length(delta);"
+                // The enlarged raster footprint keeps subpixel streak cores visible.
+                // Rescale the axis so the projected segment length, not its brightness, stays world-relative.
+                + " float core=streak>0.0001?max(2.4,projected):projected;axis=delta*projected/max(core,0.0001);"
+                + " gl_PointSize=clamp(core*(1.+length(axis)),1.3,400.);c=rgb;fog=step(a.z,0.);}",
             "precision mediump float; varying mediump vec3 c;varying mediump vec2 axis; varying"
                 + " mediump float fog; uniform vec3 clipLine; void main(){if(dot(clipLine,vec3(gl_FragCoord.xy,1.))<0.)discard;vec2"
                 + " d=(gl_PointCoord*2.-1.)*(1.+length(axis));float"
