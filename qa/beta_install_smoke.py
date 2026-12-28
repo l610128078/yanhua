@@ -248,6 +248,26 @@ def native_install():
     require(installed()==(BETA_CODE,BETA_NAME),"Native installer did not complete exact beta upgrade")
     screenshot("after-native-install")
     print(f"NATIVE_INSTALL_UPGRADE_PASS {BASE_CODE}->{BETA_CODE}",flush=True)
+    # AOSP retains InstallSuccess in front of even an explicit app launch.
+    # The first exact smoke proved the version upgrade but showed this real
+    # modal still foreground in ui-049.xml / failure-activity.txt. Dismiss
+    # the genuine native success dialog as a user would, before app checks.
+    success=wait_node(lambda n:n.get("package") in PKG_INSTALLERS and (
+        n.get("resource-id","").endswith(":id/install_success") or
+        n.get("text","").casefold() in {"app installed.","应用已安装","已安装应用"}
+    ),"native installer success UI",30)
+    require(success.get("package") in PKG_INSTALLERS,"Native install success not verified")
+    screenshot("native-install-success")
+    done=wait_node(lambda n:n.get("package") in PKG_INSTALLERS and
+        n.get("text","").casefold() in {"done","完成"} and n.get("clickable")=="true",
+        "native success Done button",20)
+    tap(done)
+    deadline=time.monotonic()+20
+    while time.monotonic()<deadline and resumed().split("/")[0] in PKG_INSTALLERS:
+        time.sleep(.5)
+    require(resumed().split("/")[0] not in PKG_INSTALLERS,"Native installer did not dismiss")
+    require(installed()==(BETA_CODE,BETA_NAME),"Version changed after Done")
+    print("NATIVE_INSTALL_SUCCESS_DISMISSED",flush=True)
 
 def verify_fpv():
     shell("am","start","-W","-n",APP+"/.Main")
