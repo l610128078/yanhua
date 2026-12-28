@@ -20,3 +20,8 @@
 ## 后续更新（实际原始失败保留、禁止合并直至实测通过）
 - RECORDER revised `5ce95f6bb09e39f8432f66f2dd5b1707a74671e0` 已独立 scoped READY（coord `2c4b833ea83e2f28ab099e9c2698a46783ad385e`）：四独占 blobs 和两依赖回读一致；13,540 host assertions 和 SDK35 ECJ Java8 actual instrumentation compile 通过；原固定 source-list 模块 CI 是结构性未注册。补诊断的 exact AVC/EGL 构造启动路径，保持 1080p/30fps 和严格帧 PTS、不跳过实际文件验证。仍不能声称旧失败已修复。
 - #109 最新 head `7602c1f17f5bfce24388f72d24c79053f838acc2`，tree `0e2d427a6415af3f0b6c31908da3bf584927b362`，以非强推 CAS 连接旧组合 `9b77cacb673a90d30739cf86b7dcdac7a394d444` 和 revised RECORDER 精确 head。只有四个 RECORDER blobs 改动，WORLD/TIMELINE 及共享登记三文件完全一致。实际 [Android run52320044676](https://github.com/l610128078/yanhua/actions/runs/52320044676) 与 [AOSP run52320044495](https://github.com/l610128078/yanhua/actions/runs/52320044495) 正在运行；未成功前 NO-GO。Provider #104 2be700e 仍出现 giant GLES SIGSEGV，正由总协调者另行修复 GL client array 释放；不得使用未通过 beta source。
+
+### #109 修订版真实编码验证已通过（仅 synthetic media）
+- exact `7602c1f17f5bfce24388f72d24c79053f838acc2` 的 [Android job161812172507](https://github.com/l610128078/yanhua/actions/runs/52320044676/job/161812172507) 完整旧/新 host、SHA、Gradle 和独立 local host/SDK35 均通过。
+- [实际 AOSP job161812172051](https://github.com/l610128078/yanhua/actions/runs/52320044495/job/161812172051) 原套件 7/7 + FPV + 前景 + 全旧 markers 和 -1；独立 recorder gate **实际 PASS + -1**：1920×1080 和 1080×1920 均 900 个真实编码样本/30 秒，实际文件解码、AAC 同步/静音、真实 pending row insert 后取消与失败两个回滚、无残留。AVC OMX.google.h264.encoder, EGLConfig1 recordable/window/ES2, EGLSize 各自准确, maxTex8192, FBO0x8cd5, GL0x0。
+- 这是隔离 synthetic virtual display 文件证据，并非真实 FPV UI 接线或手机帧率。账本 `0817bbba35467985a072b98d03d129da5311e69e` RECORDER 保持 READY，直到总协调者确认最新 beta provider/GL hotfix exact head 后，把其精确源和新 gates 纳入组合、再跑完整 actual CI，不能删除原组合测试，也未合并。
