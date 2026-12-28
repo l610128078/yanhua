@@ -134,30 +134,34 @@ class Sound extends Mix {
       first = 0;
       short[] block = new short[2048];
       boolean done = false;
-      while (true) {
-        int in = done ? -1 : c.dequeueInputBuffer(5000);
-        if (in >= 0) {
-          ByteBuffer b = c.getInputBuffer(in);
-          b.clear();
-          b.order(ByteOrder.nativeOrder());
-          int n = Math.min(Math.min(1024, b.remaining() / 4), end - pos);
-          render(pos+exportOffset, n, block);
-          MicMix.add(mic,block,n);
-          b.asShortBuffer().put(block, 0, n * 2);
-          done = n == 0;
-          c.queueInputBuffer(in, 0, n * 4, pos * 1000000L / RATE, done ? 4 : 0);
-          pos += n;
-        }
-        int out = c.dequeueOutputBuffer(info, done ? 10000 : 0);
-        if (out == -2) {
-          track = mux.addTrack(c.getOutputFormat());
-          mux.start();
-        }
-        if (out >= 0) {
-          if ((info.flags & 2) == 0 && info.size > 0)
-            mux.writeSampleData(track, c.getOutputBuffer(out), info);
-          c.releaseOutputBuffer(out, false);
-          if ((info.flags & 4) != 0) break;
+      // The capture is stopped. Live playback, microphone mixing order and AAC timestamps stay unchanged.
+      try (ExportMix export=ExportMix.create(this,exportOffset,end,Runtime.getRuntime().availableProcessors())) {
+        while (true) {
+          int in = done ? -1 : c.dequeueInputBuffer(5000);
+          if (in >= 0) {
+            ByteBuffer b = c.getInputBuffer(in);
+            b.clear();
+            b.order(ByteOrder.nativeOrder());
+            int n = Math.min(Math.min(1024, b.remaining() / 4), end - pos);
+            if(export==null)render(pos+exportOffset, n, block);
+            else export.read(pos,n,block);
+            MicMix.add(mic,block,n);
+            b.asShortBuffer().put(block, 0, n * 2);
+            done = n == 0;
+            c.queueInputBuffer(in, 0, n * 4, pos * 1000000L / RATE, done ? 4 : 0);
+            pos += n;
+          }
+          int out = c.dequeueOutputBuffer(info, done ? 10000 : 0);
+          if (out == -2) {
+            track = mux.addTrack(c.getOutputFormat());
+            mux.start();
+          }
+          if (out >= 0) {
+            if ((info.flags & 2) == 0 && info.size > 0)
+              mux.writeSampleData(track, c.getOutputBuffer(out), info);
+            c.releaseOutputBuffer(out, false);
+            if ((info.flags & 4) != 0) break;
+          }
         }
       }
       mux.stop();
