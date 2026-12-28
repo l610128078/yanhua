@@ -259,7 +259,7 @@ public final class FlightActivity extends Activity {
         // Draw fallback only if the context still exists. A failed submit may have
         // already stepped a scene tick; never step twice for one visual callback.
         if(!painted&&!android.opengl.EGL14.EGL_NO_CONTEXT.equals(android.opengl.EGL14.eglGetCurrentContext()))drawScene(width,height,false);
-        nsRemainder=0;return;
+        nsRemainder=0;FpvLinearTrace.returned();return;
       }
       long ns=delta+nsRemainder;nsRemainder=ns%1000;
       flight.advanceTo(flight.timeUs()+ns/1000,turn,lift,side,speed);drawScene(width,height,true);

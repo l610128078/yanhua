@@ -194,7 +194,10 @@ final class FlightActivityExportQa {
     check(app.checkSelfPermission(android.Manifest.permission.CAMERA)!=android.content.pm.PackageManager.PERMISSION_GRANTED
         &&app.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED,"camera/mic permissions must stay denied");
     File out=new File(app.getFilesDir(),"p0qa");check(!out.exists()&&out.mkdir(),"fresh evidence directory");
-    clip(i,app,false,out,stage);clip(i,app,true,out,stage);
+    FpvLinearTrace.arm("STRICT_L");
+    try{clip(i,app,false,out,stage);}finally{FpvLinearTrace.report(stage);}
+    FpvLinearTrace.arm("STRICT_P");
+    try{clip(i,app,true,out,stage);}finally{FpvLinearTrace.report(stage);}
     return "\nSKYBLOOM_P0_ACTUAL_ACTIVITY_EXPORT_QA_PASS actual long press, 900-frame landscape and portrait gallery save, actual media decode and muted framework playback, synthetic UI and decoded screenshots, cleanup. Emulator only; no physical device FPS or visual taste claim.\n";
   }
 }
