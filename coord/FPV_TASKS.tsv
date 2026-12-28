@@ -1,7 +1,7 @@
 task	phase	state	needs	owner	claimed_utc	base_sha	work_branch	pr	head_sha	reviewer	evidence	merge_sha	scope
 BASE	P0	DONE	-	root	-	de0233ca6dce18da9c13d2193516d6b5bec0f34f	integration/fpv-beta	https://github.com/l610128078/yanhua/pull/95	5540a3a7bf187b7d3e62e706cabacd0bd9a0fd22	independent-integrator	exact host/SDK; Android 52310516078/52310528799; AOSP 52310516038/52310528766; independent GO, 7/7 + FPV + beta	5540a3a7bf187b7d3e62e706cabacd0bd9a0fd22	总协调者保留：稳定独立开关与首个FPV beta组合；已有代理，禁止抢占
 WORLD	P0	WORK	BASE	fpv-cfa5b77a92f5	2026-12-28T14:07:36.099Z	5540a3a7bf187b7d3e62e706cabacd0bd9a0fd22	ai/fpv/WORLD/fpv-cfa5b77a92f5	-	-	-	-	-	独占新增 FlightWorld.java、tests/FlightWorldCheck.java；虚拟固定场地与世界数据
-TIMELINE	P0	CLAIM	BASE	fpv-timeline-my7cqhgj-auwsmm	2026-12-28T14:09:37.066Z	5540a3a7bf187b7d3e62e706cabacd0bd9a0fd22	ai/fpv/TIMELINE/fpv-timeline-my7cqhgj-auwsmm	-	-	-	-	-	独占新增 FlightTimeline.java、tests/FlightTimelineCheck.java；30秒预设与合成事件时间轴
+TIMELINE	P0	WORK	BASE	fpv-timeline-my7cqhgj-auwsmm	2026-12-28T14:09:37.066Z	5540a3a7bf187b7d3e62e706cabacd0bd9a0fd22	ai/fpv/TIMELINE/fpv-timeline-my7cqhgj-auwsmm	-	-	-	-	-	独占新增 FlightTimeline.java、tests/FlightTimelineCheck.java；30秒预设与合成事件时间轴
 RECORDER	P0	WORK	BASE	fpv-d46723d6e261	2026-12-28T14:08:28.960Z	5540a3a7bf187b7d3e62e706cabacd0bd9a0fd22	ai/fpv/RECORDER/fpv-d46723d6e261	-	-	-	-	-	独占新增 FlightRecorder.java、FlightRecorderState.java、tests/FlightRecorderCheck.java、FlightRecordingInstrumentation.java；FPV录制模块
 P0-INTEGRATE	P0	WAIT_DEPS	WORLD,TIMELINE,RECORDER	-	-	-	-	-	-	-	-	-	指定唯一集成者：共享文件接线、Android/完整CI及P0组合；不合main
 P0-QA	P0	WAIT_DEPS	P0-INTEGRATE	-	-	-	-	-	-	-	-	-	独立验收者：虚拟场地、接管、30秒横竖屏导出与相册实际文件
