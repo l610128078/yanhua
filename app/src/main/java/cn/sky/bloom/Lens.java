@@ -46,7 +46,7 @@ class Lens {
       return matches(r,x,y,now)?mask.project(pose,fx,fy,r,x,y):null;
     }
     boolean matches(float[] r,float x,float y,long now){
-      if(now-time>1200000000L||Math.abs(x/fx-1)>.12f||Math.abs(y/fy-1)>.12f)return false;
+      if(now-time>1200000000L||Math.abs(x/fx-1)>.30f||Math.abs(y/fy-1)>.30f)return false;
       float d=0;for(int i=0;i<9;i++)d=Math.max(d,Math.abs(pose[i]-r[i]));return d<.22f;
     }
   }
@@ -155,7 +155,13 @@ class Lens {
                 + " float peak=max(ref.r,max(ref.g,ref.b));vec3 d=abs(p.rgb-ref.rgb);"
                 + " float tol=mix(.018,.095,smoothstep(.03,.65,peak));"
                 + " float stable=1.-smoothstep(tol,tol*2.+.012,max(d.r,max(d.g,d.b)));"
-                + " opacity=restore*smoothstep(.10,.90,ref.a)*stable;"
+                // Fully covered pixels must stay opaque even on textured walls
+                // and lit windows. Only soften the uncertain silhouette edge.
+                + " float core=smoothstep(.49,.76,ref.a);"
+                + " float edgeAlpha=smoothstep(.12,.55,ref.a)*stable;"
+                + " float leaf=smoothstep(.036,.070,p.g-max(p.r,p.b));"
+                + " float twig=smoothstep(.13,.26,ref.g-p.g)*smoothstep(.24,.56,ref.g);"
+                + " opacity=restore*max(max(core,edgeAlpha),max(leaf,twig));"
                 + " if(opacity<.002)discard;}if(detail.z>0.){"
                 + " vec2 x=vec2(detail.x,0.),y=vec2(0.,detail.y);"
                 + " vec3 avg=.25*(texture2D(tex,uv+x).rgb+texture2D(tex,uv-x).rgb"
@@ -220,9 +226,16 @@ class Lens {
     if(mode==HorizonMask.MANUAL)return HorizonMask.manual(physical,horizontal,vertical,HorizonMask.offset(options));
     SkyResult old=skyResult;
     if(old!=null&&old.generation!=framingGeneration)old=null;
-    if(!maskDisabled&&!skyClosed&&!skyBusy&&(now>=nextMask || old!=null&&!old.matches(physical,horizontal,vertical,now)&&now>=lastSample+100000000L)){
+    boolean moving=false;
+    if(old!=null){
+      float motion=Math.max(Math.abs(horizontal/old.fx-1),Math.abs(vertical/old.fy-1));
+      for(int i=0;i<9;i++)motion=Math.max(motion,Math.abs(old.pose[i]-physical[i]));
+      moving=motion>.035f;
+    }
+    if(!maskDisabled&&!skyClosed&&!skyBusy&&(now>=nextMask||moving&&now-lastSample>=50000000L)){
       lastSample=now;
-      nextMask=now+new long[]{170000000L,110000000L,80000000L}[Quality.level(options)];
+      int quality=Quality.level(options);
+      nextMask=now+(quality==Quality.LOW?150000000L:quality==Quality.HIGH?66000000L:92000000L);
       try{
         current(screen);
         if(skyFbo==0){

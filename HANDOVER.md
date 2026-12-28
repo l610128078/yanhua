@@ -1,6 +1,12 @@
 # 天幕烟花 Android 开发交接
 
-## 最新发布 · v1.14.3（2026-12-28）
+## 1.14.5 前景与自定义作品验收
+
+- 运行 bash scripts/check.sh。在支持无界面 Mesa 的系统另运行 python scripts/check-foreground-gl.py，检查两种宽高比下亮墙不穿透、开阔天空保留火花。该脚本用二维纹理替代相机输入，真机仍需确认相机预览和导出。
+- 前景采用上部天空种子、连通区域和局部边缘；满屏树冠时按绿色回退。主要局限为全黑、逆光、建筑与天空完全同色、快速转身出现的新画面。主作品启动时用实际笔画选择位置，之后保持世界坐标。
+- 真机核验横屏滚动、暂停后恢复原选择、图片框选、主图案升空及离线更新日志搜索。正式签名与更新清单需由发布方同步。
+
+## 发布记录 · v1.14.3（2026-12-28）
 
 - 正式 [Release v1.14.3](https://github.com/l610128078/yanhua/releases/tag/v1.14.3)，`cn.sky.bloom` versionCode 36、Android 10+；APK 3,352,400 字节、SHA256 `c212806007315f16f122f31c827d105b1134b41468ea573fcdb1aff5a08844aa`；原发布证书 SHA256 `45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211`。包名、签名、递增版号核验，可覆盖旧版；原密钥和口令保留用户私有备份，不提交。
 - 组合 PR [#59](https://github.com/l610128078/yanhua/pull/59) 保留 #58，最终 head `55b7e98da9306fe40ed02e519216e8e452fc209f`、merge `b0094181321a2635c795c4ce33006808d50444f7`、tree `97be8f3fd0061f3b81c0993ec1c99e5dae3ff8be`。76 个正式构建输入与 Git blob 一致、41 组 JVM 回归与 SDK 正式构建通过。初轮 AOSP 52222875949 因测试接收 EGL RGBX 误用 RGBA 失败（artifact 18022000048），修正接收格式，不改生产行为或放宽断言；最终两轮 [52223285439](https://github.com/l610128078/yanhua/actions/runs/52223285439)、[52223291560](https://github.com/l610128078/yanhua/actions/runs/52223291560) 实际 GLES 两输出、日夜房屋树枝、孔洞、关闭/转向失效、启动7/7以及作品库交互全部通过；Android CI [52223285441](https://github.com/l610128078/yanhua/actions/runs/52223285441)、[52223291420](https://github.com/l610128078/yanhua/actions/runs/52223291420) 通过。前景估算宿主 160×160 200 帧 median 1.471ms、p95 3.065ms，非手机性能。

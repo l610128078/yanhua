@@ -2,72 +2,98 @@ package cn.sky.bloom;
 
 import java.nio.ByteBuffer;
 
-/** GL bottom-up pixels. Sky is estimated from a coherent upper region.
- * Keep enclosed patches of matching sky visible through holes in foliage. */
+/** Camera-only, bottom-up RGBA. Grow sky from the upper field, stopping at
+ * silhouette edges. Similar-coloured patches inside buildings are not seeds. */
 final class Foreground {
   static boolean foliage(int r,int g,int b){return g>r+6&&g>b+4;}
-  private static int channel(byte[] pixels,int i,int c){return pixels[i*4+c]&255;}
-  private static int delta(byte[] p,int i,int j){
-    return Math.max(Math.abs(channel(p,i,0)-channel(p,j,0)),
-        Math.max(Math.abs(channel(p,i,1)-channel(p,j,1)),Math.abs(channel(p,i,2)-channel(p,j,2))));
+  static int difference(byte[] p,int a,int b){
+    int k=a*4,j=b*4;
+    return Math.max(Math.abs((p[k]&255)-(p[j]&255)),Math.max(
+        Math.abs((p[k+1]&255)-(p[j+1]&255)),Math.abs((p[k+2]&255)-(p[j+2]&255))));
   }
-  private static int bin(int r,int g,int b){return (r/8<<10)|(g/8<<5)|b/8;}
+
   static ByteBuffer estimate(byte[] pixels,int n){
     if(n<12||pixels.length<n*n*4)throw new IllegalArgumentException("sample");
-    // Prefer a coherent, non-green upper-camera region, not the brightest
-    // pixels (street lamps and illuminated walls are often brighter than sky).
-    // Dark sky below RGB 7 is valid if there is a distinguishable foreground.
-    int size=n*n,first=n/3*n;
-    int[] histogram=new int[32768];
-    for(int i=first;i<size;i++){
-      int r=channel(pixels,i,0),g=channel(pixels,i,1),b=channel(pixels,i,2);
-      if(foliage(r,g,b))continue;
-      int x=i%n,y=i/n;
-      int smooth=Math.max(delta(pixels,i,i+(x==n-1?-1:1)),delta(pixels,i,i+(y==n-1?-n:n)));
-      if(smooth>Math.max(5,g/8))continue;
-      int weight=y>=n*2/3?4:1;
-      if(b>=r+6)weight*=2;
-      if(r>b+35)weight=Math.max(1,weight/2);
-      histogram[bin(r,g,b)]+=weight;
+    int total=n*n;
+    int[] histogram=new int[32];
+    int eligible=0,blueSky=0;
+    // Favour smooth sky patches over noisy treetops and bright windows.
+    for(int i=total*3/4;i<total-n;i++){
+      int r=pixels[4*i]&255,g=pixels[4*i+1]&255,b=pixels[4*i+2]&255;
+      if(foliage(r,g,b)||r>b+35||difference(pixels,i,i+n)>12)continue;
+      histogram[g/8]++;eligible++;
+      if(b-g>18&&b-r>30)blueSky++;
     }
-    int best=0;
-    for(int i=1;i<histogram.length;i++)if(histogram[i]>histogram[best])best=i;
-    if(histogram[best]<size/50)return null;
+    if(eligible<total/64)return leaves(pixels,n);
+    int bin=0,sum=0;
+    while(bin<31&&(sum+=histogram[bin])<eligible*.58f)bin++;
     int red=0,green=0,blue=0,count=0;
-    for(int i=first;i<size;i++){
-      int r=channel(pixels,i,0),g=channel(pixels,i,1),b=channel(pixels,i,2);
-      if(bin(r,g,b)!=best||foliage(r,g,b))continue;
+    for(int i=total*3/4;i<total;i++){
+      int r=pixels[4*i]&255,g=pixels[4*i+1]&255,b=pixels[4*i+2]&255;
+      if(Math.abs(g-bin*8-4)>12||foliage(r,g,b)||r>b+35)continue;
       red+=r;green+=g;blue+=b;count++;
     }
-    if(count<size/80)return null;
+    if(count<total/150)return leaves(pixels,n);
     red/=count;green/=count;blue/=count;
-    int lum=Math.max(red,Math.max(green,blue));
-    int strongL=Math.max(3,lum/10),strongC=Math.max(3,lum/12);
-    int looseL=Math.max(5,lum*2/5),looseC=Math.max(6,lum/4);
-    int step=Math.max(3,lum/12);
-    // Preserve actual gaps in branches, including isolated pixels matching the
-    // reference; extend through smooth sky gradients, not sharp roof edges.
-    byte[] sky=new byte[size];int[] queue=new int[size];int head=0,tail=0;
-    for(int i=0;i<size;i++){
-      int r=channel(pixels,i,0),g=channel(pixels,i,1),b=channel(pixels,i,2);
+    boolean dayBlue=green>60&&blueSky*4>eligible;
+    int tolerance=Math.max(3,green/5),chroma=Math.max(7,green/6);
+    int edge=Math.min(22,Math.max(3,green/9+1));
+    // 0 obstacle, 1 admissible, 2 connected sky, 3 close colour match.
+    byte[] state=new byte[total];
+    int[] queue=new int[total];
+    int end=0;
+    for(int i=0;i<total;i++){
+      int r=pixels[4*i]&255,g=pixels[4*i+1]&255,b=pixels[4*i+2]&255;
       if(foliage(r,g,b))continue;
-      int l=Math.abs(g-green),c=Math.max(Math.abs((b-g)-(blue-green)),Math.abs((g-r)-(green-red)));
-      if(l<=strongL&&c<=strongC){sky[i]=2;queue[tail++]=i;}
-      else if(l<=looseL&&c<=looseC)sky[i]=1;
+      boolean near=Math.abs(g-green)<=tolerance&&Math.abs(b-g-blue+green)<chroma
+          &&Math.abs(g-r-green+red)<chroma;
+      boolean possible=dayBlue?
+          (b>blue*.59f&&b>=g-6&&b>=r-6&&g>green*.42f):
+          (g>=green-2*tolerance&&g<=green+3*tolerance&&
+           Math.abs(b-g-blue+green)<=chroma+12&&Math.abs(g-r-green+red)<=chroma+12);
+      if(!possible&&!near)continue;
+      state[i]=(byte)(near?3:1);
+      if(i>=total-n*Math.max(2,n/14)&&(near||dayBlue&&b>r+24&&b>g+12)){
+        state[i]=2;queue[end++]=i;
+      }
     }
-    while(head<tail){
-      int i=queue[head++],x=i%n;
-      if(x>0&&sky[i-1]==1&&delta(pixels,i,i-1)<=step){sky[i-1]=2;queue[tail++]=i-1;}
-      if(x<n-1&&sky[i+1]==1&&delta(pixels,i,i+1)<=step){sky[i+1]=2;queue[tail++]=i+1;}
-      if(i>=n&&sky[i-n]==1&&delta(pixels,i,i-n)<=step){sky[i-n]=2;queue[tail++]=i-n;}
-      if(i<size-n&&sky[i+n]==1&&delta(pixels,i,i+n)<=step){sky[i+n]=2;queue[tail++]=i+n;}
+    int[] steps={-n,-1,1,n};
+    for(int k=0;k<end;k++){
+      int i=queue[k];
+      for(int step:steps){
+        int j=i+step;
+        if(j<0||j>=total||state[j]==0||state[j]==2||
+           (step==-1&&i%n==0)||(step==1&&j%n==0))continue;
+        if(difference(pixels,i,j)>edge)continue;
+        state[j]=2;queue[end++]=j;
+      }
     }
-    if(tail<size/50||tail==size)return null;
-    // Store sampled *local* RGB, rather than the global sky color. The GPU
-    // restores the full camera color on a stable opaque foreground sample,
-    // and rejects a badly misaligned sample against the current camera frame.
+    if(end<total/64)return leaves(pixels,n);
+    if(end==total)return null;
+    // Retain sky through thin branches without reopening isolated windows.
+    for(int i=0;i<total;i++)if(state[i]==3){
+      int x=i%n,y=i/n;
+      if((x>1&&state[i-2]==2)||(x+2<n&&state[i+2]==2)||
+         (y>1&&state[i-2*n]==2)||(y+2<n&&state[i+2*n]==2))state[i]=4;
+    }
     byte[] mask=pixels.clone();
-    for(int i=0;i<size;i++)mask[i*4+3]=(byte)(sky[i]==2?0:255);
+    for(int i=0;i<total;i++)mask[i*4+3]=(byte)(state[i]==2||state[i]==4?0:255);
+    ByteBuffer result=ByteBuffer.allocateDirect(mask.length);
+    result.put(mask);result.flip();return result;
+  }
+
+  // A canopy can occupy the entire upper strip. Do not discard strong
+  // foliage evidence just because a reliable sky seed is unavailable.
+  private static ByteBuffer leaves(byte[] p,int n){
+    int count=0;
+    byte[] mask=p.clone();
+    for(int i=0;i<n*n;i++){
+      int k=i*4;
+      boolean leaf=foliage(p[k]&255,p[k+1]&255,p[k+2]&255);
+      if(leaf)count++;
+      mask[k+3]=(byte)(leaf?255:0);
+    }
+    if(count<n*n/30)return null;
     ByteBuffer result=ByteBuffer.allocateDirect(mask.length);
     result.put(mask);result.flip();return result;
   }

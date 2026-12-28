@@ -21,7 +21,7 @@ final class ArtEditor {
   Dialog libraryDialog;
   ScrollView libraryScroll;
   LinearLayout libraryList;
-  TextView libraryTitle;
+  TextView libraryTitle,resume;
   final ArrayList<Tile> libraryTiles=new ArrayList<>();
   final ArrayList<TextView> groupActions=new ArrayList<>();
   ArtEditor(Options host){
@@ -53,12 +53,14 @@ final class ArtEditor {
   }
   static SparkArt[] load(Context ctx){return collection(ctx.getSharedPreferences("sparkArt",0)).active();}
   void refresh(){
-    ArtCollection c=collection(prefs);
+    refresh(collection(prefs));
+  }
+  void refresh(ArtCollection c){
     String value=c.entries.isEmpty()?"未添加作品":c.activeCount()+" 个启用 / "+c.entries.size()+" 个作品";
     if(!c.enabled&&!c.entries.isEmpty())value="已暂停 · 保留 "+c.entries.size()+" 个作品";
     int mains=(c.main(false)==null?0:1)+(c.main(true)==null?0:1);
     if(mains>0)value+=" · "+mains+" 个主作品";
-    if(c.activeCount()>0&&GroundShow.mode(host.currentOptions)==GroundShow.ONLY)value+=" · 仅地面时混放暂停";
+    if((c.activeCount()>0||mains>0)&&GroundShow.mode(host.currentOptions)==GroundShow.ONLY)value+=" · 仅地面时暂停";
     card.setText("自定义文字与图片　›\n"+value);
   }
   void toast(String s){Toast.makeText(host,s,Toast.LENGTH_LONG).show();}
@@ -66,7 +68,7 @@ final class ArtEditor {
     try{
       String encoded=Base64.encodeToString(c.bytes(),Base64.NO_WRAP);
       if(!prefs.edit().putString(CATALOG,encoded).commit()){toast("保存失败，请重试");return false;}
-      refresh();refreshLibrary(c);return true;
+      refresh(c);refreshLibrary(c);return true;
     }catch(IOException ex){toast("保存失败，请重试");return false;}
   }
   boolean room(){
@@ -102,21 +104,30 @@ final class ArtEditor {
     libraryTitle=host.row("自定义烟花库",19,-1);libraryTitle.setGravity(Gravity.CENTER);libraryTitle.setTypeface(null,Typeface.BOLD);libraryTitle.setPadding(0,0,0,0);
     TextView done=button("完成",0xffffce92,dialog::dismiss);
     header.addView(back);header.addView(libraryTitle,new LinearLayout.LayoutParams(0,-2,1));header.addView(done);root.addView(header);
-    TextView tip=host.row("短按选择混放，长按预览；点设置可调时长、主作品或删除。",14,0xffc5cde2);tip.setPadding(dp(5),0,dp(5),dp(8));root.addView(tip);
+    libraryScroll=new ScrollView(host);libraryScroll.setFillViewport(true);
+    root.addView(libraryScroll,new LinearLayout.LayoutParams(-1,0,1));
+    LinearLayout content=new LinearLayout(host);content.setOrientation(1);libraryScroll.addView(content);
+    TextView tip=host.row("短按选择混放，长按预览；点设置可调时长、主作品或删除。",14,0xffc5cde2);tip.setPadding(dp(5),0,dp(5),dp(8));content.addView(tip);
     LinearLayout add=new LinearLayout(host);add.setGravity(Gravity.CENTER_VERTICAL);
     TextView text=button("添加文字",0xffffce92,()->{if(room())edit();}),picture=button("从相册添加图片",0xffffce92,this::selectImage);
-    for(TextView b:new TextView[]{text,picture}){b.setBackground(host.bg(0xff273450,dp(12)));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.setMargins(dp(3),dp(2),dp(3),dp(2));add.addView(b,p);}root.addView(add);
+    for(TextView b:new TextView[]{text,picture}){b.setBackground(host.bg(0xff273450,dp(12)));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.setMargins(dp(3),dp(2),dp(3),dp(2));add.addView(b,p);}content.addView(add);
     LinearLayout tools=new LinearLayout(host);tools.addView(button("启用全部作品",0xffffce92,()->all(true)),new LinearLayout.LayoutParams(0,-2,1));
     tools.addView(button("暂停全部，保留作品",0xffc5cde2,()->all(false)),new LinearLayout.LayoutParams(0,-2,1));
-    root.addView(tools);
-    libraryScroll=new ScrollView(host);libraryScroll.setFillViewport(true);root.addView(libraryScroll,new LinearLayout.LayoutParams(-1,0,1));
-    libraryList=new LinearLayout(host);libraryList.setOrientation(1);libraryScroll.addView(libraryList);
-    TextView clear=button("清除全部作品",0xfff3afab,this::clearAll);root.addView(clear);
+    content.addView(tools);
+    resume=button("恢复暂停前的选择",0xffffce92,()->{
+      ArtCollection c=collection(prefs);
+      c.enabled=true;
+      if(c.activeCount()==0&&c.main(false)==null&&c.main(true)==null){toast("请先选择作品");return;}
+      save(c);
+    });
+    content.addView(resume);
+    libraryList=new LinearLayout(host);libraryList.setOrientation(1);content.addView(libraryList);
+    TextView clear=button("清除全部作品",0xfff3afab,this::clearAll);content.addView(clear);
     root.setOnApplyWindowInsetsListener((v,w)->{
       if(Build.VERSION.SDK_INT>=30){android.graphics.Insets safe=w.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());root.setPadding(dp(10)+safe.left,dp(8)+safe.top,dp(10)+safe.right,dp(8)+safe.bottom);}
       else root.setPadding(dp(10)+w.getSystemWindowInsetLeft(),dp(8)+w.getSystemWindowInsetTop(),dp(10)+w.getSystemWindowInsetRight(),dp(8)+w.getSystemWindowInsetBottom());return w;
     });
-    dialog.setContentView(root);dialog.setOnDismissListener(d->{if(libraryDialog==dialog){libraryDialog=null;libraryTiles.clear();groupActions.clear();libraryScroll=null;libraryList=null;libraryTitle=null;}});
+    dialog.setContentView(root);dialog.setOnDismissListener(d->{if(libraryDialog==dialog){libraryDialog=null;libraryTiles.clear();groupActions.clear();libraryScroll=null;libraryList=null;libraryTitle=null;resume=null;}});
     dialog.show();if(dialog.getWindow()!=null)dialog.getWindow().setLayout(-1,-1);root.requestApplyInsets();refreshLibrary(collection(prefs));
   }
   void refreshLibrary(ArtCollection c){
@@ -146,6 +157,7 @@ final class ArtEditor {
       }
       libraryScroll.post(()->{if(libraryScroll!=null)libraryScroll.scrollTo(0,y);});
     }
+    resume.setVisibility(!c.enabled&&!c.entries.isEmpty()?View.VISIBLE:View.GONE);
     libraryTitle.setText("自定义烟花库 · "+c.entries.size()+"/"+ArtCollection.MAX);
     for(Tile tile:libraryTiles)tile.paint(c);
     for(TextView group:groupActions){boolean images=(Boolean)group.getTag(),all=true;for(ArtCollection.Entry e:c.entries)if(e.art.color==images&&!e.enabled)all=false;group.setText(all?"整组取消":"整组选取");group.setContentDescription((images?"图片":"文字")+(all?"整组取消":"整组选取"));}
@@ -173,7 +185,7 @@ final class ArtEditor {
       view.setSelected(chosen);view.setBackground(host.bg(chosen?0xffffcb88:0xff141c2c,dp(10)));
       title.setText((chosen?"✓ ":"")+e.label.replace('\n',' '));title.setTextColor(chosen?0xff171729:0xfff1f4fe);
       String state=e.main?(e.art.color?"主图案":"主文字"):"";
-      detail.setText(e.seconds+" 秒"+(state.isEmpty()?"":" · "+state)+(c.enabled?"":" · 暂停"));detail.setTextColor(chosen?0xff453221:0xffbfcce7);
+      detail.setText((e.enabled?e.seconds+" 秒":"未混放")+(state.isEmpty()?"":" · "+state+"常驻")+(c.enabled?"":" · 暂停"));detail.setTextColor(chosen?0xff453221:0xffbfcce7);
       view.setContentDescription(e.label.replace('\n',' ')+"，"+(chosen?"已选":"未选")+(c.enabled?"":"，全局暂停")+"，"+e.seconds+"秒"+(state.isEmpty()?"":"，"+state)+"，短按选择，长按预览");
     }
   }
@@ -191,7 +203,7 @@ final class ArtEditor {
     if(index<0||index>=current.entries.size())return;
     ArtCollection.Entry item=current.entries.get(index);
     String type=item.art.color?"主图案":"主文字";
-    String[] actions={"预览并启用",item.enabled?"暂不燃放":"启用此作品",
+    String[] actions={"预览并启用",item.enabled?"退出普通混放":"加入普通混放",
         "显示时长 · "+item.seconds+" 秒",item.main?"取消"+type:"设为"+type+"（持续显示）","删除此作品"};
     new AlertDialog.Builder(host).setTitle(item.label.replace('\n',' ')).setItems(actions,(d,k)->{
       if(k==0){
@@ -295,7 +307,8 @@ final class ArtEditor {
   }
   final class CropView extends View {
     final Bitmap bitmap;final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);final RectF dest=new RectF();final int w,h;
-    float ax=.06f,ay=.06f,bx=.94f,by=.94f,startX,startY;
+    float ax=0,ay=0,bx=1,by=1,startX,startY;
+    boolean drawing;
     CropView(int[] p,int w,int h){super(host);this.w=w;this.h=h;bitmap=Bitmap.createBitmap(p,w,h,Bitmap.Config.ARGB_8888);setContentDescription("拖动选取图片主体");}
     float clamp(float f){return Math.max(0,Math.min(1,f));}
     int[] selection(){return new int[]{(int)Math.floor(Math.min(ax,bx)*w),(int)Math.floor(Math.min(ay,by)*h),Math.min(w,(int)Math.ceil(Math.max(ax,bx)*w)),Math.min(h,(int)Math.ceil(Math.max(ay,by)*h))};}
@@ -310,8 +323,17 @@ final class ArtEditor {
     }
     @Override public boolean onTouchEvent(MotionEvent e){if(dest.width()<=0||dest.height()<=0)return false;
       float x=clamp((e.getX()-dest.left)/dest.width()),y=clamp((e.getY()-dest.top)/dest.height());
-      if(e.getActionMasked()==MotionEvent.ACTION_DOWN){startX=x;startY=y;ax=x;ay=y;bx=x;by=y;invalidate();return true;}
-      if(e.getActionMasked()==MotionEvent.ACTION_MOVE||e.getActionMasked()==MotionEvent.ACTION_UP){ax=startX;ay=startY;bx=x;by=y;invalidate();if(e.getActionMasked()==MotionEvent.ACTION_UP)performClick();return true;}return e.getActionMasked()==MotionEvent.ACTION_CANCEL;
+      if(e.getActionMasked()==MotionEvent.ACTION_DOWN){
+        if(!dest.contains(e.getX(),e.getY()))return false;
+        startX=x;startY=y;drawing=false;return true;
+      }
+      if(e.getActionMasked()==MotionEvent.ACTION_MOVE||e.getActionMasked()==MotionEvent.ACTION_UP){
+        if(!drawing&&Math.abs(x-startX)*w>=8&&Math.abs(y-startY)*h>=8)drawing=true;
+        if(drawing){ax=startX;ay=startY;bx=x;by=y;invalidate();}
+        if(e.getActionMasked()==MotionEvent.ACTION_UP)performClick();
+        return true;
+      }
+      return e.getActionMasked()==MotionEvent.ACTION_CANCEL;
     }
     @Override public boolean performClick(){super.performClick();return true;}
   }
@@ -333,7 +355,7 @@ final class ArtEditor {
           new AlertDialog.Builder(host).setTitle("图片烟花")
               .setItems(new String[]{"智能简化 · 优先保留主体和关键线条","手动框选主体 · 适合复杂背景","彩色图案 · 适合透明图标和插画","轮廓线条 · 适合对比明显的照片"},(d,k)->{
                 try{if(k==1){crop(pixels,w,h);return;}preview(k==0?new Subject(pixels,w,h).simplify():SparkArt.sample(pixels,w,h,true,k==3),null);}
-                catch(IllegalArgumentException ex){toast("未识别到清晰图案，请尝试彩色图案或换图");}
+                catch(IllegalArgumentException ex){toast("没有清晰图案，请框选主体或直接用选区");crop(pixels,w,h);}
               }).show();
         });
       }catch(IOException|RuntimeException|OutOfMemoryError e){

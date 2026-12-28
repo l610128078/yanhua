@@ -15,6 +15,8 @@ final class ReleaseHistoryCheck {
     require(current!=null&&current==rows.get(0)&&gradle.contains("versionName \""+current.version+"\""),"current matches build, not online release");
     require(current.notes.contains("• ")&&current.notes.contains("更新日志"),"rendered notes");
     List<ReleaseHistory.Entry> old=ReleaseHistory.previous(rows,installed);
+    require(current.matches("  V"+current.version+" ")&&current.matches("更新日志")&&current.matches("")
+        &&!current.matches("unmatched-term-09731"),"offline filtering");
     require(old.size()==rows.size()-1&&old.get(0).code<installed&&old.get(old.size()-1).code==1,"all earlier versions, newest first");
     require(ReleaseHistory.current(rows,9999)==null&&ReleaseHistory.previous(rows,1).isEmpty(),"unknown or oldest installed version");
     require(ReleaseHistory.previous(rows,35).stream().allMatch(e->e.code<35),"future entries never shown for older install");
