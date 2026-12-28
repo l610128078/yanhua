@@ -77,8 +77,19 @@ final class FlightTextureCopyInstrumentation {
       boolean[] mask=new boolean[4];glGetBooleanv(GL_COLOR_WRITEMASK,mask,0);float[] clear=new float[4];glGetFloatv(GL_COLOR_CLEAR_VALUE,clear,0);
       check(Arrays.equals(mask,new boolean[]{true,false,true,false})&&Arrays.equals(clear,new float[]{.25f,.5f,.75f,1}),"warm restore clear/mask");
       check(value(GL_BLEND_SRC_RGB)==GL_SRC_ALPHA&&value(GL_BLEND_DST_RGB)==GL_ONE_MINUS_SRC_ALPHA,"warm restore blending");
-      glActiveTexture(GL_TEXTURE0);check(value(GL_TEXTURE_BINDING_2D)==source,"warm restore borrowed texture");
+      glActiveTexture(GL_TEXTURE0);check(value(GL_TEXTURE_BINDING_2D)==source,"warm restore borrowed texture");glActiveTexture(GL_TEXTURE1);
       ForegroundInstrumented.assertVertexArraysIdle("warm state restoration");
+      // Direct buffer deliberately limited to one float. Setup of second attribute cannot
+      // reach glDrawArrays: position(2) throws (or first pointer setup may reject earlier).
+      // Exercise optional-failure catch + known-idle arrays rollback without an invalid draw.
+      FloatBuffer limited=FlightTextureCopy.vertices();limited.limit(1);
+      check(!FlightTextureCopy.warm(sourceFbo,source,program,p,u,s,limited,64,48),"optional pointer setup failure must fall back");
+      check(limited.position()==0&&limited.limit()==1&&value(GL_ACTIVE_TEXTURE)==GL_TEXTURE1&&value(GL_FRAMEBUFFER_BINDING)==0&&value(GL_CURRENT_PROGRAM)==program,"optional rollback restore owning state");
+      glGetIntegerv(GL_VIEWPORT,viewport,0);glGetBooleanv(GL_COLOR_WRITEMASK,mask,0);glGetFloatv(GL_COLOR_CLEAR_VALUE,clear,0);
+      check(Arrays.equals(viewport,new int[]{3,4,99,100})&&Arrays.equals(mask,new boolean[]{true,false,true,false})&&Arrays.equals(clear,new float[]{.25f,.5f,.75f,1}),"optional rollback viewport/mask/clear");
+      check(glIsEnabled(GL_BLEND)&&glIsEnabled(GL_SCISSOR_TEST)&&!glIsEnabled(GL_DEPTH_TEST)&&glIsEnabled(GL_CULL_FACE)&&value(GL_BLEND_SRC_RGB)==GL_SRC_ALPHA&&value(GL_BLEND_DST_RGB)==GL_ONE_MINUS_SRC_ALPHA,"optional rollback blend/enable");
+      glActiveTexture(GL_TEXTURE0);check(value(GL_TEXTURE_BINDING_2D)==source,"optional rollback borrowed texture");
+      ForegroundInstrumented.assertVertexArraysIdle("optional warm failure state restoration");
     }finally{
       glBindFramebuffer(GL_FRAMEBUFFER,0);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,0);
       glDisable(GL_SCISSOR_TEST);glDisable(GL_CULL_FACE);glColorMask(true,true,true,true);glViewport(0,0,128,128);
@@ -114,6 +125,6 @@ final class FlightTextureCopyInstrumentation {
           check(Arrays.equals(sky(old,n,q,true,vary),sky(now,n,q,false,vary)),"old/new BaySky exact RGBA lights="+n+" variation="+vary);
       }finally{glDeleteProgram(copy);glDeleteProgram(old);glDeleteProgram(now);}
     }
-    return "\nSKYBLOOM_FPV_COPY_PIXEL_EQUIVALENCE_PASS 5 full-cover/letterbox variants exact RGBA, actual 1x1 warm readback+GL state restoration, 15 exact old/new reflection RGBA variants 0-4 active lights. No encoder presentation or frame in warmup.\n";
+    return "\nSKYBLOOM_FPV_COPY_PIXEL_EQUIVALENCE_PASS 5 full-cover/letterbox variants exact RGBA, actual 1x1 warm readback+GL state restoration and deterministic optional setup rollback, 15 exact old/new reflection RGBA variants 0-4 active lights. No encoder presentation or frame in warmup.\n";
   }
 }

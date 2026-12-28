@@ -1,5 +1,9 @@
 package cn.sky.bloom;
 
+import android.opengl.EGL14;
+import android.opengl.EGLContext;
+import android.opengl.EGLDisplay;
+import android.opengl.EGLSurface;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -28,15 +32,21 @@ final class FlightTextureCopy {
     if(ww!=sw||hh!=sh){glClear(GL_COLOR_BUFFER_BIT);glViewport((sw-ww)/2,(sh-hh)/2,ww,hh);}
     glUseProgram(program);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,tex);
     glUniform1i(sampler,0);glBindBuffer(GL_ARRAY_BUFFER,0);
-    v.position(0);glEnableVertexAttribArray(corner);glVertexAttribPointer(corner,2,GL_FLOAT,false,16,v);
-    v.position(2);glEnableVertexAttribArray(uv);glVertexAttribPointer(uv,2,GL_FLOAT,false,16,v);
-    try{glDrawArrays(GL_TRIANGLE_STRIP,0,4);}
-    finally{glDisableVertexAttribArray(corner);glDisableVertexAttribArray(uv);}
+    // Enter cleanup scope before any enable/pointer setup can fail. Caller owns idle arrays.
+    try{
+      v.position(0);glEnableVertexAttribArray(corner);glVertexAttribPointer(corner,2,GL_FLOAT,false,16,v);
+      v.position(2);glEnableVertexAttribArray(uv);glVertexAttribPointer(uv,2,GL_FLOAT,false,16,v);
+      glDrawArrays(GL_TRIANGLE_STRIP,0,4);
+    }finally{glDisableVertexAttribArray(corner);glDisableVertexAttribArray(uv);}
     glBindTexture(GL_TEXTURE_2D,0);glViewport(0,0,sw,sh);
     glEnable(GL_BLEND);glBlendFunc(GL_ONE,GL_ONE);check();
   }
   private static int value(int name){int[] v={0};glGetIntegerv(name,v,0);return v[0];}
   private static void enable(int name,boolean on){if(on)glEnable(name);else glDisable(name);}
+  private static boolean arraysIdle(int corner,int uv)throws IOException{
+    int[] a={0};glGetVertexAttribiv(corner,GL_VERTEX_ATTRIB_ARRAY_ENABLED,a,0);boolean idle=a[0]==0;
+    glGetVertexAttribiv(uv,GL_VERTEX_ATTRIB_ARRAY_ENABLED,a,0);idle&=a[0]==0;check();return idle;
+  }
   /** Pre-ready only: touch the already allocated color FBO, then exercise the very same
    * reusable shader/vertex/texture path into a 1x1 disposable FBO. Read one actual pixel
    * to complete the warm-up before ready; no encoder surface, swap, PTS, scene or audio.
@@ -44,9 +54,13 @@ final class FlightTextureCopy {
    */
   static boolean warm(int sourceFbo,int sourceTex,int program,int corner,int uv,int sampler,
       FloatBuffer v,int w,int h)throws IOException{
-    int[] attr={0};glGetVertexAttribiv(corner,GL_VERTEX_ATTRIB_ARRAY_ENABLED,attr,0);boolean idle=attr[0]==0;
-    glGetVertexAttribiv(uv,GL_VERTEX_ATTRIB_ARRAY_ENABLED,attr,0);idle&=attr[0]==0;
-    check();if(!idle)return false; // Never disturb borrowed client-array state.
+    EGLDisplay ownerDisplay=EGL14.eglGetCurrentDisplay();EGLContext ownerContext=EGL14.eglGetCurrentContext();
+    EGLSurface ownerDraw=EGL14.eglGetCurrentSurface(EGL14.EGL_DRAW),ownerRead=EGL14.eglGetCurrentSurface(EGL14.EGL_READ);
+    if(ownerDisplay.equals(EGL14.EGL_NO_DISPLAY)||ownerContext.equals(EGL14.EGL_NO_CONTEXT)||
+        ownerDraw.equals(EGL14.EGL_NO_SURFACE)||ownerRead.equals(EGL14.EGL_NO_SURFACE))
+      throw new IOException("warm requires owning EGL context");
+    if(!arraysIdle(corner,uv))return false; // Do not disturb enabled borrowed arrays.
+    // Contract: owning context with idle arrays; no arbitrary disabled attribute descriptor restoration.
     int prevFbo=value(GL_FRAMEBUFFER_BINDING),prevProgram=value(GL_CURRENT_PROGRAM),prevActive=value(GL_ACTIVE_TEXTURE);
     int prevBuffer=value(GL_ARRAY_BUFFER_BINDING),position=v.position();int[] viewport=new int[4];glGetIntegerv(GL_VIEWPORT,viewport,0);
     float[] clear=new float[4];glGetFloatv(GL_COLOR_CLEAR_VALUE,clear,0);
@@ -76,6 +90,10 @@ final class FlightTextureCopy {
       // Drain finite pending errors before restoration; if restoration is not clean, throw below.
       for(int n=0;n<8&&glGetError()!=GL_NO_ERROR;n++){}
     }finally{
+      // Never delete GL names or report clean fallback in a different/lost context.
+      if(!ownerDisplay.equals(EGL14.eglGetCurrentDisplay())||!ownerContext.equals(EGL14.eglGetCurrentContext())||
+          !ownerDraw.equals(EGL14.eglGetCurrentSurface(EGL14.EGL_DRAW))||!ownerRead.equals(EGL14.eglGetCurrentSurface(EGL14.EGL_READ)))
+        throw new IOException("warm owning EGL context changed");
       glBindFramebuffer(GL_FRAMEBUFFER,prevFbo);
       if(scratchFbo!=0)glDeleteFramebuffers(1,new int[]{scratchFbo},0);
       if(scratchTex!=0)glDeleteTextures(1,new int[]{scratchTex},0);
@@ -84,7 +102,8 @@ final class FlightTextureCopy {
       glViewport(viewport[0],viewport[1],viewport[2],viewport[3]);glClearColor(clear[0],clear[1],clear[2],clear[3]);
       glColorMask(mask[0],mask[1],mask[2],mask[3]);glBlendFuncSeparate(srcRgb,dstRgb,srcAlpha,dstAlpha);
       enable(GL_BLEND,blend);enable(GL_DEPTH_TEST,depth);enable(GL_CULL_FACE,cull);enable(GL_SCISSOR_TEST,scissor);
-      check(); // No silent failure if the original context/state cannot be restored.
+      if(!arraysIdle(corner,uv))throw new IOException("warm client arrays not idle after restoration");
+      check(); // No silent failure if the owning context/state cannot be restored.
     }
     return warmed;
   }
