@@ -1,14 +1,14 @@
 task	phase	state	needs	owner	claimed_utc	base_sha	work_branch	pr	head_sha	reviewer	evidence	merge_sha	scope
-BASE	P0	EXTERNAL	-	#91 external	-	-	dev/fpv-flight	https://github.com/l610128078/yanhua/pull/91	e127e38d89d81b24e904653d5a48c3a848b18139	-	原 PR CI 仅旧 head；新 beta 起点待登记	-	总协调者保留：稳定独立开关与首个FPV beta组合；已有代理，禁止抢占
-WORLD	P0	WAIT_BASE	BASE	-	-	-	-	-	-	-	-	-	独占新增 FlightWorld.java、tests/FlightWorldCheck.java；虚拟固定场地与世界数据
-TIMELINE	P0	WAIT_BASE	BASE	-	-	-	-	-	-	-	-	-	独占新增 FlightTimeline.java、tests/FlightTimelineCheck.java；30秒预设与合成事件时间轴
-RECORDER	P0	WAIT_BASE	BASE	-	-	-	-	-	-	-	-	-	独占新增 FlightRecorder.java、FlightRecorderState.java、tests/FlightRecorderCheck.java、FlightRecordingInstrumentation.java；FPV录制模块
+BASE	P0	DONE	-	root	-	de0233ca6dce18da9c13d2193516d6b5bec0f34f	integration/fpv-beta	https://github.com/l610128078/yanhua/pull/95	5540a3a7bf187b7d3e62e706cabacd0bd9a0fd22	independent-integrator	exact host/SDK; Android 52310516078/52310528799; AOSP 52310516038/52310528766; independent GO, 7/7 + FPV + beta	5540a3a7bf187b7d3e62e706cabacd0bd9a0fd22	总协调者保留：稳定独立开关与首个FPV beta组合；已有代理，禁止抢占
+WORLD	P0	FREE	BASE	-	-	-	-	-	-	-	-	-	独占新增 FlightWorld.java、tests/FlightWorldCheck.java；虚拟固定场地与世界数据
+TIMELINE	P0	FREE	BASE	-	-	-	-	-	-	-	-	-	独占新增 FlightTimeline.java、tests/FlightTimelineCheck.java；30秒预设与合成事件时间轴
+RECORDER	P0	FREE	BASE	-	-	-	-	-	-	-	-	-	独占新增 FlightRecorder.java、FlightRecorderState.java、tests/FlightRecorderCheck.java、FlightRecordingInstrumentation.java；FPV录制模块
 P0-INTEGRATE	P0	WAIT_DEPS	WORLD,TIMELINE,RECORDER	-	-	-	-	-	-	-	-	-	指定唯一集成者：共享文件接线、Android/完整CI及P0组合；不合main
 P0-QA	P0	WAIT_DEPS	P0-INTEGRATE	-	-	-	-	-	-	-	-	-	独立验收者：虚拟场地、接管、30秒横竖屏导出与相册实际文件
-INPUT	P1	WAIT_BASE	BASE	-	-	-	-	-	-	-	-	-	独占新增 FlightControls.java、tests/FlightControlsCheck.java、FlightControlsInstrumentation.java；虚拟双杆与手势状态
-EFFECT	P1	WAIT_BASE	BASE	-	-	-	-	-	-	-	-	-	独占新增 FlightEffects.java、FlightReflection.java、tests/FlightEffectsCheck.java；原创近景/水面观感
-PERF	P1	WAIT_BASE	BASE	-	-	-	-	-	-	-	-	-	独占新增 FlightQuality.java、tests/FlightQualityCheck.java、FlightPerformanceInstrumentation.java；虚拟画质预算与测量
-ART	P1	WAIT_BASE	BASE	-	-	-	-	-	-	-	-	-	独占新增 FlightArtBridge.java、tests/FlightArtBridgeCheck.java；已有自定义作品、巨型和全城虚拟花型桥接
+INPUT	P1	FREE	BASE	-	-	-	-	-	-	-	-	-	独占新增 FlightControls.java、tests/FlightControlsCheck.java、FlightControlsInstrumentation.java；虚拟双杆与手势状态
+EFFECT	P1	FREE	BASE	-	-	-	-	-	-	-	-	-	独占新增 FlightEffects.java、FlightReflection.java、tests/FlightEffectsCheck.java；原创近景/水面观感
+PERF	P1	FREE	BASE	-	-	-	-	-	-	-	-	-	独占新增 FlightQuality.java、tests/FlightQualityCheck.java、FlightPerformanceInstrumentation.java；虚拟画质预算与测量
+ART	P1	FREE	BASE	-	-	-	-	-	-	-	-	-	独占新增 FlightArtBridge.java、tests/FlightArtBridgeCheck.java；已有自定义作品、巨型和全城虚拟花型桥接
 P1-INTEGRATE	P1	WAIT_DEPS	P0-QA,INPUT,EFFECT,PERF,ART	-	-	-	-	-	-	-	-	-	指定唯一集成者：P1共享接线及完整Android、AOSP、录制回归；不合main
 DEVICE-QA	P1	WAIT_DEPS	P1-INTEGRATE	-	-	-	-	-	-	-	-	-	独立验收者：真实低配/普通手机+平板、横竖屏、舒适/生命周期/性能/录制验证
 ADV	P2	HOLD	DEVICE-QA	-	-	-	-	-	-	-	-	-	用户确认后新增 FlightAdvancedView.java、tests/FlightAdvancedViewCheck.java；仅虚拟观景
