@@ -16,3 +16,10 @@
 - 测试脚本场景 30fps 时间轴不等于设备实时每秒30帧：日志显示分别约60–100秒耗时、software encoder，L30=true P30=false。真实手机低端/中端/平板的持续帧率、实际触摸交互、耗电/热降频、平台相册兼容、人眼视觉 QA 尚未验证；设备门槛不得自动放行。
 
 结论：**现有 AOSP 执行结果与源码对应，实际虚拟场景双方向媒体、基线、清理均通过；完整 P0-QA 需要补实际 Activity 保存与可审看的画面证据，HOLD（仅文档提交，交总协调者判断）。** 不合并、不发布、不修改生产代码，不宣称真实设备性能。
+
+## 额外实际 Activity 导出测试（独立 AOSP）— FAILURE / HOLD
+
+- 精确 QA head `7e8d901867feaea29b4a1512c42c44d463e5da0a`（树 `a91fd98486796ebe33948063cdf81f3522287f28`，原生产源码完全不变，差异仅 QA 文档/测试 runner 加法入口/独立测试类/该分支限定的 workflow）。[run 52330922619 / job 161849498842](https://github.com/l610128078/yanhua/actions/runs/52330922619/job/161849498842)：Gradle application + AndroidTest instrumentation 编译成功，Disposable AOSP Android 30 步骤 FAILURE。15:57:28.748Z `Inspect actual Activity long-press replay record landscape`，15:57:31.414Z `SKYBLOOM_P0_ACTUAL_ACTIVITY_EXPORT_QA_FAIL java.lang.AssertionError: recording failed before screenshot`，`INSTRUMENTATION_CODE: 0`。测试实际通过 encoder prepared/900-cap 等待，随后在 ≥120 帧或提前终止的等待条件返回后不再处于 RECORDING，未证实 SAVED 或完成文件；未进入 portrait。无六张截图。
+- [artifact 18063933910](https://github.com/l610128078/yanhua/actions/runs/52330922619/artifacts/18063933910) 实际下载并解压：result.txt 696 B、crash.log 0 B、logcat.txt 1671 B（AndroidRuntime startup/exit，无录制器错误原因）。断言行 148 没有带 terminal snapshot 的 phase/frames/reason，不能准确断言具体终态或异常。没有 native crash 证据。
+- 源码相关：`FlightRecorderState.due` 按真实单调时钟计算 30Hz outstanding tick，`MAX_CATCH_UP=2`，pending>2 时固定原因“录像未能保持 30 帧/秒”进入 FAILED；`FlightRecorder.draw` 捕获异常时固定原因“录像未能持续 30 帧/秒，已停止”。实际 AOSP SwiftShader 的上一轮脚本渲染+编码 900帧横屏约69.5秒、竖屏约67.9秒（不是稳定实时30FPS）。所以软件模拟器过载是有依据的**假说**，不是已确认故障原因；surface loss/GL异常仍未排除。
+- 如总协调者授权，下一步只做一次有针对性的测试诊断：记录同代 phase、frames、limitFrames、reason、成功准备次数与阶段，强化现有失败断言（不放宽任何标准，不更改生产代码/时钟，不用离屏脚本代替 Activity 用户流程）；第一方向失败后不重复第二方向；真实设备或正式性能优化仍需另验。此轮不重跑、不合并、不发布。P0-QA 完整验收仍 HOLD。
