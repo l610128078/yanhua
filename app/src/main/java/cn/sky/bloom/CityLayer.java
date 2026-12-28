@@ -77,6 +77,7 @@ final class CityLayer {
     final float audioGain, speed, keep;
     final boolean hazeSource, audible;
     final float[] stars; // xyz direction, individual lifetime multiplier, seed
+    final SparkArt design;
     boolean audioPlayed;
     float emphasis;
 
@@ -90,26 +91,33 @@ final class CityLayer {
       z=(show.opt.length>Observation.KEY?Math.max(4f,altitude):altitude)+Observation.relativeGround(show.opt,x,y,show.heading);
       distance = (float)Math.sqrt(x*x+y*y+z*z);
       float pick = rand();
-      kind = pick < .18f ? 0 : pick < .68f ? 1 : pick < .88f ? 2 : 3;
-      radius = site.size * (.62f + .76f * rand()) * (kind == 0 ? .48f : 1);
+      design=show.cityArtMix.next(show.designs);
+      kind = design!=null?1:pick < .18f ? 0 : pick < .68f ? 1 : pick < .88f ? 2 : 3;
+      radius = site.size * (.62f + .76f * rand()) * (kind == 0 ? .48f : 1)
+          * (design==null?1:design.sizeFactor());
       life = (kind == 0 ? .80f + .58f*rand() : 1.68f + 1.16f*rand())
           * (.84f+.16f*show.tail);
       transmission=(float)Math.exp(-Math.max(0,distance-150)*(factor<=1?.00036f:.00025f));
       phase = rand();
       col = show.opt[3] == 0 ? PALETTE[random.nextInt(PALETTE.length)] : Show.colors[show.opt[3]-1];
       int base=kind==0?5:distance>bound*.64f?13:distance>bound*.30f?19:27;
-      n=factor<=1?base:distance>900?Math.max(4,base/2):Math.max(6,(int)(base*.76f));
+      int regular=factor<=1?base:distance>900?Math.max(4,base/2):Math.max(6,(int)(base*.76f));
+      // At real far distances the picture is necessarily tiny. Keep a sparse
+      // shape LOD, and do not overpower the close-view particle budget.
+      int artCap=distance>1600?24:distance>900?36:show.quality==Quality.LOW?36:64;
+      n=design==null?regular:Math.min(design.rgb.length,artCap);
       hazeSource = kind != 0 && rand() < .13f;
       audible = rand() < (distance > bound*.55f ? .065f : .09f)/((factor<=1)?1:(float)Math.sqrt(factor));
       float expiry=life;
       if(audible)expiry=Math.max(expiry,AudioTiming.travel(show.opt,distance)+.7f);
       if(hazeSource&&show.smokeMode>0)expiry=Math.max(expiry,show.smokeMode==2?10f:6.5f);
       keep=expiry;
-      int flower = kind == 2 ? 2 : kind == 3 ? 4 : 1;
-      if (show.opt[0] > 0 && show.opt[0] < Flowers.names.length) flower=show.opt[0];
+      int flower = design!=null?41:kind == 2 ? 2 : kind == 3 ? 4 : 1;
+      if (design==null&&show.opt[0] > 0 && show.opt[0] < Flowers.names.length) flower=show.opt[0];
       FlowerAudio.Cue cue = FlowerAudio.get(flower).burst[0];
       audioId = Mix.field(show.opt)?FieldAudio.report(flower,false,distance):cue.id; audioGain = cue.gain; speed = cue.speed * (.9f + .17f*rand());
       stars = new float[n*5];
+      float[] basis=design==null?null:Show.upright(bearing,Math.atan2(z,range));
       for (int j=0;j<n;j++) {
         float h=rand()*2-1;
         double theta=rand()*Math.PI*2;
@@ -119,7 +127,12 @@ final class CityLayer {
         stars[i]=(float)Math.cos(theta)*r*scale;
         stars[i+1]=(float)Math.sin(theta)*r*scale;
         stars[i+2]=h*scale;
-        stars[i+3]=.55f+.45f*rand();
+        if(design!=null){
+          int src=ArtMix.sourceIndex(design,j,n);
+          float u=design.x[src]*(show.opt[10]==1?-1:1),v=design.y[src];
+          for(int k=0;k<3;k++)stars[i+k]=basis[k*3]*u+basis[k*3+1]*v;
+        }
+        stars[i+3]=design==null?.55f+.45f*rand():.86f+.14f*rand();
         stars[i+4]=rand();
       }
     }
@@ -134,8 +147,12 @@ final class CityLayer {
       return Math.abs(a)<1+margin && Math.abs(b)<1+margin;
     }
     boolean visible() {
-      return centerVisible(show.m,show.fx,show.fy,.16f);
+      return centerVisible(show.m,show.fx,show.fy,design==null?.16f:Math.min(.7f,.16f+radius/distance*Math.max(Math.abs(show.fx),Math.abs(show.fy))));
     }
+    int sparkColor(int i){
+      return design!=null&&design.color&&show.opt[3]==0?design.rgb[ArtMix.sourceIndex(design,i,n)]:col;
+    }
+    int drawBudget(){return design==null?45:n+2;}
     // lights() already checked lifetime and visibility in this same frame.
     void renderVisible(float now) {
       float t=age(now);
@@ -149,10 +166,10 @@ final class CityLayer {
       }
       float fall=(kind==2?2.9f:1.7f)*t*t;
       float drift=(show.wind+.9f)*t*.38f;
-      int step=Quality.cityStep(show.quality,distance,bound);
-      if(factor>1&&distance>550&&show.loadPressure>.40f)step=Math.max(step,show.loadPressure>.72f?3:2);
+      int step=design==null?Quality.cityStep(show.quality,distance,bound):1;
+      if(design==null&&factor>1&&distance>550&&show.loadPressure>.40f)step=Math.max(step,show.loadPressure>.72f?3:2);
       float df=.052f*2.65f*(1-f);
-      boolean hasTail=t>.10f&&(show.quality==Quality.HIGH?n>5:show.quality==Quality.LOW?n>19:n>13);
+      boolean hasTail=design==null&&t>.10f&&(show.quality==Quality.HIGH?n>5:show.quality==Quality.LOW?n>19:n>13);
       float previous=hasTail?1-(float)Math.exp(-2.65f*Math.max(0,t-.11f*show.tail)):0;
       for(int j=0;j<n;j+=step) {
         int i=j*5;
@@ -163,7 +180,7 @@ final class CityLayer {
         if(kind==3)v*=.24f+.76f*Math.abs((float)Math.sin(t*(18+seed*17)+seed*69));
         float vx=stars[i]*radius,vy=stars[i+1]*radius,vz=stars[i+2]*radius;
         float px=x+vx*f+drift*show.origin[0],py=y+vy*f+drift*show.origin[3],pz=z+vz*f-fall;
-        int color = show.opt[3]==0 && j%7==0 ? 0xffe3aa : col;
+        int color = sparkColor(j);
         float spark=kind==0?1.45f:1.38f;
         show.stroke(px,py,pz,spark,color,1.65f*v,0,vx*df,vy*df,vz*df-.12f*t);
         if(hasTail&&j%(show.quality==Quality.LOW?3:2)==0) {
@@ -300,8 +317,8 @@ final class CityLayer {
     for(Burst b:bursts)if(b.live(now) && b.visible()){
       visible++;if(b.far())visibleFar++;
       // Reserve enough of the original 70k-point budget for detailed foreground
-      // flowers. A single low-cost burst can contribute at most 42 points.
-      if(show.points.position()/8-start+45<=budget)b.renderVisible(now);
+      // flowers. Use the exact bounded work estimate for a distant work.
+      if(show.points.position()/8-start+b.drawBudget()<=budget)b.renderVisible(now);
       else if(factor>1&&show.points.position()/8-start<budget&&now-b.time<.45f)show.dot(b.x,b.y,b.z,1.4f,b.col,.62f*b.transmission,0);
     }
     lastPoints=show.points.position()/8-start;

@@ -47,7 +47,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
       KeyPairGenerator generator=KeyPairGenerator.getInstance("RSA");
       generator.initialize(2048);key=generator.generateKeyPair();
       String sha=Release.digest("fixture only, no APK".getBytes(StandardCharsets.UTF_8));
-      String properties="versionCode=35\nversionName=1.14.2\nnotes=仅限隔离验收\nsha256="+sha+"\n";
+      String properties="versionCode=36\nversionName=1.14.3\nnotes=仅限隔离验收\nsha256="+sha+"\n";
       Release unsigned=new Release(properties);
       Signature signer=Signature.getInstance("SHA256withRSA");
       signer.initSign(key.getPrivate());signer.update(unsigned.signingBytes());
@@ -126,12 +126,95 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
   }
   private void pass(String message){checks++;Bundle status=new Bundle();status.putString("stream","\nPASS "+message+"\n");sendStatus(0,status);}
 
+  private boolean clickText(AccessibilityNodeInfo n,String expected){
+    if(n==null)return false;
+    try{
+      if(n.getText()!=null&&n.getText().toString().equals(expected)){
+        if(n.performAction(AccessibilityNodeInfo.ACTION_CLICK))return true;
+        AccessibilityNodeInfo parent=n.getParent();
+        if(parent!=null)try{
+          if(parent.performAction(AccessibilityNodeInfo.ACTION_CLICK))return true;
+        }finally{parent.recycle();}
+      }
+      for(int i=0;i<n.getChildCount();i++)if(clickText(n.getChild(i),expected))return true;
+      return false;
+    }finally{n.recycle();}
+  }
+  private void click(String expected){
+    await(()->clickText(getUiAutomation().getRootInActiveWindow(),expected),8000,"Cannot click "+expected);
+  }
+  private boolean enterText(AccessibilityNodeInfo n,String value){
+    if(n==null)return false;
+    try{
+      if(n.isEditable()){
+        Bundle args=new Bundle();
+        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value);
+        if(n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args))return true;
+      }
+      for(int i=0;i<n.getChildCount();i++)if(enterText(n.getChild(i),value))return true;
+      return false;
+    }finally{n.recycle();}
+  }
+  private SparkArt syntheticArt(boolean picture){
+    SparkArt a=new SparkArt(80,picture);
+    for(int i=0;i<a.rgb.length;i++){
+      a.x[i]=-.8f+1.6f*(i%10)/9;a.y[i]=-.6f+1.2f*(i/10)/7;
+      a.rgb[i]=picture?(i%2==0?0xff2200:0x11ff00):0xffffff;
+    }
+    return a;
+  }
+  private void artLibrary() throws Exception {
+    android.content.SharedPreferences p=app.getSharedPreferences("sparkArt",0);
+    // This is a disposable emulator: seed genuine old schema using synthesized points,
+    // never use a real picture or data from the user's phone.
+    require(p.edit().clear().putInt("mode",3).putString("caption","OLD")
+        .putString("art1",android.util.Base64.encodeToString(syntheticArt(false).bytes(),android.util.Base64.NO_WRAP))
+        .putString("art2",android.util.Base64.encodeToString(syntheticArt(true).bytes(),android.util.Base64.NO_WRAP))
+        .commit(),"seed legacy catalog");
+    Options o=(Options)startActivitySync(new Intent(app,Options.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK));
+    await(()->ui(o::hasWindowFocus),15000,"Options did not gain focus");
+    require(ArtEditor.collection(p).entries.size()==2&&ArtEditor.collection(p).activeCount()==2,"legacy two works visible");
+    runOnMainSync(()->{o.openSettingsPage(SettingSections.SHOW,0);o.editor.card.performClick();});
+    click("添加文字");
+    await(()->enterText(getUiAutomation().getRootInActiveWindow(),"HELLO"),8000,"Text editor unavailable");
+    click("预览");
+    click("保存并启用");
+    await(()->ArtEditor.collection(p).entries.size()==3,10000,"Text must append, not replace");
+    require(ArtEditor.collection(p).activeCount()==3,"all three works enabled");
+    runOnMainSync(()->o.editor.preview(syntheticArt(true),null));
+    click("保存并启用");
+    await(()->ArtEditor.collection(p).entries.size()==4,10000,"Image must append, not replace");
+    ArtCollection c=ArtEditor.collection(p);
+    int images=0,texts=0;
+    for(ArtCollection.Entry e:c.entries)if(e.art.color)images++;else texts++;
+    require(texts==2&&images==2&&c.activeCount()==4,"two texts and two pictures coexist");
+    runOnMainSync(()->o.editor.work(0));
+    click("暂不燃放");
+    await(()->ArtEditor.collection(p).activeCount()==3,8000,"Single work disable did not apply");
+    sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+    require(ArtEditor.collection(p).entries.size()==4,"Disable must not delete");
+    runOnMainSync(()->o.editor.menu());
+    click("暂停混合，保留作品");
+    await(()->ArtEditor.load(app)==null,8000,"Global pause not applied");
+    require(ArtEditor.collection(p).entries.size()==4,"Pause lost works");
+    runOnMainSync(()->o.editor.menu());
+    click("启用全部作品");
+    await(()->ArtEditor.collection(p).activeCount()==4,8000,"Enable all did not apply");
+    runOnMainSync(o::finish);
+    await(()->ui(o::isDestroyed),15000,"Options did not close");
+    Options reopened=(Options)startActivitySync(new Intent(app,Options.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK));
+    await(()->ui(reopened::hasWindowFocus),15000,"Reopen Options");
+    require(ArtEditor.load(app).length==4,"Works do not survive reopening");
+    runOnMainSync(reopened::finish);
+    require(p.contains(ArtEditor.CATALOG),"New storage was not persisted");
+  }
+
   @Override public void onStart(){
     Bundle report=new Bundle();
     try{
       app=getTargetContext().getApplicationContext();
       require("cn.sky.bloom".equals(app.getPackageName()),"Expected normal application id, not review APK");
-      require(Updates.installed(app).getLongVersionCode()==34,"Expected candidate version 34");
+      require(Updates.installed(app).getLongVersionCode()==35,"Expected candidate version 35");
       // Isolate the update flow from the separate first-run show. This is
       // an existing local preference in a disposable emulator install.
       require(app.getSharedPreferences("show",0).edit().putBoolean(Opening.SEEN,true)
@@ -216,8 +299,9 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
       noDownload(recording,"recording and idle transition");
       pass("recording-state suppression and idle retry without automatic download");
       finishMain(rec);
-      report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_PASS "+checks+"/7\n");
       require(checks==7,"Expected seven independent checks");
+      artLibrary();
+      report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_PASS "+checks+"/7\nSKYBLOOM_ART_LIBRARY_INSTRUMENTED_PASS legacy migration, append text/image, coexistence, disable/pause/enable and reopen\n");
       finish(Activity.RESULT_OK,report);
     }catch(Throwable error){
       report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_FAIL "+android.util.Log.getStackTraceString(error)+"\n");

@@ -14,7 +14,7 @@ final class NearLayer {
     final float[] fountainSin=new float[36],fountainCos=new float[36];
     final double bearing;
     float next,start=-100;
-    int kind;
+    int kind,tint;
     boolean sounded;
     Station(int i,int count,Random rng){
       bearing=Observation.bearing(s.opt,s.heading,s.heading+(i+.12+rng.nextFloat()*.72)*Math.PI*2/count);
@@ -31,6 +31,7 @@ final class NearLayer {
     }
     void fire(float t){
       start=t;kind=(kind+1+epoch%2)%3;sounded=false;fired++;
+      tint=s.opt[3]==0?Show.colors[s.random.nextInt(Show.colors.length)]:Show.colors[s.opt[3]-1];
       float interval=GroundEffects.density(s.opt)==2?2.25f:GroundEffects.density(s.opt)==0?5.4f:3.65f;
       float pattern=epoch%4==0?.18f:epoch%4==1?.05f:epoch%4==2?phase*.7f:(1-phase)*.7f;
       next=t+interval+phase*1.05f+pattern;
@@ -76,8 +77,8 @@ final class NearLayer {
         float px=x+side*bcos+along*bsin;
         float py=y-side*bsin+along*bcos;
         float brightness=(1-at/1.16f)*(.65f+.35f*ShowSin(i*12.8+at*43));
-        s.dot(px,py,z+up+.2f,.20f,kind==1?0xffe6b6:0xffae58,brightness,0);
-        if(s.quality!=Quality.LOW&&i%3==0)s.dot(px,py,z+up+.2f,.92f,0xffb76b,brightness*.15f,1);
+        s.dot(px,py,z+up+.2f,.20f,tint,brightness,0);
+        if(s.quality!=Quality.LOW&&i%3==0)s.dot(px,py,z+up+.2f,.92f,tint,brightness*.15f,1);
       }
     }
   }

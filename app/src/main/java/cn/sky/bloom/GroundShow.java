@@ -108,7 +108,7 @@ final class GroundShow {
 
   final class Station {
     float x,y,z,right,forward,start=-1,distance;
-    int kind,index,cue;
+    int kind,index,cue,tint;
     void begin(int id,float t,double bearing,int station,boolean ring){
       // Ground layout has its own explicit ring, independent of aerial coverage.
       bearing=Observation.bearing(s.opt,s.heading,bearing,ring);
@@ -116,6 +116,7 @@ final class GroundShow {
       x=range*forward;y=range*right;z=Observation.relativeGround(s.opt,x,y,s.heading);
       distance=(float)Math.sqrt(range*range+z*z);
       kind=id;index=station;cue=0;start=t;
+      tint=s.opt[3]==0?colors[s.random.nextInt(colors.length)]:Show.colors[s.opt[3]-1];
     }
     void sound(float now,float age){
       int family=kind/4;
@@ -136,7 +137,6 @@ final class GroundShow {
       if(age<0||age>4.1f)return;
       if(s.volume>0&&s.sound!=null)sound(now,age);
       float fade=Math.min(1,(4.1f-age)*1.35f);
-      int tint=s.opt[3]==0?colors[kind%6]:Show.colors[s.opt[3]-1];
       if(GroundEffects.light(s.opt))s.dot(x,y,z+.28f*scale,3.8f*scale,tint,.19f*fade,1);
       if(s.smokeMode>0 && GroundEffects.smoke(s.opt))
         for(int j=0;j<(s.smokeMode==2?6:3);j++){
@@ -153,13 +153,6 @@ final class GroundShow {
         float u=ANGLE_SIN[i],v=ANGLE_COS[i];
         float k=(i%7-3)/3f, spin=emission*6.8f+(i%2)*3.141593f;
         int col=tint;
-        if(s.opt[3]==0){
-          if(kind==0||kind==12||kind==15||kind==25||kind==23)col=colors[0];
-          if(kind==1||kind==13||kind==22||kind==24)col=colors[1];
-          if(kind==2||kind==16)col=colors[(int)(emission*2)%6];
-          if(kind==18||kind==26||kind==31)col=colors[i%6];
-          if(kind==20||kind==21)col=0xff4024;
-        }
         for(int j=0;j<trails;j++){
           float t=age-emission-j*.021f;
           if(t<0)break;

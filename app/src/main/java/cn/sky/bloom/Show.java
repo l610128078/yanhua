@@ -194,11 +194,14 @@ class Show {
   }
 
   SparkArt[] designs;
-  int designIndex;
+  // Separate random streams preserve stock timing, even when works are added.
+  final Random artRandom=new Random(),cityArtRandom=new Random();
+  final ArtMix artMix=new ArtMix(artRandom,5),cityArtMix=new ArtMix(cityArtRandom,36);
+  boolean mixing;
+  SparkArt previewDesign; // only the isolated editor preview, never the live show
   Shell featured(float start){
-    if(designs==null)return new Shell(start,0,0,heading,dist);
-    SparkArt design=designs[designIndex++%designs.length];
-    return new Shell(start,0,0,heading,dist,1,41,design);
+    if(previewDesign==null)return new Shell(start,0,0,heading,dist);
+    return new Shell(start,0,0,heading,dist,1,41,previewDesign);
   }
 
   class Shell {
@@ -233,7 +236,7 @@ class Show {
       this(start,side,level,bearing,range,scale,fixed,null);
     }
     Shell(float start,float side,float level,double bearing,float range,float scale,int fixed,SparkArt art){
-      design=art;
+      design=art!=null?art:mixing?artMix.next(designs):null;
       this.scale = scale;
       bearing=Observation.bearing(opt,heading,bearing);
       range=coverage==4&&range==0?0:Observation.range(opt,range);
@@ -244,18 +247,11 @@ class Show {
       int pick = 1 + random.nextInt(5);
       if (pick == soundIndex) pick = pick % 5 + 1;
       boom = soundIndex = pick;
-      type = fixed!=0 ? fixed : bag != null ? bag.next(random) : choose(opt[0], random, scale);
+      type = design!=null?41:fixed!=0 ? fixed : bag != null ? bag.next(random) : choose(opt[0], random, scale);
       col = opt[3] == 0 ? colors[random.nextInt(colors.length)] : colors[opt[3] - 1];
       if (scale < 1 && opt[0] == 0 && type == 3 && rand() < .78f) type = rand() < .5f ? 1 : 2;
-      if (opt[3] == 0) {
-        if (type == 2 || type == 12 || type == 15 || type == 24) col = colors[0];
-        if (type == 14 || type == 17 || type == 46) col = 0xddeaff;
-        if (type == 41) col = 0xff3156;
-      }
-      if(opt[3]==0&&Realism.spinner(type))col=type==30?(rand()<.6f?0xffd19c:0xe7f2ff):0xffc58e;
-      if (opt[3] == 0 && (type == 7 || type == 9 || type == 36 || type == 39))
-        col = type == 9 ? 0xff3138 : 0x47baff;
-      if (type == 10 && opt[3] == 0) col = 0xf4349a;
+      // Colorful means a fresh palette color per non-image shell; do not
+      // force particular flower families to a fixed tint.
       audioProfile=FlowerAudio.get(type);
       if (split(type)) crackDelay = splitTime(type);
       delay = 3.45f * (float) Math.sqrt((height + level) / 300) + rand() * .16f;
@@ -279,8 +275,10 @@ class Show {
       if(density>=4&&scale<.6f&&distance<700)n=Math.max(75,(int)(n*(density==5?.85f:.92f)));
       n = number(type, n);
       if(design!=null){
-        n=design.rgb.length;life=3.55f;
-        basis=upright(bearing,Math.atan2(z,Math.hypot(x,y)));
+        n=previewDesign==design?design.rgb.length:ArtMix.pointCount(design,quality,distance,scale);
+        life=3.55f;
+        double facing=Math.hypot(x,y)<.01?bearing:Math.atan2(x,y);
+        basis=upright(facing,Math.atan2(z,Math.hypot(x,y)));
       }
       star = new float[n * 5];
       if (split(type)) child = new float[n * 3];
@@ -315,8 +313,9 @@ class Show {
           vector[2] = w;
           if(design==null)shape(type, i, n, vector, rand(), tilt);
           else{
-            vector[0]=design.x[i]*(opt[10]==1?-1:1);
-            vector[1]=design.y[i];vector[2]=.012f*(rand()-.5f);
+            int source=ArtMix.sourceIndex(design,i,n);
+            vector[0]=design.x[source]*(opt[10]==1?-1:1);
+            vector[1]=design.y[source];vector[2]=.012f*(rand()-.5f);
           }
           if (child != null) {
             float length =
@@ -350,6 +349,10 @@ class Show {
         if(design!=null)star[j+3]=life*(.87f+.16f*rand());
         star[j + 4] = rand();
       }
+    }
+
+    int sparkColor(int i){
+      return design!=null&&design.color&&opt[3]==0?design.rgb[ArtMix.sourceIndex(design,i,n)]:col;
     }
 
     boolean visible() {
@@ -386,7 +389,7 @@ class Show {
           float hot=(1-k/(float)segments)*(1-age/duration);
           float flash=.91f+.57f*sin(213*seed+q*46);
           stroke(x+side*basis[0]-along*basis[3],y+side*basis[3]+along*basis[0],h,1.43f,
-              Realism.tailColor(0xfff7f0,.57f*(1-hot)),hot*flash*1.43f,0,
+              Realism.tailColor(col,.57f*(1-hot)),hot*flash*1.43f,0,
               speed*basis[0],speed*basis[3],(lift-2*g*q)*step);
         }
       }
@@ -535,21 +538,7 @@ class Show {
         float bright = transmission * Realism.brightness(age,seed,t);
         float strobe = usesStrobe?(float) Math.sin(seed * 120 + t * (18 + seed * 24)):0;
         if (type == 4 && t > .52f && strobe < .34f) bright *= .055f;
-        int color = i % 6 == 0 && type != 3 ? 0xffdda1 : col;
-        if (type >= 6) color = col;
-        if (opt[3] == 0) {
-          if (type == 7 && i % 4 == 0
-              || type == 8 && i % 3 == 0
-              || type == 36 && i % 2 == 0
-              || type == 39 && i % 2 == 0) color = 0xffce76;
-          if (type == 8 && i % 3 == 1
-              || type == 9 && star[j] * basis[0] + star[j + 1] * basis[3] > 0) color = 0x6fbbff;
-          if (type == 10) color = colors[(boom + (int) (t * 1.9f + seed * .59f)) % colors.length];
-          if (type == 11) color = colors[(int) (Math.abs(star[j + 2] / radius) * 9) % 7];
-          if (type == 18 || type == 22 || type == 25)
-            color = colors[(i % (type == 18 ? 13 : type == 22 ? 7 : 12)) % 7];
-          if (type == 35 || type == 37 || type == 40) color = colors[(boom + i % 3) % 7];
-        }
+        int color=sparkColor(i);
         if (type >= 26 && type <= 33) bright *= spinner?1.7f:1.46f;
         if (type == 12 || type == 20 || type == 28) bright *= .25f + .9f * Math.abs(strobe);
         if (type == 20 && t > waitTime(type, i)) bright *= strobe > .23f ? 2.1f : .12f;
@@ -580,7 +569,6 @@ class Show {
         float drag = (willow ? 1.21f : 1.72f)*(.90f+.20f*seed);
         if(design!=null){
           drag=2.46f;
-          if(design.color&&opt[3]==0)color=design.rgb[i];
           history*=.24f;
           bright*=.47f+.48f*Math.min(1,t*2);
         }
@@ -786,21 +774,19 @@ class Show {
       float dz=28*(rand()-.5f);
       if(scene==0||scene==1||scene==5){
         Shell h=new Shell(at,0,254+dz-height-u*u*65,angle,range,.46f,14);
-        h.col=scene==0?colors[(i+width)%colors.length]:0xffefd8;
-        h.curtain=true;shells.add(h);
+        h.curtain=h.design==null;shells.add(h);
       }else if(scene==2||scene==6){
         for(int sign:new int[]{-1,1}){
           Shell h=new Shell(t+.13f*(i+width)+rand()*.15f,0,101+dz-height,angle+sign*.058,range,.17f+.09f*rand(),17);
-          h.cross=-sign*51;h.col=scene==2?0xffc568:0xff3858;shells.add(h);
+          if(h.design==null)h.cross=-sign*51;shells.add(h);
         }
       }else{
         int kind=scene==3?6:scene==4?18:12;
         Shell h=new Shell(at,0,286+dz-height-93*u*u,angle,range,.43f+.09f*rand()-.17f*Math.abs(u),kind);
-        if(scene==7||scene==3)h.col=scene==7?0xffbf63:0xff2443;
         shells.add(h);
         if(i%2==0){
           Shell lower=new Shell(t+1.05f+.37f*rand(),0,106+dz-height,angle,range*.86f,.22f,scene==4?4:15);
-          lower.col=scene==7?0xff283d:0xffcd8c;shells.add(lower);
+          shells.add(lower);
         }
       }
     }
@@ -1006,10 +992,12 @@ class Show {
       if(GroundShow.mode(opt)==GroundShow.ONLY)return finishFrame();
     }
     if (t >= next) {
-      int waveStart=shells.size();
       int n = new int[] {1, 3, 6}[opt[1]];
       if(density==1)n=Math.max(1,(n+1)/2);
       float period = new float[] {6.2f, 4.25f, 3.35f}[opt[4]];
+      if(previewDesign!=null)shells.add(featured(t));
+      else{
+      mixing=true;
       if(density==0)sparse(t,period);
       else if(profile!=null&&profile.pattern!=0) themed(t,period);
       else if (field > 0) district(t, period);
@@ -1059,17 +1047,7 @@ class Show {
         themedFarCurtain(t,period);
         if(density>0&&coverage>=3&&(density<3||field==0))themedSurround(t,period);
       }
-      if(designs!=null){
-        Shell hero=featured(t);
-        // Replace a coincident central shell. Leave peripheral choreography intact.
-        for(int i=waveStart;i<shells.size();i++){
-          Shell other=shells.get(i);
-          if(Math.abs(other.time-hero.time)<.36f&&Math.abs(other.z-hero.z)<hero.radius*.22f
-              &&Math.hypot(other.x-hero.x,other.y-hero.y)<hero.radius*.25f){
-            shells.remove(i);break;
-          }
-        }
-        shells.add(waveStart,hero);
+      mixing=false;
       }
       wave++;
       next = t + period + rand() * .33f;

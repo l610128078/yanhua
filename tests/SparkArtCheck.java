@@ -42,13 +42,13 @@ final class SparkArtCheck {
     check(round.rgb.length<1600&&round.sizeFactor()<1.13f,"compact logo");
     int[] wide=Arrays.copyOf(AudioSyncCheck.options(1,0,1,2),48);
     Show staged=new Show(wide,Show.upright(0,Show.elevation(wide)),null);
-    staged.designs=new SparkArt[]{smart};
+    staged.previewDesign=smart;
     check(Math.abs(staged.featured(0).radius-staged.diameter*.5f*smart.sizeFactor())<.01,"actual scaled shell");
     RealityCheck.Track track=new RealityCheck.Track();
     for(int mirror=0;mirror<2;mirror++){
       int[] o=Arrays.copyOf(AudioSyncCheck.options(1,0,1,2),48);o[47]=1;o[10]=mirror;
       float[] pose=Show.upright(.47,Show.elevation(o));
-      Show s=new Show(o,pose,track);s.designs=new SparkArt[]{text,picture};
+      Show s=new Show(o,pose,track);s.previewDesign=text;
       float fx=mirror==1?-2:2;
       track.reset();s.frame(0,pose,fx,2);
       check(s.shells.size()==1,"no duplicate");
@@ -59,14 +59,15 @@ final class SparkArtCheck {
       check(x*fx<0&&y>0,"readable orientation");
       check(s.frame(first.time+.37f,pose,fx,2)>1000,"render");
       check(!track.mixer.events.isEmpty(),"sound");
-      s.frame(s.next,pose,fx,2);
-      check(s.shells.stream().anyMatch(h->h.design==picture),"alternation");
-      Show intro=new Show(o,pose,null);intro.designs=s.designs;
-      check(new Opening(intro).first.design==text,"opening");
+      Show imagePreview=new Show(o,pose,track);imagePreview.previewDesign=picture;
+      imagePreview.frame(0,pose,fx,2);
+      check(imagePreview.shells.size()==1&&imagePreview.shells.get(0).design==picture,"isolated image preview");
+      Show intro=new Show(o,pose,null);intro.designs=new SparkArt[]{text,picture};
+      check(new Opening(intro).first.design==null,"opening must not force a central custom work");
       o[40]=GroundShow.ONLY;o[41]=1;
-      Show ground=new Show(o,pose,null);ground.designs=s.designs;
+      Show ground=new Show(o,pose,null);ground.designs=new SparkArt[]{text,picture};
       ground.frame(0,pose,fx,2);check(ground.shells.isEmpty(),"ground isolation");
     }
-    System.out.println("PASS spark art: caption, alpha, contour, colors, storage, mirror, alternation, intro, sound, ground");
+    System.out.println("PASS spark art: caption, alpha, contour, colors, storage, mirror, isolated previews, unforced intro, sound, ground");
   }
 }
