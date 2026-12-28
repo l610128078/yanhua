@@ -110,6 +110,7 @@ jobs:
           timeout 240s adb shell am instrument -w -r cn.sky.bloom.test/cn.sky.bloom.StartupNoticeInstrumentation | tee out/startup-ci/result.txt
           grep -F 'SKYBLOOM_STARTUP_INSTRUMENTED_PASS 7/7' out/startup-ci/result.txt
           grep -F 'SKYBLOOM_BETA_CHANNEL_INSTRUMENTED_PASS' out/startup-ci/result.txt
+          grep -F 'SKYBLOOM_FPV_INSTRUMENTED_PASS' out/startup-ci/result.txt
           grep -F 'SKYBLOOM_ART_LIBRARY_INSTRUMENTED_PASS' out/startup-ci/result.txt
           grep -F 'SKYBLOOM_FOREGROUND_INSTRUMENTED_PASS' out/startup-ci/result.txt
           grep -F 'SKYBLOOM_HISTORY_GRID_INSTRUMENTED_PASS' out/startup-ci/result.txt

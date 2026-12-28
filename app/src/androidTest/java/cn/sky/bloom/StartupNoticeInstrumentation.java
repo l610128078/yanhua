@@ -32,6 +32,7 @@ import java.util.function.BooleanSupplier;
 public final class StartupNoticeInstrumentation extends Instrumentation {
   private volatile Main main;
   private volatile Options options;
+  private volatile FlightActivity flight;
   private volatile Probe probe;
   private int checks;
   private Context app;
@@ -80,6 +81,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
       // Instance-only seam; the production constructor still uses Updates.read.
       m.startupReader=probe;main=m;
     }else if(a instanceof Options)options=(Options)a;
+    else if(a instanceof FlightActivity)flight=(FlightActivity)a;
     return a;
   }
 
@@ -427,12 +429,40 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     require(p.contains(ArtEditor.CATALOG),"New storage was not persisted");
   }
 
+  private void virtualFlight()throws Exception{
+    require(app.getSharedPreferences("updates",0).edit().putBoolean(LaunchNotice.KEY,false).commit(),"Isolate FPV from update check");
+    Probe fixture=new Probe(false);Main m=launch(fixture);
+    flight=null;
+    await(()->ui(()->m.flightLabel.isShown()&&m.flightLabel.isEnabled()),10000,"FPV entry missing");
+    runOnMainSync(()->require(m.flightLabel.performClick(),"FPV entry click failed"));
+    await(()->flight!=null&&ui(()->flight.hasWindowFocus()),20000,"Flight Activity not focused");
+    FlightActivity f=flight;
+    await(()->f.renderedFrames>=3&&f.particleFrames>0,25000,"No real GLES virtual flight particle frames");
+    click("海湾穿越  ▾");click("环绕巡航");
+    await(()->windowText("环绕巡航"),8000,"Route selection unavailable");
+    runOnMainSync(()->{
+      View stick=findDescription(f.findViewById(android.R.id.content),"左右转向，上下升降");
+      require(stick!=null&&stick.getWidth()>0&&stick.getHeight()>0,"Missing steering control");
+      long time=SystemClock.uptimeMillis();
+      android.view.MotionEvent event=android.view.MotionEvent.obtain(time,time,
+          android.view.MotionEvent.ACTION_DOWN,stick.getWidth()*.76f,stick.getHeight()*.44f,0);
+      try{require(stick.dispatchTouchEvent(event),"Steering gesture not handled");}finally{event.recycle();}
+      event=android.view.MotionEvent.obtain(time,time+20,
+          android.view.MotionEvent.ACTION_UP,stick.getWidth()*.76f,stick.getHeight()*.44f,0);
+      try{stick.dispatchTouchEvent(event);}finally{event.recycle();}
+    });
+    await(()->windowText("手动飞行"),8000,"Stick did not take over auto route");
+    click("退出");await(()->focused(m),20000,"FPV exit did not restore camera UI");
+    noDownload(fixture,"FPV entry/exit");finishMain(m);
+    require(app.getSharedPreferences("updates",0).edit().putBoolean(LaunchNotice.KEY,true).commit(),"Restore startup preference");
+  }
+
   @Override public void onStart(){
     Bundle report=new Bundle();
     try{
       app=getTargetContext().getApplicationContext();
       require("cn.sky.bloom".equals(app.getPackageName()),"Expected normal application id, not review APK");
-      require(Updates.installed(app).getLongVersionCode()==47,"Expected candidate version 47");
+      require(Updates.installed(app).getLongVersionCode()==48,"Expected beta candidate version 48");
       // Isolate the update flow from the separate first-run show. This is
       // an existing local preference in a disposable emulator install.
       require(app.getSharedPreferences("show",0).edit().putBoolean(Opening.SEEN,true)
@@ -540,7 +570,8 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
       finishMain(betaMain);
       stage("artLibrary"); artLibrary();
       stage("ForegroundInstrumented.run"); ForegroundInstrumented.run();
-      report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_PASS "+checks+"/7\nSKYBLOOM_BETA_CHANNEL_INSTRUMENTED_PASS default off, switch persistence, discarded signed beta after opt-out\nSKYBLOOM_ART_LIBRARY_INSTRUMENTED_PASS legacy migration, append text/image, per-entry duration, unique main roles, coexistence, disable/pause/enable and reopen\nSKYBLOOM_FOREGROUND_INSTRUMENTED_PASS synthetic camera, actual GLES screen and second EGL output, day/night, holes, OFF and framing invalidation\nSKYBLOOM_HISTORY_GRID_INSTRUMENTED_PASS offline current/previous logs, grid tap/long press/settings, manual crop preview\nSKYBLOOM_ART_GRID_ALIGNMENT_PASS two widths, 1.5x text, main/pause/unselected, title/status/buttons\nSKYBLOOM_ASCENT_GLES_PASS distant precursor drawn on screen and second EGL target\nSKYBLOOM_TRAIL_SETTINGS_PASS five independently selectable/persisted controls\nSKYBLOOM_GIANT_SETTINGS_PASS long press preview, choose single mode, scale, return ordinary settings\nSKYBLOOM_GIANT_GLES_PASS single giant bloom in screen and second EGL target\n");
+      stage("virtualFlight"); virtualFlight();
+      report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_PASS "+checks+"/7\nSKYBLOOM_FPV_INSTRUMENTED_PASS actual entry, GLES particle frames, preset selection, manual takeover and return\nSKYBLOOM_BETA_CHANNEL_INSTRUMENTED_PASS default off, switch persistence, discarded signed beta after opt-out\nSKYBLOOM_ART_LIBRARY_INSTRUMENTED_PASS legacy migration, append text/image, per-entry duration, unique main roles, coexistence, disable/pause/enable and reopen\nSKYBLOOM_FOREGROUND_INSTRUMENTED_PASS synthetic camera, actual GLES screen and second EGL output, day/night, holes, OFF and framing invalidation\nSKYBLOOM_HISTORY_GRID_INSTRUMENTED_PASS offline current/previous logs, grid tap/long press/settings, manual crop preview\nSKYBLOOM_ART_GRID_ALIGNMENT_PASS two widths, 1.5x text, main/pause/unselected, title/status/buttons\nSKYBLOOM_ASCENT_GLES_PASS distant precursor drawn on screen and second EGL target\nSKYBLOOM_TRAIL_SETTINGS_PASS five independently selectable/persisted controls\nSKYBLOOM_GIANT_SETTINGS_PASS long press preview, choose single mode, scale, return ordinary settings\nSKYBLOOM_GIANT_GLES_PASS single giant bloom in screen and second EGL target\n");
       finish(Activity.RESULT_OK,report);
     }catch(Throwable error){
       report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_FAIL "+android.util.Log.getStackTraceString(error)+"\n");
