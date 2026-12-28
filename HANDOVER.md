@@ -1,6 +1,13 @@
 # 天幕烟花 Android 开发交接
 
-## 最新发布 · v1.14.10（2026-12-28）
+## 最新发布 · v1.14.11（2026-12-28）
+
+- [正式 Release v1.14.11](https://github.com/l610128078/yanhua/releases/tag/v1.14.11)，cn.sky.bloom versionCode 44、Android 10+，APK 5,351,380 字节，SHA256 `c59d31c2c6d110fbed033a5d13f0e755f7e7cd64a11b17569a706ee541a96032`；原证书 `45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211`，未实机覆盖安装。
+- [PR #83](https://github.com/l610128078/yanhua/pull/83) head `c9561b049ac3c2e9c959a9726cd391224ffdeaa2` tree `5f71f8b7904a6100766ee7d1c5b1c49b6daf1940`，merge `23daaf6ddbd5d121659ac9e78a8dd0be8dd206fd` tree `caf622fe9f9eb8d00cc8e314f5653be2a5c5fd3d`，与候选仅差 README/HANDOVER/上一正式清单。Android 52291216589/52291208274、AOSP 52291216596 实际7/7与既有各 marker 均通过；独立全量脚本、正式 SDK 构建、原签名与内置 CHANGELOG.md 字节一致。
+- NewYear 新增第22个原创虚拟粒子秀「2027 · 三羊开泰」。金色倒数、年份祝福、三只小羊、双尾流星、粉紫大柳；32秒循环、世界固定锚点，选择时退出仅地面与巨型独放、跳过常规片头。不包含参考视频、画面或音轨。NewYearCheck 三画质×横竖屏6组合，粒子峰值11120/16708/22256、151个音频事件，单循环提示、声画延迟、世界锚及预算通过；实际手机观看、相机、录像和低配帧率待实测。
+- 发布 PR #84 双 CI 52292742500/52292730215，tag `924a90e8e2661a9d115ea20d0244235b6516bc78`，[发布任务 52293294049](https://github.com/l610128078/yanhua/actions/runs/52293294049) 成功，官方与 jsDelivr cdn/Fastly/Gcore 四份实际 APK 大小、SHA256 完全一致。独立激活使用签名清单 blob `7c4e53ac63a8c85a983778875874a4df070a2a44`。CHANGELOG.md 是生产构建输入，不修改已签名版本。
+
+## 上一正式发布 · v1.14.10（2026-12-28）
 
 - [正式 Release v1.14.10](https://github.com/l610128078/yanhua/releases/tag/v1.14.10)，cn.sky.bloom versionCode 43、Android 10+，APK 5,347,284 字节，SHA256 `1e36bb04d12b8ee05aafcaf187386a8dd73f1a2137bb1c93203de8c59b3a6076`；原证书 `45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211`，未实机覆盖安装。
 - [PR #79](https://github.com/l610128078/yanhua/pull/79) head `3bb66ce7e1edbe23af3988bcc67965d39bfcd173`，tree `ecd876521c00e81aaaa6202493e6834aa462f0e9`，merge `7fbfd94ea6ac7551909f43e58c2acfa06632356a` tree `fd51866d1107db1fed06e9addf6f1b6c546ba3cf`，与候选仅差上版发布元数据与文档。Android 52282372432/52282365423、双 AOSP 52282372572/52282365447 实际 7/7 及旧、GIANT_SETTINGS/GLES、TRAIL_SETTINGS marker 均绿；独立全量脚本、SDK 正式构建、内置 CHANGELOG.md 字节一致。

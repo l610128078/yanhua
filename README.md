@@ -14,6 +14,10 @@
 - 缤纷配色时文字、普通空中和地面花型逐朵随机主色，图片保留其原色；选择固定配色时统一着色。原图不复制、不上传，编辑文字及火星坐标仅保留在手机本地。
 - 旧有启动更新提醒仍默认开启；已关闭提醒不会自动下载。
 
+## 2027 · 三羊开泰（1.14.11）
+
+设置 → 燃放与花型 → 烟花秀 → 2027 · 三羊开泰。金色倒数、年份与祝福、三只小羊、双尾流星、粉紫大柳，32 秒循环，建议横屏。选择后直接从倒数开始，退出仅地面或巨型独放模式，保留相机背景与现场声选项。纯实时原创粒子演出，不包含参考视频、画面或音轨。
+
 ## 超巨型单发（1.14.10）
 
 设置 → 超巨型单发。长按花型可独立预览。独放只燃放一发；混放保留普通编排，额外加入一次或每 24、40 秒加入一发。可分别设置巨型规格、配色和拖尾。八尺玉为幻想效果。
@@ -58,7 +62,7 @@
 
 地面编排可选单点轮放、左右交替、整排齐放、波浪推进、环绕燃放或地面烟花秀。环绕模式下转动手机就能看身后。点火和保存视频的操作与空中烟花相同。
 
-[下载 v1.14.10 签名 APK](https://github.com/l610128078/yanhua/releases/tag/v1.14.10) · [CDN 下载备用](https://cdn.jsdelivr.net/gh/l610128078/yanhua@v1.14.10/downloads/SkyBloom-1.14.10.apk) · [带声音的离线演示](https://github.com/l610128078/yanhua/raw/main/downloads/SkyBloom-1.5-Preview.mp4) · [项目交接与验收](HANDOVER.md) · [版本记录](CHANGELOG.md)
+[下载 v1.14.11 签名 APK](https://github.com/l610128078/yanhua/releases/tag/v1.14.11) · [CDN 下载备用](https://cdn.jsdelivr.net/gh/l610128078/yanhua@v1.14.11/downloads/SkyBloom-1.14.11.apk) · [带声音的离线演示](https://github.com/l610128078/yanhua/raw/main/downloads/SkyBloom-1.5-Preview.mp4) · [项目交接与验收](HANDOVER.md) · [版本记录](CHANGELOG.md)
 
 <img src="app/src/main/assets/author.jpg" width="56" alt="作者头像">
 
