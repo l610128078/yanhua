@@ -47,7 +47,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
       KeyPairGenerator generator=KeyPairGenerator.getInstance("RSA");
       generator.initialize(2048);key=generator.generateKeyPair();
       String sha=Release.digest("fixture only, no APK".getBytes(StandardCharsets.UTF_8));
-      String properties="versionCode=39\nversionName=1.14.6\nnotes=仅限隔离验收\nsha256="+sha+"\n";
+      String properties="versionCode=40\nversionName=1.14.7\nnotes=仅限隔离验收\nsha256="+sha+"\n";
       Release unsigned=new Release(properties);
       Signature signer=Signature.getInstance("SHA256withRSA");
       signer.initSign(key.getPrivate());signer.update(unsigned.signingBytes());
@@ -157,12 +157,12 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
   private void history(Options o)throws Exception{
     runOnMainSync(()->o.openSettingsPage(SettingSections.ABOUT,0));
     click("本次更新日志");
-    await(()->windowText("当前安装版本 v1.14.5")&&windowText("调整前景遮挡"),8000,"Current actual version notes absent");
+    await(()->windowText("当前安装版本 v1.14.6")&&windowText("移动镜头"),8000,"Current actual version notes absent");
     click("‹ 返回");
     click("历史版本更新日志");
-    await(()->windowText("v1.14.4"),8000,"Prior version is not first visible");
-    actionOnDescription("v1.14.4，展开更新内容",AccessibilityNodeInfo.ACTION_CLICK);
-    await(()->windowText("关于与更新新增本次更新日志"),8000,"Previous release must expand");
+    await(()->windowText("v1.14.5"),8000,"Prior version is not first visible");
+    actionOnDescription("v1.14.5，展开更新内容",AccessibilityNodeInfo.ACTION_CLICK);
+    await(()->windowText("调整前景遮挡"),8000,"Previous release must expand");
     await(()->enterText(getUiAutomation().getRootInActiveWindow(),"v1.14.3"),8000,"Cannot filter history");
     await(()->windowText("共 1 个历史版本")&&windowText("v1.14.3"),8000,"Exact version filter");
     actionOnDescription("v1.14.3，展开更新内容",AccessibilityNodeInfo.ACTION_CLICK);
@@ -170,7 +170,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     click("‹ 返回");
     try(java.io.InputStreamReader reader=new java.io.InputStreamReader(app.getAssets().open(ReleaseHistory.ASSET),StandardCharsets.UTF_8)){
       java.util.List<ReleaseHistory.Entry> records=ReleaseHistory.read(reader);
-      require(ReleaseHistory.current(records,38)!=null&&ReleaseHistory.previous(records,38).get(0).code==37&&records.get(records.size()-1).code==1,"Packaged full history through 1.0");
+      require(ReleaseHistory.current(records,39)!=null&&ReleaseHistory.previous(records,39).get(0).code==38&&records.get(records.size()-1).code==1,"Packaged full history through 1.0");
     }
   }
   private boolean enterText(AccessibilityNodeInfo n,String value){
@@ -230,12 +230,16 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     require(ArtEditor.collection(p).activeCount()==4,"Preview changed selection");
     // Check manual cropping reaches the actual live preview without auto-saving.
     int[] sample=new int[96*96];for(int y=22;y<74;y++)for(int x=20;x<76;x++)sample[y*96+x]=0xffff3366;
+    runOnMainSync(()->o.editor.imageModes(sample,96,96));
+    await(()->windowText("智能简化")&&windowText("轮廓线条"),8000,"Image modes missing");
+    click("取消");
     runOnMainSync(()->o.editor.crop(sample,96,96));click("智能提取");
     await(()->windowText("动态预览"),8000,"Crop did not open preview");click("取消");
     require(ArtEditor.collection(p).entries.size()==4,"Crop preview must not auto-save");
     actionOnDescription("设置作品 OLD",AccessibilityNodeInfo.ACTION_CLICK);
-    click("显示时长 · 5 秒");
+    await(()->windowText("混放显示时长 · 5 秒"),8000,"Inline duration missing");
     click("8 秒");
+    await(()->windowText("混放显示时长 · 8 秒"),8000,"Duration summary stale");
     await(()->ArtEditor.collection(p).entries.get(0).seconds==8,8000,"Per-work duration did not persist");
     require(ArtEditor.collection(p).entries.get(2).seconds==5,"Duration leaked to other work");
     sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
@@ -258,6 +262,11 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     await(()->ArtEditor.collection(p).activeCount()==3,8000,"Single work disable did not apply");
     sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
     require(ArtEditor.collection(p).entries.size()==4,"Disable must not delete");
+    runOnMainSync(()->o.editor.work(0));
+    click("删除此作品");click("取消");
+    await(()->windowText("作品设置"),8000,"Cancel should return to editor");
+    require(ArtEditor.collection(p).entries.size()==4,"Cancel deleted work");
+    click("完成");
     runOnMainSync(()->o.editor.menu());
     click("暂停全部，保留作品");
     await(()->ArtEditor.load(app)==null,8000,"Global pause not applied");
@@ -286,7 +295,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     try{
       app=getTargetContext().getApplicationContext();
       require("cn.sky.bloom".equals(app.getPackageName()),"Expected normal application id, not review APK");
-      require(Updates.installed(app).getLongVersionCode()==38,"Expected candidate version 38");
+      require(Updates.installed(app).getLongVersionCode()==39,"Expected candidate version 39");
       // Isolate the update flow from the separate first-run show. This is
       // an existing local preference in a disposable emulator install.
       require(app.getSharedPreferences("show",0).edit().putBoolean(Opening.SEEN,true)

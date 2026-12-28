@@ -31,7 +31,72 @@ final class ForegroundCheck {
     Foreground.View shifted=new Foreground.View(p,N,new float[]{1,0,0,0,1,0,.45f,0,1});
     require(shifted.visibility(0,0)==1&&shifted.visibility(.99f,0)==1,"warp and unknown edge");
   }
+  static void stability(){
+    byte[] raw=scene(0x87b6eb,0x736f70,0x224133,false);
+    ByteBuffer prev=Foreground.estimate(raw,N);
+    float[] h={1,0,0,0,1,0,0,0,1};
+    byte[] votes=Foreground.stabilize(prev,N,null,null,h);
+    for(int t=0;t<10;t++){
+      ByteBuffer p=ByteBuffer.wrap(raw.clone());
+      for(int i=3;i<raw.length;i+=4)p.put(i,(byte)(t%2==0?255:prev.get(i)));
+      votes=Foreground.stabilize(p,N,prev,votes,h);
+      require(alpha(p,85,142)==0&&alpha(p,44,74)==255,"whole sky blink");
+      prev=p;
+    }
+    // A moving edge exposes a different colour and must update immediately.
+    ByteBuffer shifted=Foreground.estimate(raw,N);
+    shifted.put(4*(74*N+44),(byte)0xfa);shifted.put(4*(74*N+44)+3,(byte)0);
+    Foreground.stabilize(shifted,N,prev,votes,h);
+    require(alpha(shifted,44,74)==0,"no old wall trail");
+    h[6]=.25f;
+    ByteBuffer moved=ByteBuffer.wrap(raw.clone());
+    int i=4*(140*N+20);
+    moved.put(i+3,(byte)255);
+    Foreground.stabilize(moved,N,prev,votes,h);
+    require(alpha(moved,20,140)==0&&alpha(moved,159,140)==255,"warp and newly visible border");
+    h[6]=0;
+    for(int j=0;j<3;j++){
+      ByteBuffer p=ByteBuffer.wrap(raw.clone());
+      votes=Foreground.stabilize(p,N,prev,votes,h);prev=p;
+    }
+    require(alpha(prev,85,142)==255,"consistent correction must converge");
+  }
+  static void frames(){
+    for(int side=0;side<4;side++){
+      byte[] p=new byte[4*N*N];
+      for(int y=0;y<N;y++)for(int x=0;x<N;x++){
+        int rgb=0x65696b;
+        if(x>=14&&x<146&&y>=42&&y<119&&Math.abs(x-80)>4)rgb=0xa6c7ed;
+        if(x>32&&x<58&&y>10&&y<31)rgb=0xa6c7ed;
+        int i=rot(x,y,side);
+        pixel(p,i%N,i/N,rgb);
+      }
+      ByteBuffer mask=Foreground.estimate(p,N,new float[]{0,1,0,-1}[side],new float[]{1,0,-1,0}[side]);
+      require(mask!=null,"framed daylight "+side);
+      for(int[] xy:new int[][]{{36,91,0},{112,77,0},{80,91,255},{50,125,255},{40,20,255},{3,50,255}}){
+        int i=rot(xy[0],xy[1],side);
+        require(alpha(mask,i%N,i/N)==xy[2],"opening, frame or facade "+side+" "+Arrays.toString(xy));
+      }
+      for(int i=0;i<p.length;i++)if(i%4!=3)require(mask.get(i)==p[i],"RGB orientation");
+    }
+    byte[] p=new byte[4*N*N];
+    for(int y=0;y<N;y++)for(int x=0;x<N;x++){
+      int color=y>128||y<121&&y>42&&x>18&&x<135?0x11151a:0x484649;
+      pixel(p,x,y,color);
+    }
+    ByteBuffer night=Foreground.estimate(p,N);
+    require(night!=null&&alpha(night,58,80)==0&&alpha(night,58,124)==255,"night crossbar");
+  }
+  static int rot(int x,int y,int side){
+    switch(side){
+      case 1:return (N-x-1)*N+y;
+      case 2:return (N-y-1)*N+N-x-1;
+      case 3:return x*N+N-y-1;
+      default:return y*N+x;
+    }
+  }
   public static void main(String[] args){
+    frames();stability();
     caseOf(0x06090f,0x574630,0x010203,false,"night, bright building");
     caseOf(0x7492b4,0x8b8b8b,0x34512c,true,"day gradient, grey wall, tree");
     caseOf(0x9d9d9d,0xbcbcbc,0x222222,false,"overcast, brighter neutral roof");

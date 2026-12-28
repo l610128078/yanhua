@@ -9,7 +9,17 @@ class Show {
   final FloatBuffer points =
       ByteBuffer.allocateDirect(70000 * 32).order(ByteOrder.nativeOrder()).asFloatBuffer();
   final FloatBuffer smokePoints=ByteBuffer.allocateDirect(4096*32).order(ByteOrder.nativeOrder()).asFloatBuffer();
-  int smokeCount;
+  int smokeCount,groundPoints,groundSmoke;
+  boolean liveCamera;
+  GroundPlane.View groundView;
+
+  boolean supported(float x,float y,float z){
+    if(!liveCamera)return true; // Settings preview has no camera.
+    if(groundView==null||z>=0)return false;
+    float d=-(m[2]*x+m[5]*y+m[8]*z);
+    if(d<5)return false;
+    return groundView.allows(fx*(m[0]*x+m[3]*y+m[6]*z)/d,fy*(m[1]*x+m[4]*y+m[7]*z)/d);
+  }
   final int smokeMode;
   final Presets.Profile profile;
   final Random random = new Random();
@@ -415,6 +425,7 @@ class Show {
     void groundFlash(float age){
       if(!GroundEffects.enabled(opt)||age<0||age>3.6f)return;
       float gx=launchX(-delay),gy=launchY(-delay),range=(float)Math.hypot(gx,gy);
+      if(!supported(gx,gy,groundZ))return;
       float fade=(float)Math.exp(-age*13);
       if(age<.26f){
         dot(gx,gy,groundZ+.45f,range>550?2:1.6f,0xffb766,fade*scale,0);
@@ -506,7 +517,7 @@ class Show {
             if(sound.recorded)
               audioCue(at,launchDistance>650?FieldAudio.FAR:FieldAudio.POP,liftGain*.43f,FieldAudio.spread(liftPan,fx),1);
             else audioCue(at,audioProfile.lift,liftGain*audioProfile.liftGain,liftPan,rate*audioProfile.liftRate);
-            if(!sound.recorded&&GroundEffects.enabled(opt)&&launchDistance<650)
+            if(!sound.recorded&&GroundEffects.enabled(opt)&&launchDistance<650&&supported(gx,gy,groundZ))
               audioCue(at,12,liftGain*.13f,liftPan,.83f*rate);
           }
         }
@@ -527,10 +538,12 @@ class Show {
         // Reject launch paths behind the camera before drawing their sparks.
         if (-(m[2] * x + m[5] * y) + Math.max(0, -m[8] * z) < -65 && Math.hypot(x, y) > 100) return;
         int launchStep=quality==Quality.LOW&&distance>400?2:1;
+        boolean baseVisible=supported(launchX(-delay),launchY(-delay),groundZ);
         for (int i = 0; i < 85; i+=launchStep) {
           float q = t - i * .006f;
           if (q < -delay) break;
           float a=launchX(q),b=launchY(q),c=launchZ(q);
+          if(!baseVisible&&c-groundZ<6)break;
           float v = (1 - i / 85f);
           float fade=Math.min(1,Math.max(0,-t/.24f));
           // No stationary luminous anchor or pre-ignited burst. The faint
@@ -1021,8 +1034,10 @@ class Show {
     if(GroundShow.active(opt)){
       if(ground==null)ground=new GroundShow(this);
       ground.frame(t);
-      if(GroundShow.mode(opt)==GroundShow.ONLY)return finishFrame();
     }
+    if(GroundShow.mode(opt)==GroundShow.ORIGINAL&&GroundEffects.enabled(opt)){if(near==null)near=new NearLayer(this);near.frame(t);}
+    groundPoints=points.position()/8;groundSmoke=smokePoints.position()/8;
+    if(GroundShow.mode(opt)==GroundShow.ONLY)return finishFrame();
     if(mainArt!=null)mainArt.launch(this,t);
     if (t >= next) {
       int n = new int[] {1, 3, 6}[opt[1]];
@@ -1116,7 +1131,7 @@ class Show {
     }
     if(mainArt!=null)mainArtPoints=mainArt.draw(this,t);
     if(city!=null)city.lights(t);
-    if(GroundShow.mode(opt)==GroundShow.ORIGINAL&&GroundEffects.enabled(opt)){if(near==null)near=new NearLayer(this);near.frame(t);}
+
     for (Shell s : shells)
       if (!s.persistent && t >= s.time && t - s.time < s.life * 1.13f && s.visible()) {
         int step=s.design==null?Quality.starStep(quality,s.distance):1;

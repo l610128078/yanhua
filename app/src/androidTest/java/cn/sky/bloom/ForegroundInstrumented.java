@@ -94,6 +94,19 @@ final class ForegroundInstrumented {
         lens.draw(true,null,0,SystemClock.elapsedRealtimeNanos());int[] baseVideo=read(video);
         lens.draw(false,show,COORDS.length,0);compare(base,read(screen),true,"screen AUTO");
         lens.draw(true,show,COORDS.length,SystemClock.elapsedRealtimeNanos());compare(baseVideo,read(video),true,"second EGL target AUTO");
+        // Simulate a verified patch only under the first particle. Aerial
+        // particles still cannot draw through that patch or the adjacent wall.
+        for(int y=68;y<=92;y++)for(int x=30;x<=54;x++)
+          lens.active.pixels.put((y*N+x)*4+3,(byte)GroundPlane.FLOOR);
+        lens.uploaded=null;lens.groundSample=lens.active;
+        show.groundPoints=1;show.groundSmoke=1;
+        lens.draw(false,show,COORDS.length,0);
+        int[] mixed=read(screen);
+        require(delta(base[0],mixed[0])>45&&delta(base[1],mixed[1])<=7&&delta(base[3],mixed[3])>45,"ground and air screen");
+        lens.draw(true,show,COORDS.length,SystemClock.elapsedRealtimeNanos());
+        mixed=read(video);
+        require(delta(baseVideo[0],mixed[0])>45&&delta(baseVideo[1],mixed[1])<=7&&delta(baseVideo[3],mixed[3])>45,"ground and air encoder");
+        show.groundPoints=show.groundSmoke=0;
         opts[HorizonMask.KEY]=HorizonMask.OFF;lens.horizon(opts,pose,lens.fx,lens.fy,SystemClock.elapsedRealtimeNanos());
         lens.draw(false,show,COORDS.length,0);compare(base,read(screen),false,"screen OFF");
         opts[HorizonMask.KEY]=HorizonMask.AUTO;

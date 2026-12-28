@@ -31,20 +31,22 @@ class Lens {
   static final int MASK_SIZE=160;
   int matte,restore,transform;
   final float[] warp=new float[9];
-  SkyResult active,uploaded;
+  SkyResult active,uploaded,groundSample;
+  GroundPlane.View groundView;
   int skyFbo,skyTexture;
-  boolean maskDisabled;
+  long retryMaskAt;
   volatile int framingGeneration;
   long nextMask,lastSample;
   final ByteBuffer skyPixels=ByteBuffer.allocateDirect(MASK_SIZE*MASK_SIZE*4);
   final java.util.concurrent.ExecutorService skyWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
   static final class SkyResult {
-    final HorizonMask mask;final float[] pose;final float fx,fy;final long time;final int generation;
+    final float[] pose;final float fx,fy;final long time;final int generation;
     final ByteBuffer pixels;
-    SkyResult(HorizonMask mask,ByteBuffer pixels,float[] pose,float fx,float fy,long time,int generation){this.pixels=pixels;this.mask=mask;this.pose=pose;this.fx=fx;this.fy=fy;this.time=time;this.generation=generation;}
-    HorizonMask aligned(float[] r,float x,float y,long now){
-      return matches(r,x,y,now)?mask.project(pose,fx,fy,r,x,y):null;
-    }
+    GroundPlane floor,previous;
+    byte[] confidence;
+    float[] previousPose;
+    float previousX,previousY;
+    SkyResult(ByteBuffer pixels,float[] pose,float fx,float fy,long time,int generation){this.pixels=pixels;this.pose=pose;this.fx=fx;this.fy=fy;this.time=time;this.generation=generation;}
     boolean matches(float[] r,float x,float y,long now){
       if(now-time>1200000000L||Math.abs(x/fx-1)>.30f||Math.abs(y/fy-1)>.30f)return false;
       float d=0;for(int i=0;i<9;i++)d=Math.max(d,Math.abs(pose[i]-r[i]));return d<.22f;
@@ -147,21 +149,37 @@ class Lens {
             "attribute vec4 a;uniform mat4 m;varying vec2 uv;varying mediump vec2 screenXY;void"
                 + " main(){screenXY=a.xy;gl_Position=vec4(a.xy,0.,1.);uv=(m*vec4(a.zw,0.,1.)).xy;}",
             "#extension GL_OES_EGL_image_external : require\n"
-                + "precision mediump float;varying vec2 uv;uniform samplerExternalOES tex;uniform vec3 detail;uniform float opening,restore;uniform sampler2D matte;uniform mat3 warp;varying mediump vec2 screenXY;void"
-                + " main(){vec4 p=texture2D(tex,uv);float opacity=1.;"
+                + "precision mediump float;varying vec2 uv;uniform samplerExternalOES tex;uniform vec3 detail;uniform float opening,restore;uniform sampler2D matte;uniform mat3 warp;varying mediump vec2 screenXY;"
+                + " float gap(vec3 a,vec3 b){vec3 d=abs(a-b);return max(d.r,max(d.g,d.b));}"
+                + " void guide(vec2 at,vec3 rgb,inout float best,inout float alpha){"
+                + " vec4 v=texture2D(matte,at);float cost=gap(v.rgb,rgb)+.025;"
+                + " if(cost<best&&cost<.135){best=cost;alpha=v.a;}}"
+                + " void main(){vec4 p=texture2D(tex,uv);float opacity=1.;"
                 + " if(restore>0.){vec3 q=warp*vec3(screenXY,1.);vec2 st=q.xy/max(.001,q.z);"
                 + " if(q.z<=0.||max(abs(st.x),abs(st.y))>1.)discard;"
-                + " vec4 ref=texture2D(matte,.5+.5*st);"
+                + " vec2 pos=.5+.5*st;vec4 ref=texture2D(matte,pos);"
+                // Refine a moving silhouette against this frame. Only use a
+                // neighbour if its RGB match clearly beats the centre sample.
+                + " float initial=gap(ref.rgb,p.rgb);"
+                + " if(initial>.035){float best=initial;float a=ref.a;"
+                + " vec2 dx=vec2(1.25/160.0,0.);"
+                + " guide(pos+dx,p.rgb,best,a);guide(pos-dx,p.rgb,best,a);"
+                + " guide(pos+dx.yx,p.rgb,best,a);guide(pos-dx.yx,p.rgb,best,a);"
+                + " ref.a=mix(ref.a,a,smoothstep(.005,.07,initial-best));}"
                 + " float peak=max(ref.r,max(ref.g,ref.b));vec3 d=abs(p.rgb-ref.rgb);"
                 + " float tol=mix(.018,.095,smoothstep(.03,.65,peak));"
                 + " float stable=1.-smoothstep(tol,tol*2.+.012,max(d.r,max(d.g,d.b)));"
                 // Fully covered pixels must stay opaque even on textured walls
                 // and lit windows. Only soften the uncertain silhouette edge.
-                + " float core=smoothstep(.49,.76,ref.a);"
-                + " float edgeAlpha=smoothstep(.12,.55,ref.a)*stable;"
+                + " float core=smoothstep(.29,.70,ref.a);"
+                + " float edgeAlpha=smoothstep(.12,.59,ref.a)*(.55+.45*stable);"
                 + " float leaf=smoothstep(.036,.070,p.g-max(p.r,p.b));"
                 + " float twig=smoothstep(.13,.26,ref.g-p.g)*smoothstep(.24,.56,ref.g);"
-                + " opacity=restore*max(max(core,edgeAlpha),max(leaf,twig));"
+                + " opacity=max(max(core,edgeAlpha),max(leaf,twig));"
+                // Ground has alpha 180/255. Restore it over aerial particles,
+                // but leave it visible underneath the verified ground pass.
+                + " if(restore>1.5)opacity*=smoothstep(.74,.94,ref.a);"
+                + " else if(ref.a>.66)opacity=1.;"
                 + " if(opacity<.002)discard;}if(detail.z>0.){"
                 + " vec2 x=vec2(detail.x,0.),y=vec2(0.,detail.y);"
                 + " vec3 avg=.25*(texture2D(tex,uv+x).rgb+texture2D(tex,uv-x).rgb"
@@ -220,10 +238,11 @@ class Lens {
   }
 
   HorizonMask horizon(int[] options,float[] physical,float horizontal,float vertical,long now){
-    active=null;
+    active=null;groundSample=null;groundView=null;
     int mode=HorizonMask.mode(options);
-    if(mode==HorizonMask.OFF)return null;
-    if(mode==HorizonMask.MANUAL)return HorizonMask.manual(physical,horizontal,vertical,HorizonMask.offset(options));
+    boolean needGround=GroundShow.active(options)||GroundEffects.enabled(options);
+    HorizonMask manual=mode==HorizonMask.MANUAL?HorizonMask.manual(physical,horizontal,vertical,HorizonMask.offset(options)):null;
+    if(mode!=HorizonMask.AUTO&&!needGround)return manual;
     SkyResult old=skyResult;
     if(old!=null&&old.generation!=framingGeneration)old=null;
     boolean moving=false;
@@ -232,7 +251,7 @@ class Lens {
       for(int i=0;i<9;i++)motion=Math.max(motion,Math.abs(old.pose[i]-physical[i]));
       moving=motion>.035f;
     }
-    if(!maskDisabled&&!skyClosed&&!skyBusy&&(now>=nextMask||moving&&now-lastSample>=50000000L)){
+    if(now>=retryMaskAt&&!skyClosed&&!skyBusy&&(now>=nextMask||moving&&now-lastSample>=50000000L)){
       lastSample=now;
       int quality=Quality.level(options);
       nextMask=now+(quality==Quality.LOW?150000000L:quality==Quality.HIGH?66000000L:92000000L);
@@ -256,26 +275,59 @@ class Lens {
         final byte[] tiny=new byte[MASK_SIZE*MASK_SIZE*4];skyPixels.position(0);skyPixels.get(tiny);
         final float[] sampled=physical.clone();
         final int generation=framingGeneration;
-        final HorizonMask prior=old==null?null:old.aligned(physical,horizontal,vertical,now);
+        final SkyResult prior=old;
         skyBusy=true;
         skyWorker.execute(()->{
           try{
-            HorizonMask result=HorizonMask.analyze(tiny,MASK_SIZE,MASK_SIZE,sampled,horizontal,vertical,prior);
-            ByteBuffer pixels=Foreground.estimate(tiny,MASK_SIZE);
-            if(!skyClosed&&generation==framingGeneration)skyResult=new SkyResult(result,pixels,sampled,horizontal,vertical,now,generation);
+            ByteBuffer pixels=Foreground.estimate(tiny,MASK_SIZE,sampled[6]*Math.signum(horizontal),sampled[7]);
+            boolean related=prior!=null&&prior.pixels!=null&&now-prior.time<320000000L&&prior.matches(sampled,horizontal,vertical,now);
+            float[] alignment=new float[9];
+            if(related)Foreground.warp(alignment,prior.pose,prior.fx,prior.fy,sampled,horizontal,vertical);
+            byte[] confidence=pixels==null?null:Foreground.stabilize(pixels,MASK_SIZE,
+                related?prior.pixels:null,related?prior.confidence:null,alignment);
+            GroundPlane floor=needGround?GroundPlane.sample(tiny,pixels,MASK_SIZE,sampled,horizontal,vertical):null;
+            if(floor!=null)floor.mark(pixels);
+            // Bridge one missed sample without extending the old timestamp.
+            if(pixels==null&&related&&now-prior.time<215000000L){
+              // Drop station permissions immediately, even when keeping an
+              // aerial mask through a single inconclusive camera sample.
+              SkyResult held=new SkyResult(prior.pixels,prior.pose,prior.fx,prior.fy,prior.time,generation);
+              held.confidence=prior.confidence;
+              if(!skyClosed&&generation==framingGeneration)skyResult=held;
+              return;
+            }
+            SkyResult result=new SkyResult(pixels,sampled,horizontal,vertical,now,generation);
+            result.confidence=confidence;result.floor=floor;
+            if(floor!=null&&related&&prior.floor!=null){
+              result.previous=prior.floor;result.previousPose=prior.pose;
+              result.previousX=prior.fx;result.previousY=prior.fy;
+            }
+            if(!skyClosed&&generation==framingGeneration)skyResult=result;
           }catch(RuntimeException e){android.util.Log.w("Sky","Skyline estimate skipped",e);}
           finally{skyBusy=false;}
         });
-      }catch(RuntimeException e){maskDisabled=true;skyBusy=false;android.util.Log.w("Sky","Skyline sampling unavailable",e);}
+      }catch(RuntimeException e){
+        // Rebuild a failed sampling target instead of losing AUTO until restart.
+        retryMaskAt=now+500000000L;skyBusy=false;
+        if(skyFbo!=0)glDeleteFramebuffers(1,new int[]{skyFbo},0);
+        if(skyTexture!=0)glDeleteTextures(1,new int[]{skyTexture},0);
+        skyFbo=skyTexture=0;
+        android.util.Log.w("Sky","Skyline sampling will retry",e);
+      }
       finally{glBindFramebuffer(GL_FRAMEBUFFER,0);}
     }
     SkyResult latest=skyResult;
     if(latest!=null&&latest.pixels!=null&&latest.generation==framingGeneration&&now-latest.time<560000000L&&latest.matches(physical,horizontal,vertical,now)){
-      active=latest;
+      if(mode==HorizonMask.AUTO)active=latest;
       Foreground.warp(warp,latest.pose,latest.fx,latest.fy,physical,horizontal,vertical);
-      return null;
+      if(needGround&&latest.previous!=null&&now-latest.time<240000000L){
+        float[] priorWarp=new float[9];
+        Foreground.warp(priorWarp,latest.previousPose,latest.previousX,latest.previousY,physical,horizontal,vertical);
+        groundSample=latest;
+        groundView=new GroundPlane.View(latest.floor,warp,latest.previous,priorWarp);
+      }
     }
-    return latest==null||latest.generation!=framingGeneration?null:latest.aligned(physical,horizontal,vertical,now);
+    return manual;
   }
 
   Foreground.View foreground(){return active==null?null:new Foreground.View(active.pixels,MASK_SIZE,warp);}
@@ -313,48 +365,61 @@ class Lens {
     glUniformMatrix4fv(cameraMatrix, 1, false, matrix, 0);
     attr(cameraA, quad, 0, 4, 16);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-    if(show!=null&&show.smokeCount>0){
+    if(show!=null){
+      int gp=show.groundPoints,gs=show.groundSmoke;
+      if(n>gp||show.smokeCount>gs){
+        particles(show,gp,n-gp,gs,show.smokeCount-gs,false,video,w,h);
+        if(active!=null&&reveal>0)restoreCamera(active,false);
+      }
+      if(gp>0||gs>0){
+        particles(show,0,gp,0,gs,true,video,w,h);
+        if(groundSample!=null)restoreCamera(groundSample,true);
+      }
+    }
+    if (video) EGLExt.eglPresentationTimeANDROID(display, target, ns);
+    if (!eglSwapBuffers(display, target)) throw new RuntimeException("显示中断");
+  }
+
+  void particles(Show show,int first,int n,int smokeStart,int smoke,boolean ground,boolean video,int w,int h){
+    if(smoke>0){
       // Demo-only fade: preview has no second draw on an encoder surface.
-      if(brightness<1)for(int i=6;i<show.smokeCount*8;i+=8)
+      if(brightness<1)for(int i=6+smokeStart*8;i<(smokeStart+smoke)*8;i+=8)
         show.smokePoints.put(i,show.smokePoints.get(i)*brightness);
       glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
       glUseProgram(clouds);
-      clip(cloudLocations.clip,show.horizon,video,w,h);
+      clip(cloudLocations.clip,ground?null:show.horizon,video,w,h);
       glUniform1f(cloudLocations.w,w*.5f);
       attr(cloudLocations.a,show.smokePoints,0,3,32);
       attr(cloudLocations.rgb,show.smokePoints,3,3,32);
       attr(cloudLocations.delta,show.smokePoints,6,2,32);
-      glDrawArrays(GL_POINTS,0,show.smokeCount);
+      glDrawArrays(GL_POINTS,smokeStart,smoke);
     }
     if (n > 0) {
       glEnable(GL_BLEND);
       glBlendColor(0,0,0,brightness);
       glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE);
       glUseProgram(lights);
-      clip(lightLocations.clip,show.horizon,video,w,h);
+      clip(lightLocations.clip,ground?null:show.horizon,video,w,h);
       glUniform1f(lightLocations.w, w * .5f);
       attr(lightLocations.a, show.points, 0, 3, 32);
       attr(lightLocations.rgb, show.points, 3, 3, 32);
       attr(lightLocations.delta, show.points, 6, 2, 32);
-      glDrawArrays(GL_POINTS, 0, n);
+      glDrawArrays(GL_POINTS, first, n);
     }
-    // Composite the same camera frame back over all smoke, trails and glows.
-    // Both EGL targets use one frozen estimate for this frame.
-    if(active!=null&&show!=null&&reveal>0&&(n>0||show.smokeCount>0)){
+  }
+
+  void restoreCamera(SkyResult sample,boolean ground){
       glUseProgram(camera);
-      if(active!=uploaded){
+      if(sample!=uploaded){
         glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,matte);
-        glTexSubImage2D(GL_TEXTURE_2D,0,0,0,MASK_SIZE,MASK_SIZE,GL_RGBA,GL_UNSIGNED_BYTE,active.pixels);
-        glActiveTexture(GL_TEXTURE0);uploaded=active;
+        glTexSubImage2D(GL_TEXTURE_2D,0,0,0,MASK_SIZE,MASK_SIZE,GL_RGBA,GL_UNSIGNED_BYTE,sample.pixels);
+        glActiveTexture(GL_TEXTURE0);uploaded=sample;
       }
       glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
-      glUniformMatrix3fv(transform,1,false,warp,0);glUniform1f(restore,1);
+      glUniformMatrix3fv(transform,1,false,warp,0);glUniform1f(restore,ground?2:1);
       attr(cameraA,quad,0,4,16);glDrawArrays(GL_TRIANGLE_STRIP,0,4);
       glUniform1f(restore,0);
     }
-    if (video) EGLExt.eglPresentationTimeANDROID(display, target, ns);
-    if (!eglSwapBuffers(display, target)) throw new RuntimeException("显示中断");
-  }
 
   void detach() {
     current(screen);
