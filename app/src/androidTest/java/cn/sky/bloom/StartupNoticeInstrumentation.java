@@ -36,7 +36,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
   private volatile Probe probe;
   private int checks;
   private Context app;
-  private boolean recorderSyntheticOnly,sceneRecordingOnly;
+  private boolean recorderSyntheticOnly,sceneRecordingOnly,optPixelsOnly,strictActualOnly;
 
   static final class Probe implements Updates.Reader {
     final AtomicInteger calls=new AtomicInteger(), manifests=new AtomicInteger(), assets=new AtomicInteger();
@@ -77,6 +77,8 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     super.onCreate(args);
     recorderSyntheticOnly=args!=null&&"recorder".equals(args.getString("sky_gate"));
     sceneRecordingOnly=args!=null&&"scene".equals(args.getString("sky_gate"));
+    optPixelsOnly=args!=null&&"opt_pixels".equals(args.getString("sky_gate"));
+    strictActualOnly=args!=null&&"opt_strict_actual".equals(args.getString("sky_gate"));
     start();
   }
   @Override public Activity newActivity(ClassLoader loader,String className,Intent intent)
@@ -595,7 +597,22 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     }
   }
 
+  private void optPixels(){
+    Bundle report=new Bundle();
+    try{report.putString("stream",FlightTextureCopyInstrumentation.run());finish(Activity.RESULT_OK,report);}
+    catch(Throwable error){report.putString("stream","\nSKYBLOOM_FPV_COPY_PIXEL_EQUIVALENCE_FAIL "+android.util.Log.getStackTraceString(error)+"\n");finish(Activity.RESULT_CANCELED,report);}
+  }
+  private void strictActual(){
+    Bundle report=new Bundle();
+    try{
+      Context target=getTargetContext().getApplicationContext();
+      require(Quality.level(Options.load(target))==Quality.STANDARD&&Options.load(target)[6]==2,"fresh strict STANDARD qualification");
+      report.putString("stream",FlightActivityExportQa.run(this,target,this::stage));finish(Activity.RESULT_OK,report);
+    }catch(Throwable error){report.putString("stream","\nSKYBLOOM_P0_ACTUAL_ACTIVITY_EXPORT_QA_FAIL "+android.util.Log.getStackTraceString(error)+"\n");finish(Activity.RESULT_CANCELED,report);}
+  }
   @Override public void onStart(){
+    if(optPixelsOnly){optPixels();return;}
+    if(strictActualOnly){strictActual();return;}
     if(recorderSyntheticOnly){recorderSynthetic();return;}
     if(sceneRecordingOnly){sceneRecording();return;}
     Bundle report=new Bundle();

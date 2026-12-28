@@ -11,7 +11,7 @@ final class BaySky {
       +"void main(){ray=front+corner.x*rightDir+corner.y*upDir;gl_Position=vec4(corner,0.,1.);}";
   static final String FRAGMENT=
       "precision highp float; varying mediump vec3 ray; uniform vec3 eye,lightDir[4],tint[4];"
-      +"uniform float clockTime;"
+      +"uniform float clockTime;uniform int lightCount;"
       +"void main(){"
       +"vec3 d=normalize(ray);float edge=exp(-abs(d.z)*9.);"
       +"vec3 sky=vec3(.012,.021,.064)+vec3(.065,.087,.134)*edge;"
@@ -21,17 +21,17 @@ final class BaySky {
       +"   +.5*sin(dot(p,vec2(.42,3.7))-clockTime*2.6);"
       +" float glint=smoothstep(-.8,1.4,ripple);"
       +" sky=vec3(.008,.026,.059)+vec3(.032,.074,.12)*(edge+.24*glint);"
-      +" vec3 mirror=normalize(vec3(d.xy,-d.z+.05*ripple));"
-      +" for(int i=0;i<4;i++){"
+      +" if(lightCount>0){vec3 mirror=normalize(vec3(d.xy,-d.z+.05*ripple));"
+      +" for(int i=0;i<4;i++){if(i<lightCount){"
       +"   vec3 delta=mirror-lightDir[i];"
       +"   float spread=dot(delta.xy,delta.xy)*34.+delta.z*delta.z*6.;"
       +"   sky+=tint[i]*(.07+.76*glint)/(1.+spread*spread);"
-      +" }"
+      +" }}}"
       +"}gl_FragColor=vec4(sky,1.);}";
 
   private final FloatBuffer quad=ByteBuffer.allocateDirect(32).order(ByteOrder.nativeOrder()).asFloatBuffer();
   private final float[] directions=new float[12],colors=new float[12];
-  private final int program,corner,right,up,front,eye,lights,tint,clock;
+  private final int program,corner,right,up,front,eye,lights,tint,clock,lightCount;
 
   BaySky(){
     quad.put(new float[]{-1,-1,1,-1,-1,1,1,1}).rewind();
@@ -44,6 +44,7 @@ final class BaySky {
     lights=glGetUniformLocation(program,"lightDir[0]");
     tint=glGetUniformLocation(program,"tint[0]");
     clock=glGetUniformLocation(program,"clockTime");
+    lightCount=glGetUniformLocation(program,"lightCount");
   }
 
   void draw(Flight f){
@@ -73,6 +74,8 @@ final class BaySky {
       colors[j+2]=(h.col&255)*gain;
       j+=3;
     }
+    // colors was zero-filled; entries after j contribute exactly zero in the old shader.
+    glUniform1i(lightCount,j/3);
     glUniform3fv(lights,4,directions,0);
     glUniform3fv(tint,4,colors,0);
     Lens.drawQuad(corner,quad,2,8);
