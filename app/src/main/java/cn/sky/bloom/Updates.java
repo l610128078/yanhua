@@ -21,6 +21,13 @@ final class Updates {
   static boolean autoEnabled(Context a){
     return a.getSharedPreferences("updates",0).getBoolean(LaunchNotice.KEY,LaunchNotice.DEFAULT);
   }
+  static final String BETA_KEY="includeBetaUpdates";
+  static boolean betaEnabled(Context a){return a.getSharedPreferences("updates",0).getBoolean(BETA_KEY,false);}
+  static boolean allowedChannel(Context a,Release r){return r!=null&&(!r.beta()||betaEnabled(a));}
+  static boolean requireChannel(Activity a,Release r){
+    if(allowedChannel(a,r))return true;
+    toast(a,"测试版更新已关闭，请重新检查更新。");return false;
+  }
   static final AtomicBoolean manualCheck = new AtomicBoolean();
   static final String AUTHOR = "繁星所爱之人";
   static final String ACCOUNT = "l610128078";
@@ -57,7 +64,7 @@ final class Updates {
 
   static Release read(Context a) throws IOException {
     PublicKey key = trustedKey(a);
-    return UpdateNetwork.check(UpdateNetwork::openHttp, key, installed(a).getLongVersionCode());
+    return UpdateNetwork.checkLive(UpdateNetwork::openHttp, key, installed(a).getLongVersionCode(), betaEnabled(a));
   }
 
   interface Reader { Release read(Context application) throws IOException; }
@@ -72,7 +79,7 @@ final class Updates {
       Release result;
       try{result=reader.read(application);}catch(Exception ignored){result=null;}
       final Release r=result;
-      ui.post(()->notice.offer(r,installed(application).getLongVersionCode(),autoEnabled(application)));
+      ui.post(()->notice.offer(allowedChannel(application,r)?r:null,installed(application).getLongVersionCode(),autoEnabled(application)));
     },"SkyBloomStartupUpdate").start();
   }
 
@@ -108,14 +115,16 @@ final class Updates {
   }
 
   static void browserDownload(Activity a, Release r) {
+    if(!requireChannel(a,r))return;
     new AlertDialog.Builder(a).setTitle("用浏览器下载")
         .setMessage("可以选择官方地址或备用线路。浏览器下载的文件不会由本应用校验，请核对以下 SHA-256 后再安装。\n\n" + r.sha256)
         .setItems(new String[]{"GitHub 官方", "CDN 加速"}, (d, w) ->
-            open(a, w == 0 ? r.asset() : UpdateNetwork.cdn(UpdateNetwork.CDN[0], "v" + r.name, "downloads/" + r.apk())))
+            {if(requireChannel(a,r))open(a,w==0?r.asset():UpdateNetwork.cdn(UpdateNetwork.CDN[0],"v"+r.name,"downloads/"+r.apk()));})
         .setNegativeButton("取消", null).show();
   }
 
   static void install(Activity a, File file, Release r) {
+    if(!requireChannel(a,r))return;
     if (!a.getPackageManager().canRequestPackageInstalls()) {
       new AlertDialog.Builder(a).setTitle("允许安装应用更新")
           .setMessage("安装包已验证。请在系统设置中允许天幕烟花安装应用，然后回来点击直接下载，不用重新下载。")
@@ -136,6 +145,7 @@ final class Updates {
   }
 
   static void download(Activity a, Release r) {
+    if(!requireChannel(a,r))return;
     if (!downloading.compareAndSet(false, true)) { toast(a, "正在下载更新"); return; }
     AtomicBoolean cancel = new AtomicBoolean();
     ProgressDialog dialog = new ProgressDialog(a);
@@ -154,7 +164,7 @@ final class Updates {
       try {
         PublicKey key = trustedKey(a);
         long installed = installed(a).getLongVersionCode();
-        if (!r.authentic(key) || !r.newer(installed)) throw new IOException("Untrusted manifest");
+        if (!allowedChannel(a,r) || !r.authentic(key) || !r.newer(installed)) throw new IOException("Untrusted manifest");
         if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Storage unavailable");
         if (verified.exists()) {
           try { verifyArchive(a, verified, r); route = "已校验的本地安装包"; }
@@ -167,8 +177,8 @@ final class Updates {
                 dialog.setMessage(source + " · " + (bytes / 1024) + " KB，失败自动切换");
                 dialog.setIndeterminate(total <= 0);
                 if (total > 0) { dialog.setMax(100); dialog.setProgress((int)Math.min(100, bytes * 100 / total)); }
-              }), () -> cancel.get() || a.isFinishing() || a.isDestroyed());
-          if (cancel.get() || a.isFinishing() || a.isDestroyed()) throw new InterruptedIOException();
+              }), () -> cancel.get() || !allowedChannel(a,r) || a.isFinishing() || a.isDestroyed());
+          if (cancel.get() || !allowedChannel(a,r) || a.isFinishing() || a.isDestroyed()) throw new InterruptedIOException();
           verifyArchive(a, part, r);
           if (!part.renameTo(verified)) throw new IOException("Cannot save verified APK");
         }
@@ -178,6 +188,7 @@ final class Updates {
       a.runOnUiThread(() -> {
         if (a.isFinishing() || a.isDestroyed()) return;
         dialog.dismiss();
+        if(!requireChannel(a,r))return;
         if (cancel.get()) { toast(a, "已取消更新下载"); return; }
         if (source == null) {
           new AlertDialog.Builder(a).setTitle("下载或安全校验失败")
@@ -250,11 +261,12 @@ final class Updates {
   }
 
   static void details(Activity a,Release r){
+    if(!requireChannel(a,r))return;
     PackageInfo local=installed(a);
     boolean newer=r.newer(local.getLongVersionCode());
     AlertDialog.Builder box = new AlertDialog.Builder(a);
     if (newer) {
-      box.setTitle("发现新版本 v" + r.name)
+      box.setTitle((r.beta()?"发现测试版 v":"发现新版本 v") + r.name)
           .setMessage(
               "当前 v"
                   + local.versionName
@@ -262,12 +274,13 @@ final class Updates {
                   + r.name
                   + "\n\n本次更新\n"
                   + r.notes
+                  + (r.beta()?"\n\n这是测试版，可能不稳定。关闭测试版更新不会自动降级，之后可等待版本号更高的正式版。":"")
                   + "\n\n点击直接下载即可自动选择可用线路，验证安装包后由系统提示安装。")
           .setPositiveButton("直接下载", (d, w) -> download(a, r))
           .setNeutralButton("浏览器下载", (d, w) -> browserDownload(a, r))
           .setNegativeButton("稍后", null);
     } else {
-      box.setTitle("已是最新版本 v" + local.versionName)
+      box.setTitle((r.code==local.getLongVersionCode()?"已是最新版本 v":"暂无可更新版本 · 当前 v") + local.versionName)
           .setMessage(
               r.code == local.getLongVersionCode()
                   ? "本次更新\n" + r.notes

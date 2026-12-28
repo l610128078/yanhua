@@ -20,16 +20,18 @@ public class Main extends Activity implements SurfaceHolder.Callback {
   UpdateStrip strip;
   void showUpdateIfIdle(){
     if(strip==null)return;
+    if(!Updates.betaEnabled(this)&&updates.discardBeta())strip.dismiss();
     boolean idle=resumed&&hasWindowFocus()&&!recording&&!calibrating&&!busy
         &&(shutter.isEnabled()||session==null&&!requesting||cameraFailed);
     Release r=updates.show(Updates.autoEnabled(this),idle,SystemClock.uptimeMillis());
-    if(r!=null)strip.display("发现新版本 v"+r.name);
+    if(r!=null)strip.display((r.beta()?"发现测试版 v":"发现新版本 v")+r.name);
   }
   void dismissUpdate(){
     updates.dismiss();
     if(strip!=null)strip.dismiss();
   }
   void acceptUpdate(){
+    if(!Updates.betaEnabled(this))updates.discardBeta();
     Release r=updates.accept(Updates.autoEnabled(this),SystemClock.uptimeMillis());
     strip.dismiss();
     if(r!=null&&resumed&&hasWindowFocus()&&!recording&&!busy&&!calibrating)

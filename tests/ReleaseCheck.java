@@ -14,7 +14,7 @@ class ReleaseCheck {
     java.util.regex.Matcher m=java.util.regex.Pattern.compile("versionCode\\s+(\\d+)").matcher(gradle);
     if(!m.find())throw new AssertionError("missing build version");
     int build=Integer.parseInt(m.group(1));
-    if (build<r.code || build==r.code&&!gradle.contains("versionName \"" + r.name + "\"")
+    if (r.beta() || build<r.code || build==r.code&&!gradle.contains("versionName \"" + r.name + "\"")
         || !Files.isRegularFile(Paths.get("downloads", r.apk()))
         || !r.newer(r.code - 1)
         || r.newer(r.code)

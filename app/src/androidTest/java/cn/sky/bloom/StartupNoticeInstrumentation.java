@@ -41,27 +41,31 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     final AtomicInteger completed=new AtomicInteger();
     final CountDownLatch gate;
     final KeyPair key;
-    final byte[] signed;
-    Probe(boolean blocked) throws Exception {
+    final byte[] signed;final boolean beta;
+    Probe(boolean blocked)throws Exception{this(blocked,false);}
+    Probe(boolean blocked,boolean beta) throws Exception {
+      this.beta=beta;
       gate=new CountDownLatch(blocked?1:0);
       KeyPairGenerator generator=KeyPairGenerator.getInstance("RSA");
       generator.initialize(2048);key=generator.generateKeyPair();
       String sha=Release.digest("fixture only, no APK".getBytes(StandardCharsets.UTF_8));
-      String properties="versionCode=47\nversionName=1.14.14\nnotes=仅限隔离验收\nsha256="+sha+"\n";
+      String properties="versionCode=49\nversionName="+(beta?"1.14.99-beta.1":"1.14.99")+"\nnotes=仅限隔离验收\nsha256="+sha+"\n";
       Release unsigned=new Release(properties);
       Signature signer=Signature.getInstance("SHA256withRSA");
       signer.initSign(key.getPrivate());signer.update(unsigned.signingBytes());
       signed=(properties+"signature="+Base64.getEncoder().encodeToString(signer.sign())+"\n").getBytes(StandardCharsets.UTF_8);
     }
     @Override public Release read(Context context) throws IOException {
+      boolean betaAtStart=Updates.betaEnabled(context);
       calls.incrementAndGet();
       try{
         if(!gate.await(90,TimeUnit.SECONDS))throw new IOException("Fixture not released");
         Release r=UpdateNetwork.check((route,isManifest)->{
           if(!isManifest){assets.incrementAndGet();throw new IOException("No APK during notice check");}
           manifests.incrementAndGet();
+          if(route.beta!=beta)throw new IOException("No fixture for this channel");
           return new UpdateNetwork.Response(new ByteArrayInputStream(signed),signed.length,()->{});
-        },key.getPublic(),Updates.installed(context).getLongVersionCode());
+        },key.getPublic(),Updates.installed(context).getLongVersionCode(),betaAtStart);
         completed.incrementAndGet();return r;
       }catch(InterruptedException e){Thread.currentThread().interrupt();throw new IOException(e);}
     }
@@ -226,14 +230,30 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     await(()->!GiantShow.active(Options.load(o)),8000,"Return ordinary mode");
     int[] after=Options.load(o);for(int k=0;k<GiantShow.KEY;k++)require(before[k]==after[k],"Giant overwrote ordinary setting "+k);
   }
+  private View findTextView(View v,String name){
+    if(v instanceof android.widget.TextView&&((android.widget.TextView)v).getText().toString().equals(name))return v;
+    if(v instanceof android.view.ViewGroup){
+      android.view.ViewGroup g=(android.view.ViewGroup)v;
+      for(int i=0;i<g.getChildCount();i++){View found=findTextView(g.getChildAt(i),name);if(found!=null)return found;}
+    }
+    return null;
+  }
+  private void scrollAboutTo(Options o,String name){
+    runOnMainSync(()->{
+      View item=findTextView(o.settingsPages[SettingSections.ABOUT],name);
+      require(item!=null,"Missing setting "+name);
+      item.requestRectangleOnScreen(new android.graphics.Rect(0,0,item.getWidth(),item.getHeight()),true);
+    });
+  }
   private void history(Options o)throws Exception{
     runOnMainSync(()->o.openSettingsPage(SettingSections.ABOUT,0));
-    click("本次更新日志");
-    await(()->windowText("当前安装版本 v1.14.13")&&windowText("三羊开泰"),8000,"Current actual version notes absent");
+    scrollAboutTo(o,"本次更新日志");click("本次更新日志");
+    await(()->windowText("当前安装版本 v"+Updates.installed(app).versionName)&&windowText("测试版"),8000,"Current actual version notes absent");
     click("‹ 返回");
-    click("历史版本更新日志");
-    await(()->windowText("v1.14.12"),8000,"Prior version is not first visible");
-    actionOnDescription("v1.14.12，展开更新内容",AccessibilityNodeInfo.ACTION_CLICK);
+    scrollAboutTo(o,"历史版本更新日志");click("历史版本更新日志");
+    String prior=Updates.installed(app).getLongVersionCode()==47?"v1.14.13":"v1.14.14";
+    await(()->windowText(prior),8000,"Prior version is not first visible");
+    actionOnDescription(prior+"，展开更新内容",AccessibilityNodeInfo.ACTION_CLICK);
     await(()->windowText("三羊开泰"),8000,"Previous release must expand");
     await(()->enterText(getUiAutomation().getRootInActiveWindow(),"v1.14.3"),8000,"Cannot filter history");
     await(()->windowText("共 1 个历史版本")&&windowText("v1.14.3"),8000,"Exact version filter");
@@ -242,7 +262,8 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     click("‹ 返回");
     try(java.io.InputStreamReader reader=new java.io.InputStreamReader(app.getAssets().open(ReleaseHistory.ASSET),StandardCharsets.UTF_8)){
       java.util.List<ReleaseHistory.Entry> records=ReleaseHistory.read(reader);
-      require(ReleaseHistory.current(records,46)!=null&&ReleaseHistory.previous(records,46).get(0).code==45&&records.get(records.size()-1).code==1,"Packaged full history through 1.0");
+      long current=Updates.installed(app).getLongVersionCode();
+      require(ReleaseHistory.current(records,current)!=null&&ReleaseHistory.previous(records,current).get(0).code==current-1&&records.get(records.size()-1).code==1,"Packaged full history through 1.0");
     }
   }
   private boolean enterText(AccessibilityNodeInfo n,String value){
@@ -411,12 +432,13 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     try{
       app=getTargetContext().getApplicationContext();
       require("cn.sky.bloom".equals(app.getPackageName()),"Expected normal application id, not review APK");
-      require(Updates.installed(app).getLongVersionCode()==46,"Expected candidate version 46");
+      require(Updates.installed(app).getLongVersionCode()==47,"Expected candidate version 47");
       // Isolate the update flow from the separate first-run show. This is
       // an existing local preference in a disposable emulator install.
       require(app.getSharedPreferences("show",0).edit().putBoolean(Opening.SEEN,true)
           .putBoolean(Opening.REPLAY,false).commit(),"Disable first-run demo for this fixture");
-      require(app.getSharedPreferences("updates",0).edit().remove(LaunchNotice.KEY).commit(),"Reset preference");
+      require(app.getSharedPreferences("updates",0).edit().remove(LaunchNotice.KEY).remove(Updates.BETA_KEY).commit(),"Reset preference");
+      require(!Updates.betaEnabled(app),"Beta update default must be off");
       Probe first=new Probe(true);
       Main initial=launch(first);
       await(()->first.calls.get()==1,10000,"Default-enabled startup did not read");
@@ -435,7 +457,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
       require(ui(()->recreated.strip.shownAt>=0&&recreated.strip.hiddenAt>=0),"Missing actual banner transition");
       long elapsed=recreated.strip.hiddenAt-recreated.strip.shownAt;
       require(elapsed>=5000&&elapsed<=6300,"Banner duration out of bounds: "+elapsed);
-      require(first.calls.get()==1&&first.manifests.get()==1&&first.completed.get()==1,"Expected single authenticated response");
+      require(first.calls.get()==1&&first.manifests.get()==UpdateNetwork.checks().length&&first.completed.get()==1,"Expected all stable routes in one check, no beta requests");
       noDownload(first,"timeout");
       pass("newer signed response, ~5-second dismissal with no download");
       runOnMainSync(recreated::recreate);
@@ -471,10 +493,16 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
       Options settings=options;
       runOnMainSync(()->Updates.check(settings,true,disabled));
       await(()->windowText("直接下载"),10000,"Manual check blocked by startup opt-out");
-      require(disabled.calls.get()==1&&disabled.manifests.get()==1,"Manual check did not read exactly once");
+      require(disabled.calls.get()==1&&disabled.manifests.get()==UpdateNetwork.checks().length,"Manual check did not read exactly once");
       noDownload(disabled,"manual check details");
       pass("manual checking still works while startup is disabled");
       sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+      runOnMainSync(()->settings.openSettingsPage(SettingSections.ABOUT,0));
+      require(!Updates.betaEnabled(app),"Beta initially off");
+      scrollAboutTo(settings,"接收测试版更新");click("接收测试版更新");
+      await(()->Updates.betaEnabled(app),5000,"Beta checkbox did not persist on");
+      click("接收测试版更新");
+      await(()->!Updates.betaEnabled(app),5000,"Beta checkbox did not persist off");
       runOnMainSync(settings::finish);
       await(()->focused(off),15000,"Return from settings failed");
       finishMain(off);
@@ -497,9 +525,22 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
       pass("recording-state suppression and idle retry without automatic download");
       finishMain(rec);
       require(checks==7,"Expected seven independent checks");
+      // Real retained startup callback: turn off the channel while the
+      // fixture request is in flight; the signed beta result must be discarded.
+      require(app.getSharedPreferences("updates",0).edit().putBoolean(Updates.BETA_KEY,true).commit(),"Enable beta");
+      Probe lateBeta=new Probe(true,true);Main betaMain=launch(lateBeta);
+      await(()->lateBeta.calls.get()==1,10000,"Beta startup did not begin");
+      require(app.getSharedPreferences("updates",0).edit().putBoolean(Updates.BETA_KEY,false).commit(),"Disable beta before callback");
+      lateBeta.gate.countDown();
+      await(()->lateBeta.completed.get()==1,10000,"Beta result did not complete");
+      SystemClock.sleep(500);
+      require(!visible(betaMain)&&lateBeta.manifests.get()==UpdateNetwork.checks(true).length,
+          "Opt-out during request allowed test update notice");
+      noDownload(lateBeta,"beta disabled during request");
+      finishMain(betaMain);
       stage("artLibrary"); artLibrary();
       stage("ForegroundInstrumented.run"); ForegroundInstrumented.run();
-      report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_PASS "+checks+"/7\nSKYBLOOM_ART_LIBRARY_INSTRUMENTED_PASS legacy migration, append text/image, per-entry duration, unique main roles, coexistence, disable/pause/enable and reopen\nSKYBLOOM_FOREGROUND_INSTRUMENTED_PASS synthetic camera, actual GLES screen and second EGL output, day/night, holes, OFF and framing invalidation\nSKYBLOOM_HISTORY_GRID_INSTRUMENTED_PASS offline current/previous logs, grid tap/long press/settings, manual crop preview\nSKYBLOOM_ART_GRID_ALIGNMENT_PASS two widths, 1.5x text, main/pause/unselected, title/status/buttons\nSKYBLOOM_ASCENT_GLES_PASS distant precursor drawn on screen and second EGL target\nSKYBLOOM_TRAIL_SETTINGS_PASS five independently selectable/persisted controls\nSKYBLOOM_GIANT_SETTINGS_PASS long press preview, choose single mode, scale, return ordinary settings\nSKYBLOOM_GIANT_GLES_PASS single giant bloom in screen and second EGL target\n");
+      report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_PASS "+checks+"/7\nSKYBLOOM_BETA_CHANNEL_INSTRUMENTED_PASS default off, switch persistence, discarded signed beta after opt-out\nSKYBLOOM_ART_LIBRARY_INSTRUMENTED_PASS legacy migration, append text/image, per-entry duration, unique main roles, coexistence, disable/pause/enable and reopen\nSKYBLOOM_FOREGROUND_INSTRUMENTED_PASS synthetic camera, actual GLES screen and second EGL output, day/night, holes, OFF and framing invalidation\nSKYBLOOM_HISTORY_GRID_INSTRUMENTED_PASS offline current/previous logs, grid tap/long press/settings, manual crop preview\nSKYBLOOM_ART_GRID_ALIGNMENT_PASS two widths, 1.5x text, main/pause/unselected, title/status/buttons\nSKYBLOOM_ASCENT_GLES_PASS distant precursor drawn on screen and second EGL target\nSKYBLOOM_TRAIL_SETTINGS_PASS five independently selectable/persisted controls\nSKYBLOOM_GIANT_SETTINGS_PASS long press preview, choose single mode, scale, return ordinary settings\nSKYBLOOM_GIANT_GLES_PASS single giant bloom in screen and second EGL target\n");
       finish(Activity.RESULT_OK,report);
     }catch(Throwable error){
       report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_FAIL "+android.util.Log.getStackTraceString(error)+"\n");
