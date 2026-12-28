@@ -10,7 +10,8 @@ class Show {
       ByteBuffer.allocateDirect(70000 * 32).order(ByteOrder.nativeOrder()).asFloatBuffer();
   final FloatBuffer smokePoints=ByteBuffer.allocateDirect(4096*32).order(ByteOrder.nativeOrder()).asFloatBuffer();
   int smokeCount,groundPoints,groundSmoke;
-  boolean liveCamera;
+  boolean liveCamera,flight;
+  float flightAltitude;
   GroundPlane.View groundView;
 
   boolean supported(float x,float y,float z){
@@ -228,6 +229,8 @@ class Show {
     }
     float depth = -(m[2] * x + m[5] * y + m[8] * z);
     if (depth < 5) return;
+    if(flight&&z< -flightAltitude)return;
+    if(flight)power*=Math.min(1,(depth-5)/15);
     float a = fx * (m[0] * x + m[3] * y + m[6] * z) / depth,
         b = fy * (m[1] * x + m[4] * y + m[7] * z) / depth;
     float r = size * Math.abs(fx) / depth;
@@ -431,6 +434,7 @@ class Show {
     }
 
     boolean visible() {
+      if(flight)return true; // The eye can be inside a burst. Clip individual sparks instead.
       float depth = -(m[2] * x + m[5] * y + m[8] * z);
       float angle = viewHalfAngle()+angularMargin;
       if(visibilityAngle!=angle){

@@ -47,7 +47,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
   TextView status, settings, shutter, openingHint;
   boolean resumed, busy, requesting, recording;
   long started;
-  TextView zoomLabel, viewModeLabel,positionLabel;
+  TextView zoomLabel, viewModeLabel,positionLabel,flightLabel;
   View calibrationOverlay;
   volatile boolean calibrating;
   volatile HorizonMask calibrationPlane;
@@ -197,6 +197,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 
     placeBottomFixed(zoomLabel,dock.chipWidth,dock.chipHeight,dock.left,dock.chipBottom);
     placeBottomFixed(viewModeLabel,dock.chipWidth,dock.chipHeight,dock.right,dock.chipBottom);
+    placeBottomFixed(flightLabel,dock.chipWidth,dock.chipHeight,dock.left,dock.chipBottom+dock.chipHeight+3);
     placeBottomFixed(positionLabel,dock.chipWidth,dock.chipHeight,dock.right,dock.chipBottom+dock.chipHeight+3);
     placeBottomFixed(shutter,dock.shutterSize,dock.shutterSize,dock.shutterLeft,dock.shutterBottom);
     shutter.setPadding(dp(8),dp(10),dp(8),dp(10));
@@ -314,6 +315,11 @@ public class Main extends Activity implements SurfaceHolder.Callback {
           }
           return true;
         });
+    flightLabel=chip(root,"穿越机",Gravity.BOTTOM|Gravity.LEFT,0,44);
+    compactControl(flightLabel);
+    flightLabel.setOnClickListener(v->{
+      if(!busy&&!recording&&!calibrating)startActivity(new Intent(this,FlightActivity.class));
+    });
     settings = chip(root, "设置", Gravity.TOP | Gravity.RIGHT, 0, 44);
     viewModeLabel=chip(root,"手机⇄",Gravity.BOTTOM|Gravity.RIGHT,0,44);
     compactControl(viewModeLabel);
@@ -399,6 +405,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
     if(!on)hideOpeningGuide();
     Orientation.apply(this, on);
     settings.setVisibility(on ? 4 : 0);
+    flightLabel.setVisibility(on?View.INVISIBLE:View.VISIBLE);
     if(positionLabel!=null){positionLabel.setVisibility(on?4:0);positionLabel.setEnabled(!on&&!busy);}
     overlayProminence(on);
     shutter.setTextColor(on ? -1 : 0xff221623);
