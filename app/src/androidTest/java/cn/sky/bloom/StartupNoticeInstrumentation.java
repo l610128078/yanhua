@@ -225,7 +225,9 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
             require(a.detail.getTop()==b.detail.getTop()&&a.detail.getBottom()==b.detail.getBottom(),"Status rows differ");
             require(a.settings.getTop()==b.settings.getTop()&&a.settings.getBottom()==b.settings.getBottom(),"Settings buttons are not aligned");
             require(a.settings.getHeight()>=o.dp(48)&&b.settings.getHeight()>=o.dp(48),"Settings touch target shrank");
-            require(a.detail.getHeight()>=a.detail.getLayout().getHeight()&&b.detail.getHeight()>=b.detail.getLayout().getHeight(),"Status content clipped");
+            require(a.detail.getHeight()>=a.detail.getLayout().getHeight()+a.detail.getCompoundPaddingTop()+a.detail.getCompoundPaddingBottom()
+                &&b.detail.getHeight()>=b.detail.getLayout().getHeight()+b.detail.getCompoundPaddingTop()+b.detail.getCompoundPaddingBottom(),
+                "Status content clipped width="+width+" scale="+scale+" state="+state+" a="+a.detail.getHeight()+"/"+a.detail.getLayout().getHeight()+" b="+b.detail.getHeight()+"/"+b.detail.getLayout().getHeight());
           }
         }
       }

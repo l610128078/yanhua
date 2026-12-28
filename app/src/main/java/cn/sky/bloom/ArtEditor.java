@@ -135,7 +135,12 @@ final class ArtEditor {
     final ArrayList<Tile> cells=new ArrayList<>();
     TileRow(){super(ArtEditor.this.host);setBaselineAligned(false);}
     void addTile(Tile tile){cells.add(tile);addView(tile.view,tileParams());}
+    int naturalSize(int mode,int offered){return mode==MeasureSpec.UNSPECIFIED?host.getResources().getDisplayMetrics().widthPixels:offered;}
     @Override protected void onMeasure(int widthSpec,int heightSpec){
+      int width=naturalSize(MeasureSpec.getMode(widthSpec),MeasureSpec.getSize(widthSpec));
+      int count=getChildCount(), space=width-getPaddingLeft()-getPaddingRight();
+      for(int i=0;i<count;i++){LinearLayout.LayoutParams p=(LinearLayout.LayoutParams)getChildAt(i).getLayoutParams();space-=p.leftMargin+p.rightMargin;}
+      space=Math.max(0,space);
       for(Tile cell:cells){
         for(TextView field:new TextView[]{cell.title,cell.detail,cell.settings}){
           field.getLayoutParams().height=ViewGroup.LayoutParams.WRAP_CONTENT;
@@ -143,8 +148,14 @@ final class ArtEditor {
         }
         cell.view.forceLayout();
       }
-      super.onMeasure(widthSpec,heightSpec);
       int titleHeight=0,detailHeight=0,settingsHeight=0;
+      // Assign column widths before the text measures; weight-based LinearLayout
+      // can otherwise first measure text at the wrong width or old row height.
+      for(int i=0;i<count;i++){
+        View child=getChildAt(i);
+        int column=space*(i+1)/count-space*i/count;
+        child.measure(MeasureSpec.makeMeasureSpec(column,MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(0,MeasureSpec.UNSPECIFIED));
+      }
       for(Tile cell:cells){
         titleHeight=Math.max(titleHeight,cell.title.getMeasuredHeight());
         detailHeight=Math.max(detailHeight,cell.detail.getMeasuredHeight());
@@ -157,7 +168,27 @@ final class ArtEditor {
         cell.title.forceLayout();cell.detail.forceLayout();cell.settings.forceLayout();
         cell.view.forceLayout();
       }
-      super.onMeasure(widthSpec,heightSpec);
+      int height=0;
+      for(int i=0;i<count;i++){
+        View child=getChildAt(i);
+        int column=space*(i+1)/count-space*i/count;
+        child.measure(MeasureSpec.makeMeasureSpec(column,MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(0,MeasureSpec.UNSPECIFIED));
+        LinearLayout.LayoutParams p=(LinearLayout.LayoutParams)child.getLayoutParams();
+        height=Math.max(height,p.topMargin+child.getMeasuredHeight()+p.bottomMargin);
+      }
+      setMeasuredDimension(resolveSize(width,widthSpec),resolveSize(height+getPaddingTop()+getPaddingBottom(),heightSpec));
+    }
+    @Override protected void onLayout(boolean changed,int l,int t,int r,int b){
+      boolean rtl=getLayoutDirection()==View.LAYOUT_DIRECTION_RTL;
+      int x=rtl?r-l-getPaddingRight():getPaddingLeft();
+      for(int i=0;i<getChildCount();i++){
+        View child=getChildAt(i);
+        LinearLayout.LayoutParams p=(LinearLayout.LayoutParams)child.getLayoutParams();
+        int w=child.getMeasuredWidth(),y=getPaddingTop()+p.topMargin;
+        int left=rtl?x-p.rightMargin-w:x+p.leftMargin;
+        child.layout(left,y,left+w,y+child.getMeasuredHeight());
+        x+=rtl?-(p.leftMargin+w+p.rightMargin):p.leftMargin+w+p.rightMargin;
+      }
     }
   }
   TileRow tileRow(){return new TileRow();}
