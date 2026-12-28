@@ -44,8 +44,8 @@ final class NearLayer {
         float distance=(float)Math.sqrt(x*x+y*y+z*z);
         float pan=(s.m[0]*x+s.m[3]*y+s.m[6]*z)/Math.max(1,distance);
         float gain=s.volume*.24f*Math.min(1,(float)Math.sqrt(90/Math.max(1,distance)));
-        s.audioCue(AudioTiming.at(s.opt,now,distance),kind==0?8:kind==1?18:0,gain,pan,.96f+phase*.13f);
-        s.audioCue(AudioTiming.at(s.opt,now+.13f,distance),21,gain*.44f,pan,1.04f);
+        s.audioCue(AudioTiming.at(s.opt,now,distance),Mix.field(s.opt)?(kind==1?FieldAudio.SPRAY:FieldAudio.POP):kind==0?8:kind==1?18:0,gain,Mix.field(s.opt)?FieldAudio.spread(pan,s.fx):pan,.96f+phase*.13f);
+        if(!Mix.field(s.opt))s.audioCue(AudioTiming.at(s.opt,now+.13f,distance),21,gain*.44f,pan,1.04f);
       }
       float fade=(float)Math.exp(-age*10f);
       if(age<.35f){

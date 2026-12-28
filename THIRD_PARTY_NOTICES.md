@@ -8,3 +8,17 @@
 - **参考烟花秀：** 仅作为视觉参考，应用内预设是实时原创效果，不包含原始演出视频或音乐。视频权利归其各自权利人。
 
 源码的许可为 [PolyForm Noncommercial 1.0.0](LICENSE)，原创文档与原创演示素材为 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)，以上第三方内容除外。
+
+真实声音 · 视频原声片段（截取并转为 44.1 kHz 单声道）
+
+kamakura.bin · CC0
+https://commons.wikimedia.org/wiki/File:Kamakura_underwater_fireworks_2.webm
+
+field-extra.bin · 以下录音片段按 CC BY-SA 4.0 共享，独立于应用代码授权。分享带这些声音的视频时请保留署名、来源和许可说明，改编须遵循相同许可。
+https://creativecommons.org/licenses/by-sa/4.0/
+
+EEIM · Fireworks happy new year.
+https://commons.wikimedia.org/wiki/File:Fireworks_happy_new_year..webm
+
+Almanta · New year 2023 fire crackers and fireworks
+https://commons.wikimedia.org/wiki/File:New_year_2023_fire_crackers_and_fireworks.webm

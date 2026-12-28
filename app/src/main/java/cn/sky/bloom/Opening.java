@@ -236,6 +236,15 @@ final class Opening {
   int frame(float now,float[] pose,float fx,float fy,HorizonMask mask){
     float t=now-burst;
     aspect=Math.abs(fy/fx);unit=Math.min(1,1/aspect);
+    // No separately recorded fuse or whistle: leave these silent in field mode.
+    if(Mix.field(s.opt)){
+      lit=true;
+      if(now>=FUSE&&!lifted){
+        lifted=true;
+        if(first!=null)cue(now,FieldAudio.POP,.68f,0,1);
+      }
+      ticks=99;
+    }
     if(!lit){
       lit=true;
       cue(now,18,.49f,-.19f,.82f);

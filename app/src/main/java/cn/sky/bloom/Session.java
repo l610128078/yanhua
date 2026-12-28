@@ -47,7 +47,7 @@ class Session implements SensorEventListener {
     android.content.SharedPreferences prefs=ui.getSharedPreferences("show",0);
     if(!Opening.autoPlay(prefs.getBoolean(Opening.SEEN,false),prefs.getBoolean(Opening.REPLAY,false)))return false;
     try{
-      demo=new Sound(ui);
+      demo=new Sound(ui,settings);
       demo.prepare();
       demoWaitUntil=SystemClock.elapsedRealtimeNanos()+250000000L;
       demonstrating=true;
@@ -551,7 +551,7 @@ class Session implements SensorEventListener {
           }
           try {
             applyScreenSize();
-            movie = new Movie(ui, lens.vw, lens.vh, settings[Presets.MIC]==1);
+            movie = new Movie(ui, lens.vw, lens.vh, settings);
             lens.record = lens.window(movie.surface);
             start=videoStart=0;
             waitingForVideo=!Opening.writeFrame(settings,0);

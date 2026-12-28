@@ -400,6 +400,14 @@ class Show {
     void scheduleCues(float visual,int from,int to,float gain,float pan){
       if(from>=to)return;
       float anchor=AudioTiming.at(opt,visual,distance);
+      if(sound.recorded){
+        int family=FieldAudio.report(type,from>0,distance);
+        float side=FieldAudio.spread(pan,fx);
+        audioCue(anchor,family,gain*(from>0&&type!=23?.69f:1),side,1);
+        if(type==20&&from==0&&distance<850)
+          audioCue(anchor+audioProfile.burst[1].delay,FieldAudio.ROLL,gain*.42f,side,1);
+        return;
+      }
       float firstDelay=audioProfile.burst[from].delay;
       for(int ix=from;ix<to;ix++){
         FlowerAudio.Cue cue=audioProfile.burst[ix];
@@ -425,6 +433,7 @@ class Show {
                 * (coverage >= 3 ? .68f : opt[1] == 2 ? .74f : .91f);
         if (field > 0) gain *= scale * transmission * (coverage >= 3 ? .78f : .86f);
         if(density>=4)gain*=density==5?.69f:.83f;
+        if(sound.recorded)gain*=(float)Math.sqrt(600/(500+distance));
 
         // Anchor to the frame that actually shows the transition, including
         // irregular camera frames. Schedule the whole cue group immediately;
@@ -438,8 +447,10 @@ class Show {
             float liftPan=spatial?(m[0]*gx+m[3]*gy+m[6]*groundZ)/launchDistance:pan;
             float liftGain=spatial?gain*Math.min(1.6f,(float)Math.sqrt(distance/launchDistance)):gain;
             float at=AudioTiming.at(opt,now,launchDistance);
-            audioCue(at,audioProfile.lift,liftGain*audioProfile.liftGain,liftPan,rate*audioProfile.liftRate);
-            if(GroundEffects.enabled(opt)&&launchDistance<650)
+            if(sound.recorded)
+              audioCue(at,launchDistance>650?FieldAudio.FAR:FieldAudio.POP,liftGain*.43f,FieldAudio.spread(liftPan,fx),1);
+            else audioCue(at,audioProfile.lift,liftGain*audioProfile.liftGain,liftPan,rate*audioProfile.liftRate);
+            if(!sound.recorded&&GroundEffects.enabled(opt)&&launchDistance<650)
               audioCue(at,12,liftGain*.13f,liftPan,.83f*rate);
           }
         }
