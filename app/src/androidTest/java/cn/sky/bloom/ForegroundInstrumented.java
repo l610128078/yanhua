@@ -1,0 +1,107 @@
+package cn.sky.bloom;
+
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
+import android.media.Image;
+import android.media.ImageReader;
+import android.os.SystemClock;
+import java.nio.ByteBuffer;
+
+/** Actual GLES camera->mask->particles->camera compositor, on both surfaces.
+ * A synthetic camera producer replaces Camera2 only; segmentation, shaders,
+ * screen/record EGL targets and readback are production code. No live camera. */
+final class ForegroundInstrumented {
+  static final int N=160;
+  static void require(boolean b,String reason){if(!b)throw new AssertionError(reason);}
+  static void camera(Lens lens,int sky,int wall,int tree,boolean obstacles){
+    Canvas c=lens.input.lockCanvas(null);Paint p=new Paint();p.setAntiAlias(false);
+    try{
+      c.drawColor(sky);
+      if(obstacles){
+        p.setColor(wall);c.drawRect(14,26,73,134,p);
+        p.setColor(tree);c.drawRect(108,0,128,160,p);
+        p.setColor(sky);c.drawRect(108,70,128,90,p);
+      }
+    }finally{lens.input.unlockCanvasAndPost(c);}
+    long old=lens.image.getTimestamp(),deadline=SystemClock.uptimeMillis()+2500;
+    do{
+      lens.image.updateTexImage();
+      if(lens.image.getTimestamp()!=old)break;
+      SystemClock.sleep(15);
+    }while(SystemClock.uptimeMillis()<deadline);
+    require(lens.image.getTimestamp()!=old,"Synthetic camera frame not consumed");
+    lens.image.getTransformMatrix(lens.matrix);Framing.normalize(lens.matrix);
+  }
+  static final int[][] COORDS={{42,80},{118,50},{118,80},{90,80}};
+  static int[] read(ImageReader reader){
+    long deadline=SystemClock.uptimeMillis()+4000;Image image=null;
+    while(image==null&&SystemClock.uptimeMillis()<deadline){image=reader.acquireLatestImage();if(image==null)SystemClock.sleep(15);}
+    require(image!=null,"EGL target did not deliver frame");
+    try{
+      Image.Plane plane=image.getPlanes()[0];ByteBuffer bytes=plane.getBuffer();
+      int[] a=new int[COORDS.length];
+      for(int i=0;i<a.length;i++){
+        int x=COORDS[i][0]*image.getWidth()/N,y=COORDS[i][1]*image.getHeight()/N;
+        int j=y*plane.getRowStride()+x*plane.getPixelStride();
+        a[i]=(bytes.get(j)&255)<<16|(bytes.get(j+1)&255)<<8|(bytes.get(j+2)&255);
+      }return a;
+    }finally{image.close();}
+  }
+  static int delta(int a,int b){return Math.max(Math.abs((a>>16&255)-(b>>16&255)),Math.max(Math.abs((a>>8&255)-(b>>8&255)),Math.abs((a&255)-(b&255))));}
+  static void compare(int[] baseline,int[] rendered,boolean enabled,String label){
+    for(int i=0;i<baseline.length;i++){
+      int d=delta(baseline[i],rendered[i]);
+      if(enabled&&i<2)require(d<=7,label+": obstacle "+i+" camera="+Integer.toHexString(baseline[i])+" painted="+Integer.toHexString(rendered[i]));
+      else require(d>=45,label+": clear sky/hole or OFF "+i+" delta="+d);
+    }
+  }
+  static void activeMask(Lens lens,int[] opts,float[] pose){
+    long deadline=SystemClock.uptimeMillis()+4000;
+    do{
+      lens.horizon(opts,pose,lens.fx,lens.fy,SystemClock.elapsedRealtimeNanos());
+      if(lens.active!=null)return;
+      SystemClock.sleep(15);
+    }while(SystemClock.uptimeMillis()<deadline);
+    throw new AssertionError("No active foreground matte");
+  }
+  static void run(){
+    ImageReader screen=ImageReader.newInstance(N,N,PixelFormat.RGBA_8888,3),video=null;Lens lens=null;
+    try{
+      int[] opts=Options.def.clone();opts[8]=0;opts[9]=0;opts[10]=0;opts[HorizonMask.KEY]=HorizonMask.AUTO;opts[Quality.KEY]=Quality.LOW;
+      float[] pose=Show.upright(0,0);
+      lens=new Lens(screen.getSurface(),N,N,N,N,0,110,opts);
+      video=ImageReader.newInstance(lens.vw,lens.vh,PixelFormat.RGBA_8888,3);lens.record=lens.window(video.getSurface());
+      Show show=new Show(opts,pose,null);
+      // Both lights and smoke use the actual shaders, e.g. custom text, city,
+      // regular fireworks and trails all enter the very same point buffer.
+      for(int[] xy:COORDS){float x=2f*xy[0]/N-1,y=1-2f*xy[1]/N;
+        show.points.put(x).put(y).put(.13f).put(1).put(1).put(1).put(0).put(0);
+        show.smokePoints.put(x).put(y).put(.16f).put(1).put(.2f).put(.1f).put(.45f).put(0);
+      }
+      show.points.flip();show.smokePoints.flip();show.smokeCount=COORDS.length;
+      // Dark sky and bright wall: the original brightness-based reference
+      // cannot reliably restore it, while black branches still contain holes.
+      for(int[] colors:new int[][]{{Color.rgb(3,5,9),Color.rgb(115,86,45),Color.rgb(0,0,0)},
+                                  {Color.rgb(116,146,180),Color.rgb(150,140,125),Color.rgb(45,72,35)}}){
+        camera(lens,colors[0],colors[1],colors[2],true);
+        lens.skyResult=null;lens.nextMask=0;
+        activeMask(lens,opts,pose);
+        lens.draw(false,null,0,0);int[] base=read(screen);
+        require(delta(base[0],base[3])>12&&delta(base[1],base[2])>4,"fixture differs: "+java.util.Arrays.toString(base));
+        lens.draw(true,null,0,SystemClock.elapsedRealtimeNanos());int[] baseVideo=read(video);
+        lens.draw(false,show,COORDS.length,0);compare(base,read(screen),true,"screen AUTO");
+        lens.draw(true,show,COORDS.length,SystemClock.elapsedRealtimeNanos());compare(baseVideo,read(video),true,"second EGL target AUTO");
+        opts[HorizonMask.KEY]=HorizonMask.OFF;lens.horizon(opts,pose,lens.fx,lens.fy,SystemClock.elapsedRealtimeNanos());
+        lens.draw(false,show,COORDS.length,0);compare(base,read(screen),false,"screen OFF");
+        opts[HorizonMask.KEY]=HorizonMask.AUTO;
+      }
+      // Frame geometry changes invalidate old results before the worker returns.
+      lens.resizeScreen(N,N,90,opts,false);
+      require(lens.active==null&&lens.skyResult==null,"rotation retained stale matte");
+    }finally{
+      if(lens!=null)lens.close();if(video!=null)video.close();screen.close();
+    }
+  }
+}

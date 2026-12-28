@@ -501,6 +501,7 @@ class Session implements SensorEventListener {
           audio.startAt(start);
         }
         show.horizon=currentMask;
+        show.foreground=lens.foreground();
         show.zoomDetail=resolvedDetail;
         float elapsed=(now-start)*1e-9f;
         n=opening==null?show.frame(elapsed,pose,horizontal,vertical)

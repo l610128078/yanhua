@@ -47,7 +47,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
       KeyPairGenerator generator=KeyPairGenerator.getInstance("RSA");
       generator.initialize(2048);key=generator.generateKeyPair();
       String sha=Release.digest("fixture only, no APK".getBytes(StandardCharsets.UTF_8));
-      String properties="versionCode=36\nversionName=1.14.3\nnotes=仅限隔离验收\nsha256="+sha+"\n";
+      String properties="versionCode=37\nversionName=1.14.4\nnotes=仅限隔离验收\nsha256="+sha+"\n";
       Release unsigned=new Release(properties);
       Signature signer=Signature.getInstance("SHA256withRSA");
       signer.initSign(key.getPrivate());signer.update(unsigned.signingBytes());
@@ -238,7 +238,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     try{
       app=getTargetContext().getApplicationContext();
       require("cn.sky.bloom".equals(app.getPackageName()),"Expected normal application id, not review APK");
-      require(Updates.installed(app).getLongVersionCode()==35,"Expected candidate version 35");
+      require(Updates.installed(app).getLongVersionCode()==36,"Expected candidate version 36");
       // Isolate the update flow from the separate first-run show. This is
       // an existing local preference in a disposable emulator install.
       require(app.getSharedPreferences("show",0).edit().putBoolean(Opening.SEEN,true)
@@ -325,7 +325,8 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
       finishMain(rec);
       require(checks==7,"Expected seven independent checks");
       artLibrary();
-      report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_PASS "+checks+"/7\nSKYBLOOM_ART_LIBRARY_INSTRUMENTED_PASS legacy migration, append text/image, per-entry duration, unique main roles, coexistence, disable/pause/enable and reopen\n");
+      ForegroundInstrumented.run();
+      report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_PASS "+checks+"/7\nSKYBLOOM_ART_LIBRARY_INSTRUMENTED_PASS legacy migration, append text/image, per-entry duration, unique main roles, coexistence, disable/pause/enable and reopen\nSKYBLOOM_FOREGROUND_INSTRUMENTED_PASS synthetic camera, actual GLES screen and second EGL output, day/night, holes, OFF and framing invalidation\n");
       finish(Activity.RESULT_OK,report);
     }catch(Throwable error){
       report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_FAIL "+android.util.Log.getStackTraceString(error)+"\n");

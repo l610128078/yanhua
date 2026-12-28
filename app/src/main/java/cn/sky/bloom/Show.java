@@ -21,6 +21,7 @@ class Show {
   final float dist, wind, tail, volume, height, diameter;
   final float eye;
   HorizonMask horizon;
+  Foreground.View foreground;
   long totalShells;
   float loadPressure;
   NearLayer near;

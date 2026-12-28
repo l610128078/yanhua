@@ -31,7 +31,7 @@ final class MainArt {
     final long seed;
     final Random colors;
     int colorPhase=-1,color;
-    float cx,cy,last=-1;
+    float cx,cy,last=-1,fitScale=1;
     Slot lastSlot;
     Work(SparkArt art,long seed){
       this.art=art;this.seed=seed;colors=new Random(seed);
@@ -49,7 +49,7 @@ final class MainArt {
       float visible=0;
       for(int ix=-1;ix<=1;ix++)for(int iy=-1;iy<=1;iy++){
         float px=x+ix*hw*.9f,py=y+iy*hh*.9f;
-        visible+=s.horizon==null?1:s.horizon.visibility(px,py,depth,s.eye);
+        visible+=s.foreground!=null?s.foreground.visibility(px,py):s.horizon==null?1:s.horizon.visibility(px,py,depth,s.eye);
       }
       return visible/9-.17f*(Math.abs(x-idealX)+Math.abs(y-idealY));
     }
@@ -60,22 +60,30 @@ final class MainArt {
       float depth=Math.max(Math.max(200,s.eye*1.6f+15),Math.min(650,Math.max(s.dist,s.height)));
       // Fit the trimmed image within its allocated upper-screen region. The
       // inverse camera matrix places each spark back in the virtual world.
-      float scale=depth*.46f*Math.min((slot.x1-slot.x0)/(ax*extentX),(slot.y1-slot.y0)/(ay*extentY));
-      float hw=scale*ax*extentX/depth,hh=scale*ay*extentY/depth;
-      float left=slot.x0+hw,right=slot.x1-hw,bottom=slot.y0+hh,top=slot.y1-hh;
-      float idealX=(left+right)*.5f,idealY=(bottom+top)*.5f;
-      float best=-100,bx=idealX,by=idealY;
-      for(int ix=0;ix<3;ix++)for(int iy=0;iy<3;iy++){
-        float x=left+(right-left)*ix*.5f,y=bottom+(top-bottom)*iy*.5f;
-        float score=score(s,x,y,hw,hh,depth,idealX,idealY);
-        if(score>best){best=score;bx=x;by=y;}
+      float fullScale=depth*.46f*Math.min((slot.x1-slot.x0)/(ax*extentX),(slot.y1-slot.y0)/(ay*extentY));
+      float idealX=(slot.x0+slot.x1)*.5f,idealY=(slot.y0+slot.y1)*.5f;
+      float best=-100,bx=idealX,by=idealY,bestScale=1;
+      // A smaller work is preferable only when it noticeably improves the
+      // visible fraction. Clear sky retains the original full-size layout.
+      int sizes=s.foreground!=null?3:1;
+      for(int k=0;k<sizes;k++){
+        float f=k==0?1:k==1?.84f:.70f;
+        float hw=fullScale*f*ax*extentX/depth,hh=fullScale*f*ay*extentY/depth;
+        float left=slot.x0+hw,right=slot.x1-hw,bottom=slot.y0+hh,top=slot.y1-hh;
+        for(int ix=0;ix<5;ix++)for(int iy=0;iy<5;iy++){
+          float x=left+(right-left)*ix*.25f,y=bottom+(top-bottom)*iy*.25f;
+          float score=score(s,x,y,hw,hh,depth,idealX,idealY)-.45f*(1-f);
+          if(score>best){best=score;bx=x;by=y;bestScale=f;}
+        }
       }
       // Ease changes in preferred viewing position instead of hopping on every
       // camera/mask update, but clamp inside the new region after rotation.
       float a=last<0||time<last?1:Math.min(1,(time-last)*5);
       if(lastSlot==null||lastSlot.x0!=slot.x0||lastSlot.y0!=slot.y0)a=1;
-      cx=clamp(cx+(bx-cx)*a,left,right);
-      cy=clamp(cy+(by-cy)*a,bottom,top);last=time;lastSlot=slot;
+      fitScale+=(bestScale-fitScale)*a;
+      float scale=fullScale*fitScale,hw=scale*ax*extentX/depth,hh=scale*ay*extentY/depth;
+      cx=clamp(cx+(bx-cx)*a,slot.x0+hw,slot.x1-hw);
+      cy=clamp(cy+(by-cy)*a,slot.y0+hh,slot.y1-hh);last=time;lastSlot=slot;
       float[] m=s.m;
       float centerU=cx*depth/fx,centerV=cy*depth/fy;
       float centerX=-m[2]*depth+m[0]*centerU+m[1]*centerV,

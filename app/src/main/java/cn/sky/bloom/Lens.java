@@ -33,14 +33,15 @@ class Lens {
   final float[] warp=new float[9];
   SkyResult active,uploaded;
   int skyFbo,skyTexture;
-  boolean maskDisabled,maskPending;
+  boolean maskDisabled;
+  volatile int framingGeneration;
   long nextMask,lastSample;
   final ByteBuffer skyPixels=ByteBuffer.allocateDirect(MASK_SIZE*MASK_SIZE*4);
   final java.util.concurrent.ExecutorService skyWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
   static final class SkyResult {
-    final HorizonMask mask;final float[] pose;final float fx,fy;final long time;
+    final HorizonMask mask;final float[] pose;final float fx,fy;final long time;final int generation;
     final ByteBuffer pixels;
-    SkyResult(HorizonMask mask,ByteBuffer pixels,float[] pose,float fx,float fy,long time){this.pixels=pixels;this.mask=mask;this.pose=pose;this.fx=fx;this.fy=fy;this.time=time;}
+    SkyResult(HorizonMask mask,ByteBuffer pixels,float[] pose,float fx,float fy,long time,int generation){this.pixels=pixels;this.mask=mask;this.pose=pose;this.fx=fx;this.fy=fy;this.time=time;this.generation=generation;}
     HorizonMask aligned(float[] r,float x,float y,long now){
       return matches(r,x,y,now)?mask.project(pose,fx,fy,r,x,y):null;
     }
@@ -151,10 +152,10 @@ class Lens {
                 + " if(restore>0.){vec3 q=warp*vec3(screenXY,1.);vec2 st=q.xy/max(.001,q.z);"
                 + " if(q.z<=0.||max(abs(st.x),abs(st.y))>1.)discard;"
                 + " vec4 ref=texture2D(matte,.5+.5*st);"
-                + " float dark=smoothstep(max(.02,.16*ref.g),max(.038,.28*ref.g),ref.g-p.g);"
-                + " float leaf=smoothstep(.018,.05,p.g-max(p.r,p.b));"
-                + " float same=length(p.rgb-ref.rgb);float conf=smoothstep(.018,.06,same);"
-                + " opacity=restore*max(max(dark,leaf),conf*smoothstep(.19,.67,ref.a));"
+                + " float peak=max(ref.r,max(ref.g,ref.b));vec3 d=abs(p.rgb-ref.rgb);"
+                + " float tol=mix(.018,.095,smoothstep(.03,.65,peak));"
+                + " float stable=1.-smoothstep(tol,tol*2.+.012,max(d.r,max(d.g,d.b)));"
+                + " opacity=restore*smoothstep(.10,.90,ref.a)*stable;"
                 + " if(opacity<.002)discard;}if(detail.z>0.){"
                 + " vec2 x=vec2(detail.x,0.),y=vec2(0.,detail.y);"
                 + " vec3 avg=.25*(texture2D(tex,uv+x).rgb+texture2D(tex,uv-x).rgb"
@@ -196,6 +197,7 @@ class Lens {
   }
 
   void configureFrame(int w,int h,int rotation,int[] opt){
+    framingGeneration++;skyResult=null;active=null;uploaded=null;nextMask=0;
     frame=new Framing(w,h,cameraWidth,cameraHeight,(rotation+90*opt[9])%360,cameraFocal,opt[8]==1,opt[10]==1);
     fx=frame.fx;fy=frame.fy;
     int[] size=ScreenLayout.recordSize(frame.width,frame.height,Quality.recordingEdge(Quality.level(opt)));
@@ -217,6 +219,7 @@ class Lens {
     if(mode==HorizonMask.OFF)return null;
     if(mode==HorizonMask.MANUAL)return HorizonMask.manual(physical,horizontal,vertical,HorizonMask.offset(options));
     SkyResult old=skyResult;
+    if(old!=null&&old.generation!=framingGeneration)old=null;
     if(!maskDisabled&&!skyClosed&&!skyBusy&&(now>=nextMask || old!=null&&!old.matches(physical,horizontal,vertical,now)&&now>=lastSample+100000000L)){
       lastSample=now;
       nextMask=now+new long[]{170000000L,110000000L,80000000L}[Quality.level(options)];
@@ -234,17 +237,19 @@ class Lens {
         }else glBindFramebuffer(GL_FRAMEBUFFER,skyFbo);
         glViewport(0,0,MASK_SIZE,MASK_SIZE);glDisable(GL_BLEND);
         glActiveTexture(GL_TEXTURE0);glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,texture);
-        glUseProgram(camera);glUniform1f(cameraOpening,1);glUniform3f(cameraDetail,0,0,0);glUniformMatrix4fv(cameraMatrix,1,false,matrix,0);
+        glUseProgram(camera);glUniform1f(restore,0);glUniform1f(cameraOpening,1);glUniform3f(cameraDetail,0,0,0);glUniformMatrix4fv(cameraMatrix,1,false,matrix,0);
         attr(cameraA,quad,0,4,16);glDrawArrays(GL_TRIANGLE_STRIP,0,4);
         skyPixels.clear();glReadPixels(0,0,MASK_SIZE,MASK_SIZE,GL_RGBA,GL_UNSIGNED_BYTE,skyPixels);
         final byte[] tiny=new byte[MASK_SIZE*MASK_SIZE*4];skyPixels.position(0);skyPixels.get(tiny);
         final float[] sampled=physical.clone();
+        final int generation=framingGeneration;
         final HorizonMask prior=old==null?null:old.aligned(physical,horizontal,vertical,now);
         skyBusy=true;
         skyWorker.execute(()->{
           try{
             HorizonMask result=HorizonMask.analyze(tiny,MASK_SIZE,MASK_SIZE,sampled,horizontal,vertical,prior);
-            if(!skyClosed)skyResult=new SkyResult(result,Foreground.estimate(tiny,MASK_SIZE),sampled,horizontal,vertical,now);
+            ByteBuffer pixels=Foreground.estimate(tiny,MASK_SIZE);
+            if(!skyClosed&&generation==framingGeneration)skyResult=new SkyResult(result,pixels,sampled,horizontal,vertical,now,generation);
           }catch(RuntimeException e){android.util.Log.w("Sky","Skyline estimate skipped",e);}
           finally{skyBusy=false;}
         });
@@ -252,13 +257,15 @@ class Lens {
       finally{glBindFramebuffer(GL_FRAMEBUFFER,0);}
     }
     SkyResult latest=skyResult;
-    if(latest!=null&&latest.pixels!=null&&now-latest.time<320000000L&&latest.matches(physical,horizontal,vertical,now)){
+    if(latest!=null&&latest.pixels!=null&&latest.generation==framingGeneration&&now-latest.time<560000000L&&latest.matches(physical,horizontal,vertical,now)){
       active=latest;
       Foreground.warp(warp,latest.pose,latest.fx,latest.fy,physical,horizontal,vertical);
       return null;
     }
-    return latest==null?null:latest.aligned(physical,horizontal,vertical,now);
+    return latest==null||latest.generation!=framingGeneration?null:latest.aligned(physical,horizontal,vertical,now);
   }
+
+  Foreground.View foreground(){return active==null?null:new Foreground.View(active.pixels,MASK_SIZE,warp);}
 
   static void attr(int loc, FloatBuffer b, int offset, int size, int stride) {
     b.position(offset);
@@ -287,7 +294,7 @@ class Lens {
         h);
     glDisable(GL_BLEND);
     glUseProgram(camera);
-    glUniform1f(cameraOpening,reveal);
+    glUniform1f(restore,0);glUniform1f(cameraOpening,reveal);
     glUniform3f(cameraDetail,1f/cameraWidth,1f/cameraHeight,detail);
     glActiveTexture(GL_TEXTURE0);glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,texture);
     glUniformMatrix4fv(cameraMatrix, 1, false, matrix, 0);
@@ -328,7 +335,7 @@ class Lens {
         glActiveTexture(GL_TEXTURE0);uploaded=active;
       }
       glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
-      glUniformMatrix3fv(transform,1,false,warp,0);glUniform1f(restore,reveal);
+      glUniformMatrix3fv(transform,1,false,warp,0);glUniform1f(restore,1);
       attr(cameraA,quad,0,4,16);glDrawArrays(GL_TRIANGLE_STRIP,0,4);
       glUniform1f(restore,0);
     }
