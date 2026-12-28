@@ -1,6 +1,13 @@
 # 天幕烟花 Android 开发交接
 
-## 最新发布 · v1.14.4（2026-12-28）
+## 最新发布 · v1.14.5（2026-12-28）
+
+- [正式 Release v1.14.5](https://github.com/l610128078/yanhua/releases/tag/v1.14.5)，`cn.sky.bloom` versionCode 38、Android 10+、APK 3,372,945 字节，SHA256 `4349ca7b6f9f6ed2129ec454980efd4c4fc301d52c23376932498bb05c87da71`；原证书 `45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211`，保留原签名、递增版本；签名材料不提交。
+- [PR #65](https://github.com/l610128078/yanhua/pull/65) 原候选 8b83514dcba583fb5687f662b025a70bd6d4dde7，同步主线保留正式发布信息后 head `d60ecb5bfb717831d40ddb3aee8b1430f1022255`，merge `02fcac9d70cf9640ed7f390b7285b4ab682fcd13`，tree `3273247c92a54b487f3d0092d3f1b63022c177cc`。独立 scripts/check.sh 全量通过、两宽高比 GLES 合成屏保亮墙测试、SDK 正式构建、APK 内置 CHANGELOG.md 字节一致。同步后 CI 52233816705/52233810889，Android AOSP [52233816682](https://github.com/l610128078/yanhua/actions/runs/52233816682) 通过。
+- 前景改用上部相连的天空和局部边缘、改进亮墙、窗户、树冠，转动和变焦重采样。主作品按实际笔画和轮廓选位，升空爆开后仍保持原空间。自定义库恢复暂停前选择、横屏滚动、框选容错；历史日志支持离线搜索。真实 Camera2/复杂近色和逆光、快速转身、FPS/录像编码及大陆网络仍需真机验收。
+- 发布 PR #66 Android 52234254231/52234248526，tag `395cf4ff4b5fc9399c010b7dc653aed318c4872d`，发布任务 [52234545689](https://github.com/l610128078/yanhua/actions/runs/52234545689) 成功；GitHub 和 jsDelivr cdn/Fastly/Gcore 四份实际 APK 下载哈希与大小全部一致。独立激活清单使用验证过的签名 blob `119deaaf51637f34d722559296acbe2ad602b900`；CHANGELOG.md 为生产构建输入，保留与已签名 APK 一致。
+
+## 上一正式发布 · v1.14.4（2026-12-28）
 
 - 正式 [Release v1.14.4](https://github.com/l610128078/yanhua/releases/tag/v1.14.4)，`cn.sky.bloom` versionCode 37、Android 10+；APK 3,368,849 字节，SHA256 `5a08039d2d5d5329f1d90b264e603722ace1813f5f38273cba24af04502b4908`；原发布证书 SHA256 `45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211`。原签名及递增版本核验，原密钥口令仅用户私有备份。
 - [PR #62](https://github.com/l610128078/yanhua/pull/62) 最终 head `ecd4bcaaa88d92df8977c0a702ea0d8aa9fc2dbb`，merge `1f16f6a01a3d90a2617ad76b2092d2e56f3d83fe`，准确源码树 `2a91e006541d5c483f4d3ad1879b743b54a66fe2`。43 组回归、Android CI 52226921146/52226915628、两轮 AOSP 52226921162/52226915594（启动7/7、作品库、实际 GLES 双输出、历史日志及卡片交互均通过）；正式 SDK 构建及 APK 内置 CHANGELOG.md 逐字节一致验证。
@@ -31,7 +38,7 @@
 - 真机待验：实际 Camera2、建筑/植物遮挡、耳机声像和音画同步、相册选择器、多机型性能、录像与原签名覆盖安装（签名包名版本已核验，未在真机实施）。若需回退，应从可靠源码修复并提高 versionCode，勿要求用户降级。
 
 
-基线为 [l610128078/yanhua](https://github.com/l610128078/yanhua) 的 [v1.2 源码导入提交](https://github.com/l610128078/yanhua/commit/5880a6c32c199e9bf775ad2171304bc330e02bdc)。后续工程配置和交接文档以 main 为准。应用包名 cn.sky.bloom，当前源码版本 v1.14.4，versionCode 37（当前正式发布以 Releases 和 update.properties 为准），最低 API 29，目标 API 35。项目无服务器、无账号体系，不依赖其他项目。
+基线为 [l610128078/yanhua](https://github.com/l610128078/yanhua) 的 [v1.2 源码导入提交](https://github.com/l610128078/yanhua/commit/5880a6c32c199e9bf775ad2171304bc330e02bdc)。后续工程配置和交接文档以 main 为准。应用包名 cn.sky.bloom，当前源码版本 v1.14.5，versionCode 38（当前正式发布以 Releases 和 update.properties 为准），最低 API 29，目标 API 35。项目无服务器、无账号体系，不依赖其他项目。
 
 ## 1.14.2 混合自定义烟花
 

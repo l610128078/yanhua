@@ -1,0 +1,75 @@
+name: Publish SkyBloom 1.14.5
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-1.14.5.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'l610128078/yanhua' && github.event.before == '02fcac9d70cf9640ed7f390b7285b4ab682fcd13'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify and publish v1.14.5 signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: l610128078/yanhua
+        run: |
+          set -euo pipefail
+          tag=v1.14.5
+          apk=SkyBloom-1.14.5.apk
+          expected=4349ca7b6f9f6ed2129ec454980efd4c4fc301d52c23376932498bb05c87da71
+          target="$GITHUB_SHA"
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          cp "downloads/$apk" "$dir/$apk"
+          cp LICENSE NOTICE THIRD_PARTY_NOTICES.md "$dir/"
+          printf '%s  %s\n' "$expected" "$apk" > "$dir/SHA256SUMS.txt"
+          (cd "$dir" && sha256sum -c SHA256SUMS.txt)
+          grep -Fx "  versionCode 38" app/build.gradle
+          grep -Fx '  versionName "1.14.5"' app/build.gradle
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          if [[ ! -x "$bt/apksigner" ]]; then
+            bt="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          fi
+          "$bt/apksigner" verify --print-certs "$dir/$apk" | grep -F 'certificate SHA-256 digest: 45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211'
+          "$bt/aapt" dump badging "$dir/$apk" | grep -m1 -F "package: name='cn.sky.bloom' versionCode='38' versionName='1.14.5'"
+          cat > "$dir/notes.md" <<'NOTES'
+          **Android 10 及以上**：下载签名 APK，可覆盖安装旧版，无须卸载。
+
+          - [备用线路（jsDelivr）](https://cdn.jsdelivr.net/gh/l610128078/yanhua@v1.14.5/downloads/SkyBloom-1.14.5.apk)
+          - [备用线路（Fastly）](https://fastly.jsdelivr.net/gh/l610128078/yanhua@v1.14.5/downloads/SkyBloom-1.14.5.apk)
+          - [备用线路（Gcore）](https://gcore.jsdelivr.net/gh/l610128078/yanhua@v1.14.5/downloads/SkyBloom-1.14.5.apk)
+
+          ### 这次更新
+          - 改进建筑、反光窗户、亮墙和树冠的前景遮挡，转动手机及变焦时加快重新估算。
+          - 主文字和主图案按实际轮廓选位，正常升空后保持空间位置。
+          - 自定义库恢复暂停前的选择，横屏滚动更方便；改善图片框选，轻触不会清空选区。
+          - 历史更新日志支持离线关键词和版本号搜索。
+
+          ### 验证
+          [PR #65](https://github.com/l610128078/yanhua/pull/65) 精确集成树 3273247c92a54b487f3d0092d3f1b63022c177cc：全量 JVM 回归、独立两宽高比 GLES 合成亮墙测试、Android SDK 正式构建、原签名及内置日志一致验证成功。最新 Android CI [52233816705](https://github.com/l610128078/yanhua/actions/runs/52233816705)、[52233810889](https://github.com/l610128078/yanhua/actions/runs/52233810889)，AOSP [52233816682](https://github.com/l610128078/yanhua/actions/runs/52233816682) 通过。合成相机、亮墙及前景测试不等同于真实相机、真实复杂照片、手机 FPS、录像编码和中国大陆真机网络验收；全黑、近色、快速移动仍可能误判。
+
+          ### 许可
+          允许非商业使用、修改、二创及非商业分发；保留作者繁星所爱之人（@l610128078）署名及原项目链接。商业使用须另行取得授权。软件采用 [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/)，原创文档、演示按 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)，第三方资源遵循自身许可。
+          NOTES
+          files=("$dir/$apk" "$dir/SHA256SUMS.txt" "$dir/LICENSE" "$dir/NOTICE" "$dir/THIRD_PARTY_NOTICES.md")
+          if gh release view "$tag" --repo "$GH_REPO" >/dev/null 2>&1; then
+            git fetch --no-tags origin "refs/tags/$tag:refs/tags/$tag"
+            [[ "$(git rev-parse "refs/tags/$tag^{}")" == "$target" ]]
+            mkdir "$dir/verified"
+            gh release download "$tag" --repo "$GH_REPO" --dir "$dir/verified" --pattern "$apk"
+            printf '%s  %s\n' "$expected" "$apk" | (cd "$dir/verified" && sha256sum -c -)
+            for asset in "${files[@]}"; do
+              if ! gh release view "$tag" --repo "$GH_REPO" --json assets --jq '.assets[].name' | grep -Fxq "$(basename "$asset")"; then
+                gh release upload "$tag" "$asset" --repo "$GH_REPO"
+              fi
+            done
+          else
+            gh release create "$tag" "${files[@]}" --repo "$GH_REPO" --target "$target" --title '天幕烟花 v1.14.5 · 前景遮挡与作品库优化' --notes-file "$dir/notes.md" --latest=true
+          fi
+          gh release view "$tag" --repo "$GH_REPO" --json url,tagName,isDraft,isPrerelease,assets
