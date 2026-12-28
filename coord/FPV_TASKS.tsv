@@ -5,7 +5,7 @@ TIMELINE	P0	WORK	BASE	fpv-timeline-my7cqhgj-auwsmm	2026-12-28T14:09:37.066Z	5540
 RECORDER	P0	WORK	BASE	fpv-d46723d6e261	2026-12-28T14:08:28.960Z	5540a3a7bf187b7d3e62e706cabacd0bd9a0fd22	ai/fpv/RECORDER/fpv-d46723d6e261	-	-	-	-	-	独占新增 FlightRecorder.java、FlightRecorderState.java、tests/FlightRecorderCheck.java、FlightRecordingInstrumentation.java；FPV录制模块
 P0-INTEGRATE	P0	WAIT_DEPS	WORLD,TIMELINE,RECORDER	-	-	-	-	-	-	-	-	-	指定唯一集成者：共享文件接线、Android/完整CI及P0组合；不合main
 P0-QA	P0	WAIT_DEPS	P0-INTEGRATE	-	-	-	-	-	-	-	-	-	独立验收者：虚拟场地、接管、30秒横竖屏导出与相册实际文件
-INPUT	P1	CLAIM	BASE	fpv-input-4c098c86b100	2026-12-28T14:08:04Z	5540a3a7bf187b7d3e62e706cabacd0bd9a0fd22	ai/fpv/INPUT/fpv-input-4c098c86b100	-	-	-	-	-	独占新增 FlightControls.java、tests/FlightControlsCheck.java、FlightControlsInstrumentation.java；虚拟双杆与手势状态
+INPUT	P1	WORK	BASE	fpv-input-4c098c86b100	2026-12-28T14:08:04Z	5540a3a7bf187b7d3e62e706cabacd0bd9a0fd22	ai/fpv/INPUT/fpv-input-4c098c86b100	-	-	-	-	-	独占新增 FlightControls.java、tests/FlightControlsCheck.java、FlightControlsInstrumentation.java；虚拟双杆与手势状态
 EFFECT	P1	FREE	BASE	-	-	-	-	-	-	-	-	-	独占新增 FlightEffects.java、FlightReflection.java、tests/FlightEffectsCheck.java；原创近景/水面观感
 PERF	P1	FREE	BASE	-	-	-	-	-	-	-	-	-	独占新增 FlightQuality.java、tests/FlightQualityCheck.java、FlightPerformanceInstrumentation.java；虚拟画质预算与测量
 ART	P1	FREE	BASE	-	-	-	-	-	-	-	-	-	独占新增 FlightArtBridge.java、tests/FlightArtBridgeCheck.java；已有自定义作品、巨型和全城虚拟花型桥接
