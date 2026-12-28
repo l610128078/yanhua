@@ -12,6 +12,34 @@ import android.view.*;
 import android.widget.*;
 
 public class Main extends Activity implements SurfaceHolder.Callback {
+  LaunchNotice updates;
+  // Package-private dependency, selected by the Activity constructor, not user input.
+  // Production always reads the original certificate-verified public feed.
+  Updates.Reader startupReader=Updates::read;
+  private final Runnable updateObserver=this::showUpdateIfIdle;
+  UpdateStrip strip;
+  void showUpdateIfIdle(){
+    if(strip==null)return;
+    boolean idle=resumed&&hasWindowFocus()&&!recording&&!calibrating&&!busy
+        &&(shutter.isEnabled()||session==null&&!requesting||cameraFailed);
+    Release r=updates.show(Updates.autoEnabled(this),idle,SystemClock.uptimeMillis());
+    if(r!=null)strip.display("发现新版本 v"+r.name);
+  }
+  void dismissUpdate(){
+    updates.dismiss();
+    if(strip!=null)strip.dismiss();
+  }
+  void acceptUpdate(){
+    Release r=updates.accept(Updates.autoEnabled(this),SystemClock.uptimeMillis());
+    strip.dismiss();
+    if(r!=null&&resumed&&hasWindowFocus()&&!recording&&!busy&&!calibrating)
+      Updates.details(this,r);
+  }
+  @Override public void onWindowFocusChanged(boolean focus){
+    super.onWindowFocusChanged(focus);
+    if(focus)showUpdateIfIdle();
+  }
+  boolean cameraFailed;
   SurfaceView view;
   Session session;
   TextView status, settings, shutter, openingHint;
@@ -71,6 +99,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
   }
   void calibrateHorizon(){
     if(recording||busy||calibrating)return;
+    dismissUpdate();
     calibrating=true;calibrationOverlay.setVisibility(View.VISIBLE);
     int original=Observation.value(Options.load(this),HorizonMask.OFFSET,3,HorizonMask.offsets.length);
     calibrationOffsetIndex=original;
@@ -90,7 +119,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
     row.addView(cancel,new LinearLayout.LayoutParams(0,-2,1));row.addView(save,new LinearLayout.LayoutParams(0,-2,1));controls.addView(row);
     FrameLayout.LayoutParams params=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);params.setMargins(dp(10),0,dp(10),dp(10));
     root.addView(controls,params);
-    Runnable close=()->{calibrating=false;calibrationOverlay.setVisibility(View.GONE);root.removeView(controls);settings.setEnabled(true);positionLabel.setEnabled(true);shutter.setEnabled(session!=null&&session.ready&&!busy);};
+    Runnable close=()->{calibrating=false;calibrationOverlay.setVisibility(View.GONE);root.removeView(controls);settings.setEnabled(true);positionLabel.setEnabled(true);shutter.setEnabled(session!=null&&session.ready&&!busy);showUpdateIfIdle();};
     cancel.setOnClickListener(v->close.run());
     save.setOnClickListener(v->{int p=slider.getProgress();getSharedPreferences("show",0).edit().putInt("k"+HorizonMask.KEY,HorizonMask.MANUAL).putInt("k"+HorizonMask.OFFSET,p).apply();
       if(session!=null)session.setHorizonCalibration(p);close.run();});
@@ -153,13 +182,16 @@ public class Main extends Activity implements SurfaceHolder.Callback {
     ScreenLayout l=new ScreenLayout(aw,ah);
     ScreenLayout.BottomDock dock=new ScreenLayout.BottomDock(wd,hd,insetL,insetR,insetT,insetB);
 
-    // Only the settings shortcut remains at the top. Small zoom/view controls
+    // Keep the temporary update strip clear of Settings. Small zoom/view controls
     // flank the ignition button at the lower safe edge, leaving the night sky clear.
     FrameLayout.LayoutParams settingsP=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.RIGHT);
     settingsP.topMargin=dp(insetT+l.top);settingsP.rightMargin=dp(insetR+l.side);
     settings.setPadding(dp(l.chipPad),dp(9),dp(l.chipPad),dp(9));
     settings.setTextSize(l.chipText);
     settings.setLayoutParams(settingsP);
+    settings.measure(View.MeasureSpec.UNSPECIFIED,View.MeasureSpec.UNSPECIFIED);
+    strip.position(safeLeft+dp(l.side),settingsP.topMargin,
+        settingsP.rightMargin+settings.getMeasuredWidth()+dp(8),w);
 
     placeBottomFixed(zoomLabel,dock.chipWidth,dock.chipHeight,dock.left,dock.chipBottom);
     placeBottomFixed(viewModeLabel,dock.chipWidth,dock.chipHeight,dock.right,dock.chipBottom);
@@ -216,6 +248,8 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 
   public void onCreate(Bundle b) {
     super.onCreate(b);
+    Object retained=getLastNonConfigurationInstance();
+    updates=retained instanceof LaunchNotice?(LaunchNotice)retained:new LaunchNotice();
     getWindow().addFlags(128);
     FrameLayout root = new FrameLayout(this);
     view = new SurfaceView(this);
@@ -300,14 +334,19 @@ public class Main extends Activity implements SurfaceHolder.Callback {
     shutter.setOnClickListener(
         v -> {
           if (session != null && !busy) {
+            dismissUpdate();
             v.setEnabled(false);
             if (!recording) Orientation.apply(this, true);
             session.toggle();
           }
         });
+    strip=new UpdateStrip(this,this::acceptUpdate,this::dismissUpdate);
+    root.addView(strip);
     root.setOnApplyWindowInsetsListener(this::updateInsets);
     setContentView(root);
     root.requestApplyInsets();
+    if(updates.start(Updates.autoEnabled(this)))
+      Updates.checkStartup(getApplicationContext(),updates,startupReader);
     root.addOnLayoutChangeListener((v,l,t,r,bt,ol,ot,or,ob)->layoutControls(r-l,bt-t));
     root.post(()->layoutControls(root.getWidth(),root.getHeight()));
   }
@@ -354,6 +393,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 
   void style(boolean on) {
     recording = on;
+    if(on)dismissUpdate();
     if(!on)hideOpeningGuide();
     Orientation.apply(this, on);
     settings.setVisibility(on ? 4 : 0);
@@ -382,14 +422,10 @@ public class Main extends Activity implements SurfaceHolder.Callback {
         () -> {
           if (s != session) return;
           style(state == 1||state==3);
-          if (state == 0 && s.ready)
-            status.postDelayed(
-                () -> {
-                  if (s == session && !recording && !busy && Updates.available(this)) Updates.check(this, false);
-                },
-                1200);
           if (state != 1) status.setText(msg);
           shutter.setEnabled(state != 2 && !busy);
+          cameraFailed=state==2;
+          showUpdateIfIdle();
           status.setOnClickListener(
               state == 2
                   ? v -> {
@@ -453,6 +489,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
     viewModeLabel.setEnabled(true);
     shutter.setEnabled(session != null && session.ready);
     status.setText(s);
+    showUpdateIfIdle();
   }
 
   void begin() {
@@ -475,12 +512,15 @@ public class Main extends Activity implements SurfaceHolder.Callback {
       return;
     }
     status.setOnClickListener(null);
+    cameraFailed=false;
     session = new Session(this, view.getHolder().getSurface(), view.getWidth(), view.getHeight());
   }
 
   public void onRequestPermissionsResult(int r, String[] p, int[] results) {
     super.onRequestPermissionsResult(r, p, results);
+    if(r==8)cameraFailed=results.length==0||results[0]!=0;
     begin();
+    showUpdateIfIdle();
   }
 
   void end() {
@@ -502,10 +542,22 @@ public class Main extends Activity implements SurfaceHolder.Callback {
     refreshViewMode();
     refreshPosition();
     begin();
+    updates.attach(updateObserver);
+  }
+
+  @Override public Object onRetainNonConfigurationInstance(){
+    return updates;
+  }
+
+  @Override public void onDestroy(){
+    if(updates!=null)updates.detach(updateObserver);
+    super.onDestroy();
   }
 
   public void onPause() {
     resumed = false;
+    updates.detach(updateObserver);
+    dismissUpdate();
     end();
     super.onPause();
   }

@@ -234,7 +234,21 @@ public class Options extends Activity {
     dialog.show();
     if(dialog.getWindow()!=null)dialog.getWindow().setLayout(-1,-1);
   }
-  @Override protected void onPause(){stopAudition();if(activePreview!=null)activePreview.suspend();super.onPause();}
+  UpdateStrip sampleStrip;
+  void previewNotification(){
+    if(sampleStrip==null){
+      sampleStrip=new UpdateStrip(this,()->{
+        sampleStrip.dismiss();
+        Toast.makeText(this,"仅预览提醒，未下载更新",Toast.LENGTH_SHORT).show();
+      },()->sampleStrip.dismiss());
+      addContentView(sampleStrip,new FrameLayout.LayoutParams(-2,-2));
+    }
+    android.graphics.Rect rect=new android.graphics.Rect();
+    getWindow().getDecorView().getWindowVisibleDisplayFrame(rect);
+    sampleStrip.position(dp(14),dp(16)+rect.top,dp(14),getWindow().getDecorView().getWidth());
+    sampleStrip.display("新版提醒 · 预览");
+  }
+  @Override protected void onPause(){if(sampleStrip!=null)sampleStrip.dismiss();stopAudition();if(activePreview!=null)activePreview.suspend();super.onPause();}
   @Override protected void onResume(){super.onResume();if(activePreview!=null)activePreview.resumePreview();}
   @Override protected void onDestroy(){if(flowerDialog!=null)flowerDialog.dismiss();super.onDestroy();}
 
@@ -666,6 +680,27 @@ public class Options extends Activity {
     LinearLayout.LayoutParams card = new LinearLayout.LayoutParams(-1, -2);
     card.bottomMargin = dp(8);
     settingsPages[SettingSections.ABOUT].addView(author, card);
+    LinearLayout autoCard=new LinearLayout(this);
+    autoCard.setOrientation(LinearLayout.VERTICAL);
+    autoCard.setPadding(dp(18),dp(4),dp(18),dp(14));
+    autoCard.setBackground(bg(0xff202b42,dp(16)));
+    Switch automatic=new Switch(this);
+    automatic.setText("启动时自动检查更新");
+    automatic.setTextSize(16);automatic.setTextColor(-1);
+    automatic.setMinHeight(dp(48));automatic.setSwitchPadding(dp(10));
+    automatic.setChecked(Updates.autoEnabled(this));
+    automatic.setOnCheckedChangeListener((button,on)->
+        getSharedPreferences("updates",0).edit().putBoolean(LaunchNotice.KEY,on).apply());
+    autoCard.addView(automatic,new LinearLayout.LayoutParams(-1,-2));
+    TextView explanation=row("发现新版时在屏幕顶部提醒 5 秒。不点更新不会下载，关闭后仍可手动检查。",14,0xffc5cde2);
+    explanation.setPadding(0,0,0,0);autoCard.addView(explanation);
+    if("cn.sky.bloom.review".equals(getPackageName())){
+      TextView sample=row("验收版仅可预览提醒 · 点击演示",14,0xffffcb88);
+      sample.setPadding(0,dp(8),0,0);sample.setMinHeight(dp(48));
+      sample.setOnClickListener(v->previewNotification());
+      autoCard.addView(sample);
+    }
+    settingsPages[SettingSections.ABOUT].addView(autoCard,spaced(8));
     LinearLayout check = new LinearLayout(this);
     check.setOrientation(1);
     check.setPadding(dp(18), dp(14), dp(18), dp(14));

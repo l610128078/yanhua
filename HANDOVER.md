@@ -9,7 +9,12 @@
 - 真机待验：实际 Camera2、建筑/植物遮挡、耳机声像和音画同步、相册选择器、多机型性能、录像与原签名覆盖安装（签名包名版本已核验，未在真机实施）。若需回退，应从可靠源码修复并提高 versionCode，勿要求用户降级。
 
 
-基线为 [l610128078/yanhua](https://github.com/l610128078/yanhua) 的 [v1.2 源码导入提交](https://github.com/l610128078/yanhua/commit/5880a6c32c199e9bf775ad2171304bc330e02bdc)。后续工程配置和交接文档以 main 为准。应用包名 cn.sky.bloom，当前源码版本 v1.14.0，versionCode 33（当前正式发布以 Releases 和 update.properties 为准），最低 API 29，目标 API 35。项目无服务器、无账号体系，不依赖其他项目。
+基线为 [l610128078/yanhua](https://github.com/l610128078/yanhua) 的 [v1.2 源码导入提交](https://github.com/l610128078/yanhua/commit/5880a6c32c199e9bf775ad2171304bc330e02bdc)。后续工程配置和交接文档以 main 为准。应用包名 cn.sky.bloom，当前源码版本 v1.14.1，versionCode 34（当前正式发布以 Releases 和 update.properties 为准），最低 API 29，目标 API 35。项目无服务器、无账号体系，不依赖其他项目。
+
+## 1.14.1 启动更新提示
+
+- 从设置返回、重新打开相机或结束拍摄不重复请求。使用 Activity non-configuration instance 保留 LaunchNotice，重建界面不发第二次请求；后台读取仅持有应用上下文，回调交给可重新绑定的启动状态，销毁旧界面时移除观察者。真实独立新启动（包括进程重启）仍检查一次。自动检查只取版本清单，可信新版才提示，5 秒到期即关闭。主动点击进入详情，后续仍走原有签名校验及安装确认。正式版用线上签名清单，验收包只提供设置内本地演示。
+- 回归 LaunchNoticeCheck、ReleaseCheck、UpdateNetworkCheck。新增独立 startup-notice CI：Android 实际 Activity 冷启动/重建、临时生成测试密钥签名的更高版本响应、五秒计时、不下载、点击详情、关闭自动检查后手动检查、录制状态下不干扰。仅测试包以隔离 transport 和独立测试公钥替代实际线上响应，正式包仍走原发布证书认证；未假造线上更新清单或 APK。录制状态测试不是实际视频编码测试。真机检查关闭并重启、弱网、拍摄期间返回结果、提醒超时、横竖屏避让和点击路径。更新清单在正式签名发布后同步。
 
 ## v1.14.0 自定义主花
 
@@ -87,7 +92,7 @@ adb install -r out/update.apk
 
 通过 main 根目录 update.properties 发布版本。每次发布同步修改 versionCode、versionName、notes，说明使用 UTF-8 单行文字与字面量 `\n` 换行，版本名为两段或三段数字。把同证书 APK 放到 downloads/SkyBloom-版本名.apk，更新 SHA256SUMS、README 和版本记录，运行 bash scripts/check.sh 后将清单与 APK 一起推送。普通提交、仅创建标签或 Release 不触发升级。
 
-Release.java 按 versionCode 比较，固定从本仓库派生下载地址。Updates.java 优先读 GitHub Raw，失败后尝试 GitHub Contents API。自动检查只在相机就绪且空闲时发起，成功后间隔 6 小时。手动检查不限间隔。作者名取自本次发布时的 GitHub 资料，改名后在 Updates.java 更新。头像内置于 app/src/main/assets/author.jpg，换头像后在下次构建前替换该文件。系统下载管理器负责直接下载，应用不会自动安装。真机分别核对更新弹窗、关闭网络、录制时无打扰、两条下载路径和覆盖升级。
+Release.java 按 versionCode 比较，固定从本仓库派生下载地址。Updates.java 优先读 GitHub Raw，失败后尝试 GitHub Contents API。自动检查在 Main 创建时按 updates/checkOnLaunch 开关发起，默认开启。LaunchNotice 管理空闲显示、超时与主动点击，UpdateStrip 是屏幕覆盖层，不进入录制。手动检查不限间隔。作者名取自本次发布时的 GitHub 资料，改名后在 Updates.java 更新。头像内置于 app/src/main/assets/author.jpg，换头像后在下次构建前替换该文件。系统下载管理器负责直接下载，应用不会自动安装。真机分别核对更新弹窗、关闭网络、录制时无打扰、两条下载路径和覆盖升级。
 
 ## 代码导航
 

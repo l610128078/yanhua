@@ -6,6 +6,8 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.widget.Toast;
 import java.io.*;
@@ -16,13 +18,15 @@ import java.security.cert.CertificateFactory;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 final class Updates {
-  static final AtomicBoolean checking = new AtomicBoolean();
+  static boolean autoEnabled(Context a){
+    return a.getSharedPreferences("updates",0).getBoolean(LaunchNotice.KEY,LaunchNotice.DEFAULT);
+  }
   static final AtomicBoolean manualCheck = new AtomicBoolean();
   static final String AUTHOR = "繁星所爱之人";
   static final String ACCOUNT = "l610128078";
   static final AtomicBoolean downloading = new AtomicBoolean();
 
-  static PackageInfo installed(Activity a) {
+  static PackageInfo installed(Context a) {
     try {
       return a.getPackageManager().getPackageInfo(a.getPackageName(), 0);
     } catch (android.content.pm.PackageManager.NameNotFoundException impossible) {
@@ -41,7 +45,7 @@ final class Updates {
     return signers[0];
   }
 
-  static PublicKey trustedKey(Activity a) throws IOException {
+  static PublicKey trustedKey(Context a) throws IOException {
     try {
       PackageInfo info = a.getPackageManager().getPackageInfo(a.getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
       return CertificateFactory.getInstance("X.509")
@@ -51,9 +55,25 @@ final class Updates {
     }
   }
 
-  static Release read(Activity a) throws IOException {
+  static Release read(Context a) throws IOException {
     PublicKey key = trustedKey(a);
     return UpdateNetwork.check(UpdateNetwork::openHttp, key, installed(a).getLongVersionCode());
+  }
+
+  interface Reader { Release read(Context application) throws IOException; }
+
+  // Keep the startup request on the application context and deliver its result to
+  // the retained launch state, not to a destroyed Activity. No installer or
+  // download is reachable from this path.
+  static void checkStartup(Context application, LaunchNotice notice, Reader reader){
+    if(!"cn.sky.bloom".equals(application.getPackageName())||!autoEnabled(application))return;
+    Handler ui=new Handler(Looper.getMainLooper());
+    new Thread(()->{
+      Release result;
+      try{result=reader.read(application);}catch(Exception ignored){result=null;}
+      final Release r=result;
+      ui.post(()->notice.offer(r,installed(application).getLongVersionCode(),autoEnabled(application)));
+    },"SkyBloomStartupUpdate").start();
   }
 
   static void verifyArchive(Activity a, File file, Release r) throws IOException {
@@ -186,13 +206,14 @@ final class Updates {
   }
 
   static void check(Activity a, boolean manual) {
+    check(a,manual,Updates::read);
+  }
+
+  static void check(Activity a, boolean manual, Reader reader) {
     if(!"cn.sky.bloom".equals(a.getPackageName())){if(manual)toast(a,"验收版不检查正式更新。");return;}
-    SharedPreferences prefs = a.getSharedPreferences("updates", 0);
-    long elapsed = System.currentTimeMillis() - prefs.getLong("checked", 0);
-    if (!manual && elapsed >= 0 && elapsed < 21600000L) return;
-    AtomicBoolean lock = manual ? manualCheck : checking;
-    if (!lock.compareAndSet(false, true)) {
-      if (manual) toast(a, "正在检查，请稍后再试");
+    if(!manual)return;
+    if (!manualCheck.compareAndSet(false, true)) {
+      toast(a, "正在检查，请稍后再试");
       return;
     }
     if (manual) toast(a, "正在检查更新…");
@@ -200,14 +221,14 @@ final class Updates {
             () -> {
               Release result;
               try {
-                result = read(a);
+                result = reader.read(a.getApplicationContext());
               } catch (Exception error) {
                 result = null;
               }
               final Release r = result;
               a.runOnUiThread(
                   () -> {
-                    lock.set(false);
+                    manualCheck.set(false);
                     if (a.isFinishing() || a.isDestroyed()) return;
                     if (r == null) {
                       if (manual && available(a))
@@ -221,37 +242,38 @@ final class Updates {
                             .show();
                       return;
                     }
-                    PackageInfo local = installed(a);
-                    boolean newer = r.newer(local.getLongVersionCode());
-                    if (!available(a) && newer) return;
-                    prefs.edit().putLong("checked", System.currentTimeMillis()).apply();
-                    if (!available(a) || (!newer && !manual)) return;
-                    AlertDialog.Builder box = new AlertDialog.Builder(a);
-                    if (newer) {
-                      box.setTitle("发现新版本 v" + r.name)
-                          .setMessage(
-                              "当前 v"
-                                  + local.versionName
-                                  + "　→　v"
-                                  + r.name
-                                  + "\n\n本次更新\n"
-                                  + r.notes
-                                  + "\n\n点击直接下载即可自动选择可用线路，验证安装包后由系统提示安装。")
-                          .setPositiveButton("直接下载", (d, w) -> download(a, r))
-                          .setNeutralButton("浏览器下载", (d, w) -> browserDownload(a, r))
-                          .setNegativeButton("稍后", null);
-                    } else {
-                      box.setTitle("已是最新版本 v" + local.versionName)
-                          .setMessage(
-                              r.code == local.getLongVersionCode()
-                                  ? "本次更新\n" + r.notes
-                                  : "查到的版本号比你手机上的低，可能是备用线路还没同步。")
-                          .setPositiveButton("知道了", null);
-                    }
-                    box.show();
+                    if(available(a))details(a,r);
                   });
             },
             "SkyBloomUpdates")
         .start();
+  }
+
+  static void details(Activity a,Release r){
+    PackageInfo local=installed(a);
+    boolean newer=r.newer(local.getLongVersionCode());
+    AlertDialog.Builder box = new AlertDialog.Builder(a);
+    if (newer) {
+      box.setTitle("发现新版本 v" + r.name)
+          .setMessage(
+              "当前 v"
+                  + local.versionName
+                  + "　→　v"
+                  + r.name
+                  + "\n\n本次更新\n"
+                  + r.notes
+                  + "\n\n点击直接下载即可自动选择可用线路，验证安装包后由系统提示安装。")
+          .setPositiveButton("直接下载", (d, w) -> download(a, r))
+          .setNeutralButton("浏览器下载", (d, w) -> browserDownload(a, r))
+          .setNegativeButton("稍后", null);
+    } else {
+      box.setTitle("已是最新版本 v" + local.versionName)
+          .setMessage(
+              r.code == local.getLongVersionCode()
+                  ? "本次更新\n" + r.notes
+                  : "查到的版本号比你手机上的低，可能是备用线路还没同步。")
+          .setPositiveButton("知道了", null);
+    }
+    box.show();
   }
 }
