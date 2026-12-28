@@ -23,3 +23,21 @@
 - [artifact 18063933910](https://github.com/l610128078/yanhua/actions/runs/52330922619/artifacts/18063933910) 实际下载并解压：result.txt 696 B、crash.log 0 B、logcat.txt 1671 B（AndroidRuntime startup/exit，无录制器错误原因）。断言行 148 没有带 terminal snapshot 的 phase/frames/reason，不能准确断言具体终态或异常。没有 native crash 证据。
 - 源码相关：`FlightRecorderState.due` 按真实单调时钟计算 30Hz outstanding tick，`MAX_CATCH_UP=2`，pending>2 时固定原因“录像未能保持 30 帧/秒”进入 FAILED；`FlightRecorder.draw` 捕获异常时固定原因“录像未能持续 30 帧/秒，已停止”。实际 AOSP SwiftShader 的上一轮脚本渲染+编码 900帧横屏约69.5秒、竖屏约67.9秒（不是稳定实时30FPS）。所以软件模拟器过载是有依据的**假说**，不是已确认故障原因；surface loss/GL异常仍未排除。
 - 如总协调者授权，下一步只做一次有针对性的测试诊断：记录同代 phase、frames、limitFrames、reason、成功准备次数与阶段，强化现有失败断言（不放宽任何标准，不更改生产代码/时钟，不用离屏脚本代替 Activity 用户流程）；第一方向失败后不重复第二方向；真实设备或正式性能优化仍需另验。此轮不重跑、不合并、不发布。P0-QA 完整验收仍 HOLD。
+
+## 单次授权诊断结果（2026-12-29 00:03 UTC+8）— 确认真实时钟超时失败
+
+精确 QA head `65e8ccea1dd99f4d98d4f8daeb6553ad8f6ad9bd`，树 `5ed84eba6947089b50b69108f0ef8eb22da7cafe`，仅原 QA test 终态/计时观察及该分支 workflow 日志标签变化。原应用完整生产源码/实时30fps限制/断言/900 cap 未修改。旧失败与日志保留；总协调者仅授权本次诊断。
+
+[run 52332016019/job 161853248498](https://github.com/l610128078/yanhua/actions/runs/52332016019/job/161853248498) Gradle compile PASS，实际 AOSP FAIL。以下实验步骤取实际 UTC 时间戳 16:03：
+
+| 相对实际 long-press 耗时 | 代次/状态 | 帧数/上限 | 证据 |
+|---:|---|---|---|
+| 218ms | gen0 IDLE | 0/5400 | starts0,replays0 |
+| 318ms | gen1 PREPARING | 0/900 | 1920×1080, replays1 |
+| 527ms | gen1 RECORDING | 0/900 | starts1，编码器准备通过，实际 UI 长按触发 |
+| 738ms | gen1 FAILED | 1/900 | **reason=录像未能保持 30 帧/秒** |
+| 739ms | gen1 FAILED | 1/900 | 原严格验收断言失败，`INSTRUMENTATION_CODE: 0` |
+
+精确 `FlightRecorderState.due` 使用单调实际时间，在 pending frame count > MAX_CATCH_UP=2 时设置上面的唯一固定失败原因；本次日志实证是该 realtime overrun 状态，而不再是推测。上一轮共享场景脚本 900 帧在 landscape 约69.5秒、portrait约67.9秒，反映此类 AOSP/SwiftShader 条件下编码/绘制效率不足。不得把原因延伸为已诊断的硬件问题或已证明真机性能；目前仅确认本次模拟器未持续真实30Hz，不能具体区分 CPU、GPU 或编码开销瓶颈。录制在第一方向失败，未进入 portrait、未达 MediaStore SAVED/实际播放、未留代表 JPEG；归档 [artifact 18064589558](https://github.com/l610128078/yanhua/actions/runs/52332016019/artifacts/18064589558)。
+
+结论：**P0-QA HOLD**。已证明严格真实 Activity 导出路径在模拟器不能完成，不是通过。原 P0 共用 renderer 脚本时钟下实际双方向900帧文件/解码/AAC/像素/清理结果仍为真实通过，但不足以代替本次 UI 实时时钟证据。建议：如产品坚持实时录制，保留现有严格约束并在目标实机/性能改进后独立验证；如明确批准使用独立离线渲染模式，应另行设计明确告知非实时、显示进度与取消，并验收真实用户触发和相册保存，不得通过调整测试时钟冒充实时成功。此次不重试、不改生产、不合并/发布，后续由协调者和原 P0 作者决定。
