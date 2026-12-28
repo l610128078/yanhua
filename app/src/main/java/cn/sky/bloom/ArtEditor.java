@@ -270,6 +270,10 @@ final class ArtEditor {
       String state=e.main?(e.art.color?"主图案":"主文字"):"";
       detail.setText((e.enabled?e.seconds+" 秒":"未混放")+(state.isEmpty()?"":" · "+state+"常驻")+(c.enabled?"":" · 暂停"));detail.setTextColor(chosen?0xff453221:0xffbfcce7);
       view.setContentDescription(e.label.replace('\n',' ')+"，"+(chosen?"已选":"未选")+(c.enabled?"":"，全局暂停")+"，"+e.seconds+"秒"+(state.isEmpty()?"":"，"+state)+"，短按选择，长按预览");
+      // Fixed-height fields can change text without invalidating the parent.
+      // Every paint is caused by a library edit, so request this row reflow.
+      view.requestLayout();
+      if(view.getParent() instanceof TileRow)((TileRow)view.getParent()).requestLayout();
     }
   }
   final class Glyph extends View {

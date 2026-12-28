@@ -95,7 +95,40 @@ final class ForegroundCheck {
       default:return y*N+x;
     }
   }
+  static void coveredLensAndLeafless(){
+    byte[] image=new byte[4*N*N];
+    for(int y=0;y<N;y++)for(int x=0;x<N;x++){
+      int r=7+x/3,g=6+x/7+y/20,b=5+x/12;
+      pixel(image,x,y,r<<16|g<<8|b);
+    }
+    require(Foreground.featurelessLowLight(image,N),"smooth covered lens");
+    for(float[] up:new float[][]{{0,1},{1,0},{0,-1},{-1,0}})
+      require(Foreground.estimate(image,N,up[0],up[1])==null,"smooth low-light field must not obscure fireworks");
+    // Keep the actual opaque silhouette, not a similar-colour gradient area.
+    require(!Foreground.featurelessLowLight(scene(0x20252e,0x0b0c0c,0x121c11,false),N),"dim real silhouette still reliable");
+    for(boolean leafy:new boolean[]{false,true}){
+      int sky=0x789bc0,branch=0x343025;
+      for(int y=0;y<N;y++)for(int x=0;x<N;x++){
+        int color=sky;
+        if(x>=76&&x<=82&&y<138)color=branch;
+        // Thin connected branches surround a small overhead sky pocket.
+        if(x>=46&&x<=69&&y>=103&&y<=126&&(x<=47||x>=68||y<=104||y>=125))color=branch;
+        if(leafy&&x>100&&x<125&&y>95&&y<130)color=0x1e5127;
+        if(leafy&&x>=109&&x<=114&&y>=111&&y<=116)color=sky;
+        pixel(image,x,y,color);
+      }
+      ByteBuffer mask=Foreground.estimate(image,N);
+      require(mask!=null&&alpha(mask,79,75)==255,"trunk silhouette kept");
+      require(alpha(mask,57,115)==0&&alpha(mask,28,120)==0,"open sky between leafless branches");
+      require(alpha(mask,47,115)==255,"actual branch, not filled crown");
+      if(leafy){
+        require(alpha(mask,104,110)==255,"actual leaves obscure");
+        require(alpha(mask,111,113)==0,"small actual sky hole surrounded by leaves");
+      }
+    }
+  }
   public static void main(String[] args){
+    coveredLensAndLeafless();
     frames();stability();
     caseOf(0x06090f,0x574630,0x010203,false,"night, bright building");
     caseOf(0x7492b4,0x8b8b8b,0x34512c,true,"day gradient, grey wall, tree");
@@ -118,6 +151,6 @@ final class ForegroundCheck {
     for(int y=0;y<N;y++)for(int x=0;x<N;x++)pixel(street,x,y,y>60?0x256126:0x8091dc);
     ByteBuffer canopy=Foreground.estimate(street,N);
     require(canopy!=null&&alpha(canopy,20,100)==255&&alpha(canopy,20,18)==0,"canopy covers top");
-    System.out.println("PASS foreground local RGB, bright and dark walls, dim sky, foliage holes, gradient, warp, unknown frame");
+    System.out.println("PASS foreground local RGB, bright and dark walls, dim sky, foliage holes, gradient, warp, unknown frame, smooth covered lens and leafless branch gaps");
   }
 }
