@@ -6,9 +6,9 @@
 
 ## 测试版更新
 
-**1.14.16 正式维护版**不含 FPV，修复测试版自动安装入口；想继续虚拟 FPV 观景请选择测试版更新。关闭测试版更新不会自动降级。
+**1.14.18 正式版**新增自定义烟花距离范围与独立环绕设置，不含 FPV。已安装 beta.2（code50）且希望继续体验 FPV 的用户可先保留测试版，等待版本码高于 51 的新测试版；关闭测试更新不会自动降级。
 
-当前独立 FPV 测试版：[1.14.17-beta.2](https://github.com/l610128078/yanhua/releases/tag/v1.14.17-beta.2) · [CDN 备用](https://cdn.jsdelivr.net/gh/l610128078/yanhua@v1.14.17-beta.2/downloads/SkyBloom-1.14.17-beta.2.apk)。修复 beta 安装入口与绘制状态；固定虚拟世界、完整录制及后续体验在 [FPV 协作账本](https://github.com/l610128078/yanhua/tree/coord/fpv-live) 独立开发。正式版 1.14.16 不含 FPV。
+当前独立 FPV 测试版：[1.14.17-beta.2](https://github.com/l610128078/yanhua/releases/tag/v1.14.17-beta.2) · [CDN 备用](https://cdn.jsdelivr.net/gh/l610128078/yanhua@v1.14.17-beta.2/downloads/SkyBloom-1.14.17-beta.2.apk)。修复 beta 安装入口与绘制状态；固定虚拟世界、完整录制及后续体验在 [FPV 协作账本](https://github.com/l610128078/yanhua/tree/coord/fpv-live) 独立开发。正式版 1.14.18 不含 FPV。
 
 在「设置 → 关于与更新」开启接收测试版更新后，才会读取测试版清单。默认关闭，正式版更新不受影响。测试版与正式版沿用原签名并校验版本和安装包；关闭后不自动降级，需要等待版本号更高的正式版。
 
@@ -78,7 +78,7 @@
 
 地面编排可选单点轮放、左右交替、整排齐放、波浪推进、环绕燃放或地面烟花秀。环绕模式下转动手机就能看身后。点火和保存视频的操作与空中烟花相同。
 
-[下载 v1.14.16 签名 APK](https://github.com/l610128078/yanhua/releases/tag/v1.14.16) · [CDN 下载备用](https://cdn.jsdelivr.net/gh/l610128078/yanhua@v1.14.16/downloads/SkyBloom-1.14.16.apk) · [带声音的离线演示](https://github.com/l610128078/yanhua/raw/main/downloads/SkyBloom-1.5-Preview.mp4) · [项目交接与验收](HANDOVER.md) · [版本记录](CHANGELOG.md)
+[下载 v1.14.18 签名 APK](https://github.com/l610128078/yanhua/releases/tag/v1.14.18) · [CDN 下载备用](https://cdn.jsdelivr.net/gh/l610128078/yanhua@v1.14.18/downloads/SkyBloom-1.14.18.apk) · [带声音的离线演示](https://github.com/l610128078/yanhua/raw/main/downloads/SkyBloom-1.5-Preview.mp4) · [项目交接与验收](HANDOVER.md) · [版本记录](CHANGELOG.md)
 
 <img src="app/src/main/assets/author.jpg" width="56" alt="作者头像">
 
