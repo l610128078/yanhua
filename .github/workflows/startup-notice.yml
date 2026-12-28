@@ -7,6 +7,9 @@ on:
       - 'app/src/main/java/cn/sky/bloom/Updates.java'
       - 'app/src/main/java/cn/sky/bloom/LaunchNotice.java'
       - 'app/src/main/java/cn/sky/bloom/UpdateStrip.java'
+      - 'app/src/main/java/cn/sky/bloom/Art*.java'
+      - 'app/src/main/java/cn/sky/bloom/SparkArt.java'
+      - 'app/src/main/java/cn/sky/bloom/Options.java'
       - 'app/src/androidTest/**'
       - 'app/build.gradle'
       - '.github/workflows/startup-notice.yml'
@@ -16,6 +19,9 @@ on:
       - 'app/src/main/java/cn/sky/bloom/Updates.java'
       - 'app/src/main/java/cn/sky/bloom/LaunchNotice.java'
       - 'app/src/main/java/cn/sky/bloom/UpdateStrip.java'
+      - 'app/src/main/java/cn/sky/bloom/Art*.java'
+      - 'app/src/main/java/cn/sky/bloom/SparkArt.java'
+      - 'app/src/main/java/cn/sky/bloom/Options.java'
       - 'app/src/androidTest/**'
       - 'app/build.gradle'
       - '.github/workflows/startup-notice.yml'
@@ -85,8 +91,9 @@ jobs:
           adb install -g app/build/outputs/apk/debug/app-debug.apk
           adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           adb shell pm grant cn.sky.bloom android.permission.CAMERA
-          timeout 180s adb shell am instrument -w -r cn.sky.bloom.test/cn.sky.bloom.StartupNoticeInstrumentation | tee out/startup-ci/result.txt
+          timeout 240s adb shell am instrument -w -r cn.sky.bloom.test/cn.sky.bloom.StartupNoticeInstrumentation | tee out/startup-ci/result.txt
           grep -F 'SKYBLOOM_STARTUP_INSTRUMENTED_PASS 7/7' out/startup-ci/result.txt
+          grep -F 'SKYBLOOM_ART_LIBRARY_INSTRUMENTED_PASS' out/startup-ci/result.txt
           ! grep -F 'SKYBLOOM_STARTUP_INSTRUMENTED_FAIL' out/startup-ci/result.txt
       - uses: actions/upload-artifact@v6
         if: always()

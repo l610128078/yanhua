@@ -74,7 +74,7 @@ final class FlowerPreview extends GLSurfaceView {
       audition=audio;
       pose=Show.upright(0,Show.elevation(options));
       show=new Show(options,pose,null);
-      if(art!=null)show.designs=new SparkArt[]{art};
+      if(art!=null)show.previewDesign=art;
       show.random.setSeed(6031L+id*11);
       fx=2.35f;fy=fx*width/Math.max(1f,height);
       if(id<0){

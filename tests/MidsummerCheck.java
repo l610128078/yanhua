@@ -17,6 +17,7 @@ class MidsummerCheck {
       Show s = new Show(o, m, null);
       s.random.setSeed(880);
       boolean crossed = false, rain = false, finale = false;
+      java.util.HashSet<Integer> palette=new java.util.HashSet<>();
       for (int i = 0; i < 340; i++) {
         float t = i * .1f;
         int n = s.frame(t, m, 1.54f, 2.31f);
@@ -28,10 +29,12 @@ class MidsummerCheck {
           check(Math.hypot(h.x, h.y) <= s.field + .1f);
           rain |= h.curtain;
           crossed |= h.cross != 0;
-          finale |= h.type == 12 && h.col == 0xffbf63;
+          finale |= h.type == 12;
+          check(Arrays.stream(Show.colors).anyMatch(c->c==h.col));
+          palette.add(h.col);
         }
       }
-      check(crossed && rain && finale && s.wave >= 9);
+      check(crossed && rain && finale && s.wave >= 9 && palette.size()>=4);
       o[18] = 0;
       s = new Show(o, m, null);
       s.frame(0, m, 1.54f, 2.31f);

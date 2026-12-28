@@ -11,7 +11,7 @@ import java.io.IOException;
 /** Only bounded spark coordinates and the editable caption are saved locally. */
 final class ArtEditor {
   static final int PICK=710;
-  static final String[] modes={"关闭","文字烟花","图片烟花","文字与图片轮放"};
+  static final String CATALOG="catalog-v2";
   final Options host;
   final SharedPreferences prefs;
   final TextView card;
@@ -25,59 +25,101 @@ final class ArtEditor {
     refresh();
   }
   static SparkArt get(SharedPreferences p,int slot){
-    try{return SparkArt.read(Base64.decode(p.getString("art"+slot,""),Base64.NO_WRAP));}
+    try{
+      String encoded=p.getString("art"+slot,"");
+      if(encoded.length()>4*((5+12*SparkArt.LIMIT+2)/3))return null;
+      return SparkArt.read(Base64.decode(encoded,Base64.NO_WRAP));
+    }
     catch(IOException|IllegalArgumentException ex){return null;}
   }
-  static SparkArt[] load(Context ctx){
-    SharedPreferences p=ctx.getSharedPreferences("sparkArt",0);
-    int mode=p.getInt("mode",0);
-    if(mode==0)return null;
-    SparkArt text=mode==2?null:get(p,1),image=mode==1?null:get(p,2);
-    if(text!=null&&image!=null)return new SparkArt[]{text,image};
-    if(text==null&&image==null)return null;
-    return new SparkArt[]{text!=null?text:image};
+  static ArtCollection collection(SharedPreferences p){
+    String saved=p.getString(CATALOG,null);
+    if(saved!=null){
+      if(saved.length()>4*((ArtCollection.MAX_BYTES+2)/3))return new ArtCollection();
+      try{return ArtCollection.read(Base64.decode(saved,Base64.NO_WRAP));}
+      catch(IOException|IllegalArgumentException bad){return new ArtCollection();}
+    }
+    return ArtCollection.legacy(p.getInt("mode",0),get(p,1),p.getString("caption",""),get(p,2));
   }
+  static SparkArt[] load(Context ctx){return collection(ctx.getSharedPreferences("sparkArt",0)).active();}
   void refresh(){
-    int mode=prefs.getInt("mode",0);
-    String value=modes[mode];
-    if(mode!=0&&GroundShow.mode(host.currentOptions)==GroundShow.ONLY)value+=" · 仅地面时暂停";
+    ArtCollection c=collection(prefs);
+    String value=c.entries.isEmpty()?"未添加作品":c.activeCount()+" 个启用 / "+c.entries.size()+" 个作品";
+    if(!c.enabled&&!c.entries.isEmpty())value="已暂停 · 保留 "+c.entries.size()+" 个作品";
+    if(c.activeCount()>0&&GroundShow.mode(host.currentOptions)==GroundShow.ONLY)value+=" · 仅地面时暂停";
     card.setText("自定义文字与图片　›\n"+value);
   }
   void toast(String s){Toast.makeText(host,s,Toast.LENGTH_LONG).show();}
-  void select(int mode){
-    prefs.edit().putInt("mode",mode).apply();refresh();
-    if(mode!=0&&GroundShow.mode(host.currentOptions)==GroundShow.ONLY)
-      toast("已保存。将燃放类型切换为地空同放或空中燃放后生效。");
+  boolean save(ArtCollection c){
+    try{
+      String encoded=Base64.encodeToString(c.bytes(),Base64.NO_WRAP);
+      if(!prefs.edit().putString(CATALOG,encoded).commit()){toast("保存失败，请重试");return false;}
+      refresh();return true;
+    }catch(IOException ex){toast("保存失败，请重试");return false;}
+  }
+  boolean room(){
+    if(collection(prefs).entries.size()<ArtCollection.MAX)return true;
+    toast("最多保留 "+ArtCollection.MAX+" 个作品，请先删除一个。");return false;
   }
   void menu(){
-    String caption=prefs.getString("caption","").replace('\n',' ');
-    String[] actions={"输入文字","从相册选图","使用已存文字"+(caption.isEmpty()?"":" · "+caption),
-        "使用已存图片","文字与图片轮放","关闭自定义，保留内容","清除文字和图片"};
-    new AlertDialog.Builder(host).setTitle("自定义主花").setItems(actions,(dialog,k)->{
-      if(k==0){edit();return;}
+    ArtCollection c=collection(prefs);
+    String[] actions={"添加文字","从相册添加图片","管理作品（"+c.entries.size()+"/"+ArtCollection.MAX+"）",
+        "启用全部作品","暂停混合，保留作品","清除全部作品"};
+    new AlertDialog.Builder(host).setTitle("自定义烟花库").setItems(actions,(dialog,k)->{
+      if(k==0){if(room())edit();return;}
       if(k==1){
+        if(!room())return;
         try{host.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"),PICK);}
         catch(ActivityNotFoundException e){toast("未找到图片选择器");}
         return;
       }
-      if(k==5){select(0);return;}
-      if(k==6){
-        new AlertDialog.Builder(host).setMessage("清除已存的文字和图片烟花？相册原图不会被删除。")
-          .setNegativeButton("取消",null).setPositiveButton("清除",(d,i)->{prefs.edit().clear().apply();refresh();}).show();
-        return;
-      }
-      SparkArt text=get(prefs,1),picture=get(prefs,2);
-      if(k!=3&&text==null){toast("请先输入并保存文字");return;}
-      if(k!=2&&picture==null){toast("请先选择并保存图片");return;}
-      if(k==4){select(3);return;}
-      host.previewFlower(41,host.currentOptions,k==2?text:picture,()->select(k-1));
+      if(k==2){manage();return;}
+      ArtCollection now=collection(prefs);
+      if(k==3){if(now.entries.isEmpty()){toast("请先添加作品");return;}now.all();save(now);return;}
+      if(k==4){now.enabled=false;save(now);return;}
+      new AlertDialog.Builder(host).setMessage("清除所有已存的文字与图片烟花？相册原图不会被删除。")
+          .setNegativeButton("取消",null).setPositiveButton("清除",(d,i)->save(new ArtCollection())).show();
+    }).show();
+  }
+  void manage(){
+    ArtCollection c=collection(prefs);
+    if(c.entries.isEmpty()){toast("还没有作品，先添加文字或图片吧");return;}
+    String[] rows=new String[c.entries.size()];
+    for(int i=0;i<rows.length;i++){
+      ArtCollection.Entry e=c.entries.get(i);
+      rows[i]=(i+1)+". "+(e.art.color?"图片 · ":"文字 · ")+e.label.replace('\n',' ')+"   "+(e.enabled&&c.enabled?"已启用":e.enabled?"已选 · 暂停":"未启用");
+    }
+    new AlertDialog.Builder(host).setTitle("作品库").setItems(rows,(d,i)->work(i)).setNegativeButton("返回",null).show();
+  }
+  void work(int index){
+    ArtCollection current=collection(prefs);
+    if(index<0||index>=current.entries.size())return;
+    ArtCollection.Entry item=current.entries.get(index);
+    String[] actions={"预览并启用",item.enabled?"暂不燃放":"启用此作品","删除此作品"};
+    new AlertDialog.Builder(host).setTitle(item.label.replace('\n',' ')).setItems(actions,(d,k)->{
+      if(k==0){
+        host.previewFlower(41,host.currentOptions,item.art,()->{
+          ArtCollection c=collection(prefs);
+          if(index<c.entries.size()){c.set(index,true);save(c);}
+        });
+      }else if(k==1){
+        ArtCollection c=collection(prefs);
+        if(index<c.entries.size()){c.set(index,!c.entries.get(index).enabled);save(c);manage();}
+      }else new AlertDialog.Builder(host).setMessage("删除这个作品？")
+          .setNegativeButton("取消",null).setPositiveButton("删除",(dd,ii)->{
+            ArtCollection c=collection(prefs);
+            if(index<c.entries.size()){
+              c.entries.remove(index);if(c.entries.isEmpty())c.enabled=false;
+              if(save(c)&&!c.entries.isEmpty())manage();
+            }
+          }).show();
     }).show();
   }
   void edit(){
     EditText input=new EditText(host);
     input.setHint("例如  新年快乐");input.setMinLines(2);
-    input.setText(prefs.getString("caption",""));input.setSelection(input.length());
+    input.setText("");
     input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(32)});
     AlertDialog dialog=new AlertDialog.Builder(host).setTitle("文字烟花")
         .setMessage("最多两行，每行 6 个字。超过 6 个字会自动换行。")
@@ -103,12 +145,13 @@ final class ArtEditor {
   }
   void preview(SparkArt art,String caption){
     host.previewFlower(41,host.currentOptions,art,()->{
-      int slot=art.color?2:1;
-      try{
-        SharedPreferences.Editor edit=prefs.edit().putString("art"+slot,Base64.encodeToString(art.bytes(),Base64.NO_WRAP));
-        if(slot==1)edit.putString("caption",caption);
-        edit.apply();select(slot);
-      }catch(IOException ex){toast("保存失败，请重试");}
+      ArtCollection c=collection(prefs);
+      String label=art.color?"图案 "+(c.entries.size()+1):caption;
+      if(!c.add(label,art)){toast("作品库已满，请先删除一个");return;}
+      if(save(c)){
+        toast(GroundShow.mode(host.currentOptions)==GroundShow.ONLY?
+            "已添加。切换地空同放或空中燃放后生效。":"已添加，将和其他烟花混合燃放。");
+      }
     });
   }
   void image(Uri uri){
