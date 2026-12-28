@@ -1,0 +1,12 @@
+saveTid=2595 framesTarget=531015 exportOffset=0 submitted=50176 parallel=true active=inputDequeue partialWallNs=2975290 doneAtNs=0
+units=nanoseconds cpu=save-thread-only completed-stages-only binUpperUs=[50, 100, 250, 500, 1000, 2000, 5000, 10000, 25000, 50000, 100000, 250000, 9223372036854775807]
+setup count=1 wall=276066248 cpu=1658812 min=276066248 max=276066248 bins=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
+inputDequeue count=70 wall=411881544 cpu=1789523 min=17633 max=76381124 bins=[38, 3, 0, 0, 2, 0, 2, 15, 4, 5, 1, 0, 0]
+pcmRenderOrRead count=49 wall=93632485 cpu=1551804 min=4889 max=91360395 bins=[45, 0, 0, 2, 0, 1, 0, 0, 0, 0, 1, 0, 0]
+mic count=49 wall=155311 cpu=4887860 min=1132 max=85409 bins=[48, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+copyQueue count=49 wall=540201316 cpu=3042186 min=96239 max=143152274 bins=[0, 2, 20, 4, 0, 1, 4, 2, 9, 5, 1, 1, 0]
+outputDequeue count=70 wall=303775615 cpu=6679648 min=19857 max=89732627 bins=[36, 11, 6, 3, 0, 1, 5, 1, 2, 4, 1, 0, 0]
+outputMuxRelease count=70 wall=406358553 cpu=8627336 min=1022 max=113243534 bins=[24, 8, 17, 3, 1, 1, 4, 3, 6, 0, 1, 2, 0]
+closeAndMuxStop count=0 wall=0 cpu=0 min=0 max=0 bins=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+observedThread tid=2595 name=Thread-2 clockHz=100 userTicks=1 sysTicks=1
+observedThread tid=2602 name=SkyBloomMixExpo clockHz=100 userTicks=0 sysTicks=0

@@ -1,0 +1,10 @@
+saveTid=2595 framesTarget=531015 exportOffset=0 submitted=531015 parallel=true active=outside partialWallNs=0 doneAtNs=94712077089
+units=nanoseconds cpu=save-thread-only completed-stages-only binUpperUs=[50, 100, 250, 500, 1000, 2000, 5000, 10000, 25000, 50000, 100000, 250000, 9223372036854775807]
+setup count=1 wall=276066248 cpu=1658812 min=276066248 max=276066248 bins=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
+inputDequeue count=676 wall=3925479321 cpu=41324151 min=931 max=108739342 bins=[330, 65, 21, 6, 4, 8, 16, 121, 62, 30, 11, 2, 0]
+pcmRenderOrRead count=520 wall=4297408802 cpu=611727891 min=2033 max=575189455 bins=[472, 3, 0, 5, 1, 6, 5, 1, 4, 5, 3, 9, 6]
+mic count=520 wall=795216 cpu=5514899 min=581 max=85409 bins=[519, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+copyQueue count=520 wall=4185917041 cpu=45618278 min=74109 max=143152274 bins=[0, 49, 190, 40, 4, 7, 36, 56, 93, 31, 11, 3, 0]
+outputDequeue count=676 wall=3804255418 cpu=48827784 min=12583 max=143458753 bins=[302, 123, 49, 17, 11, 7, 26, 48, 52, 25, 10, 6, 0]
+outputMuxRelease count=676 wall=3927246259 cpu=73578180 min=501 max=141635876 bins=[157, 102, 173, 27, 14, 15, 39, 43, 67, 19, 14, 6, 0]
+closeAndMuxStop count=1 wall=14487063 cpu=783681 min=14487063 max=14487063 bins=[0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0]
