@@ -131,6 +131,13 @@ final class FlightSceneRecordingInstrumentation {
     }finally{if(decoder!=null){try{decoder.stop();}finally{decoder.release();}}ex.release();}
   }
 
+  static void verifyRealtimeAudio(Context app,Uri row,Mix reference,Consumer<String> stage)throws Exception{
+    Signal expected=pcm(reference),decoded=decodeAudio(app,row);
+    check(expected.peak>512&&expected.onset>=0,"no SFX in actual replay reference");
+    check(decoded.peak>512&&decoded.onset>=0&&Math.abs(decoded.onset-expected.onset)<=120_000,"actual VFR AAC/scene first SFX sync");
+    check(Math.abs(decoded.frames-30L*Mix.RATE)<=3*1024,"actual VFR AAC decoded duration");
+    stage.accept("actual VFR SFX expected/decoded first onset us "+expected.onset+"/"+decoded.onset+" PCM frames "+decoded.frames);
+  }
   /** Verify a specific fixed decorative platform projects to the expected pixels from
    * two viewer positions, compared to the actual sky-only pass in the same GL context. */
   private static void verifyLandmarkPass(){

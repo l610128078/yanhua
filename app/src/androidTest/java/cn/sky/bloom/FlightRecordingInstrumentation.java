@@ -195,6 +195,9 @@ public final class FlightRecordingInstrumentation extends Instrumentation {
     }finally{if(flash!=null)flash.recycle();if(dark!=null)dark.recycle();md.release();}
   }
   private static void validateAudio(Context app,Uri uri,int frames,int anchor,boolean sound)throws Exception{
+    validateAudioUs(app,uri,(long)frames*1_000_000L/30,(long)frames*Mix.RATE/30,(long)anchor*1_000_000L/30,sound);
+  }
+  private static void validateAudioUs(Context app,Uri uri,long endUs,long expectedSamples,long flashUs,boolean sound)throws Exception{
     MediaExtractor ex=new MediaExtractor();MediaCodec decoder=null;
     try{
       ex.setDataSource(app,uri,null);
@@ -214,7 +217,7 @@ public final class FlightRecordingInstrumentation extends Instrumentation {
         if(in>=0){
           ByteBuffer buf=decoder.getInputBuffer(in);check(buf!=null,"AAC input");
           buf.clear();int n=ex.readSampleData(buf,0);
-          if(n<0){fedEos=true;decoder.queueInputBuffer(in,0,0,(long)frames*1_000_000L/30,MediaCodec.BUFFER_FLAG_END_OF_STREAM);}
+          if(n<0){fedEos=true;decoder.queueInputBuffer(in,0,0,endUs,MediaCodec.BUFFER_FLAG_END_OF_STREAM);}
           else{decoder.queueInputBuffer(in,0,n,ex.getSampleTime(),0);ex.advance();}
         }
         int id=decoder.dequeueOutputBuffer(info,5000);
@@ -241,14 +244,72 @@ public final class FlightRecordingInstrumentation extends Instrumentation {
           }finally{decoder.releaseOutputBuffer(id,false);}
         }
       }
-      check(Math.abs(pcmFrames-(long)frames*Mix.RATE/30)<=3*1024,"AAC duration including codec padding");
+      check(Math.abs(pcmFrames-expectedSamples)<=3*1024,"AAC duration including codec padding");
       if(sound){
         check(peak>1500&&onset>=0,"actual app SFX track audible");
-        check(Math.abs(onset-(long)anchor*1_000_000L/30)<=85_000,"AAC/video flash cue synchronization");
+        check(Math.abs(onset-flashUs)<=85_000,"AAC/video flash cue synchronization");
       }else check(peak<200&&onset==-1,"muted AAC contains no sound");
     }finally{
       if(decoder!=null){try{decoder.stop();}catch(RuntimeException ignored){}decoder.release();}
       ex.release();
+    }
+  }
+  /** Irregular, controlled clock: validates actual MP4 timestamps and a known flash/SFX pair.
+   * This is a fixture for the media contract, distinct from the following real-clock Activity test. */
+  static void irregularFiles(Context app)throws Exception{
+    for(long gapUs:new long[]{300_000,600_000})irregularFile(app,gapUs);
+  }
+  private static void irregularFile(Context app,long gapUs)throws Exception{
+    final long[] pts={0,368429,412011,800003,1215000,1830700,3187000-gapUs,3187000};
+    final long end=3_410_000L,flash=pts[3],start=91_000_000L;
+    AtomicLong clock=new AtomicLong(start);AtomicReference<Result> output=new AtomicReference<>();
+    CountDownLatch done=new CountDownLatch(1);Set<String> files=artifacts(app);Set<Long> rows=galleryRows(app);
+    try{
+      try(Gl gl=new Gl()){
+        FlightRecorder r=new FlightRecorder(app,(snap,uri)->{
+          if(!snap.busy()){output.set(new Result(snap,uri));done.countDown();}
+        },clock::get);
+        try{
+          check(r.startRealtime(128,72,cue((int)(flash*Mix.RATE/1_000_000L)),0,180)>0,"irregular prepare");
+          for(int k=0;k<pts.length;k++){
+            final int n=k;clock.set(start+pts[k]*1000L);
+            check(r.drawRealtime(128,72,(w,h,at)->{
+              check(at==pts[n],"actual observation time");
+              glClearColor(n==3?.95f:.02f,n*.06f,n==3?.03f:.72f,1);glClear(GL_COLOR_BUFFER_BIT);
+            }),"irregular observation "+k);
+            check(r.snapshot().frames==k+1&&r.snapshot().realtime,"no CFR catch up");
+            check(r.drawRealtime(128,72,(w,h,at)->{throw new AssertionError("fabricated extra sample");}),"preview only");
+          }
+          clock.set(start+end*1000L);r.stop();
+          check(done.await(90,TimeUnit.SECONDS),"manual irregular save timeout");
+        }finally{if(r.rendering())r.discard();if(done.getCount()!=0)r.cancel();}
+      }
+      Result out=output.get();check(out!=null&&out.snapshot.phase==FlightRecorderState.Phase.SAVED&&out.uri!=null,"irregular saved");
+      check(out.snapshot.frames==pts.length&&out.snapshot.durationUs()==end,"snapshot preserves actual window");
+      MediaExtractor ex=new MediaExtractor();
+      try{
+        ex.setDataSource(app,out.uri,null);int track=findTrack(ex,"video/");MediaFormat f=ex.getTrackFormat(track);
+        check(f.containsKey(MediaFormat.KEY_DURATION)&&Math.abs(f.getLong(MediaFormat.KEY_DURATION)-end)<=2000,"VFR tail is real stop not previous interval");
+        MediaFormat af=ex.getTrackFormat(findTrack(ex,"audio/"));check(af.containsKey(MediaFormat.KEY_DURATION)&&Math.abs(af.getLong(MediaFormat.KEY_DURATION)-end)<=150_000,"AAC actual track duration");
+        ex.selectTrack(track);int k=0;
+        while(ex.getSampleTime()>=0){check(k<pts.length&&Math.abs(ex.getSampleTime()-pts[k])<=2000,"irregular MP4 PTS "+k);
+          k++;ex.advance();}check(k==pts.length,"no duplicate or missing pictures");
+      }finally{ex.release();}
+      MediaMetadataRetriever md=new MediaMetadataRetriever();
+      try{
+        md.setDataSource(app,out.uri);
+        for(int n:new int[]{0,3,7}){
+          Bitmap b=md.getFrameAtTime(pts[n],MediaMetadataRetriever.OPTION_CLOSEST);
+          check(b!=null&&b.getWidth()==1920&&b.getHeight()==1080,"irregular frame decode");
+          try{int pix=b.getPixel(960,540),red=(pix>>>16)&255,blue=pix&255;
+            check(n==3?red>120&&red>blue+70:blue>red+20,"irregular flash at submitted PTS");
+          }finally{b.recycle();}
+        }
+      }finally{md.release();}
+      validateAudioUs(app,out.uri,end,end*Mix.RATE/1_000_000L,flash,true);
+    }finally{
+      Result out=output.get();if(out!=null&&out.uri!=null)app.getContentResolver().delete(out.uri,null,null);
+      check(files.equals(artifacts(app))&&rows.equals(galleryRows(app)),"irregular cleanup/rollback");
     }
   }
   static Set<String> artifacts(Context app){

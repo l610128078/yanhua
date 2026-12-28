@@ -142,6 +142,30 @@ jobs:
           grep -F 'SKYBLOOM_FPV_RUNTIME_SCENE_FILES_PASS actual shared FlightSceneRenderer 1920x1080+1080x1920 900 frames each / 30s' out/startup-ci/fpv-scene-result.txt
           grep -F 'INSTRUMENTATION_CODE: -1' out/startup-ci/fpv-scene-result.txt
           ! grep -F 'SKYBLOOM_FPV_RUNTIME_SCENE_FILES_FAIL' out/startup-ci/fpv-scene-result.txt
+          # Separate new product contract: real-time VFR Activity, not another strict-clock run.
+          # Fresh disposable CI guest only: discard earlier synthetic settings, never touch a phone.
+          adb shell getprop ro.hardware | grep -E 'ranchu|goldfish'
+          adb shell pm clear cn.sky.bloom | grep -F Success
+          adb shell pm revoke cn.sky.bloom android.permission.CAMERA || true
+          adb shell pm revoke cn.sky.bloom android.permission.RECORD_AUDIO || true
+          # The in-process gate independently asserts both permissions actually denied.
+          timeout 900s adb shell am instrument -w -r -e sky_gate vfr_activity cn.sky.bloom.test/cn.sky.bloom.StartupNoticeInstrumentation | tee out/startup-ci/fpv-vfr-result.txt
+          grep -F 'SKYBLOOM_FPV_VFR_ACTIVITY_PASS actual long press, landscape and portrait 30s VFR gallery save' out/startup-ci/fpv-vfr-result.txt
+          grep -F 'INSTRUMENTATION_CODE: -1' out/startup-ci/fpv-vfr-result.txt
+          ! grep -F 'SKYBLOOM_FPV_VFR_ACTIVITY_FAIL' out/startup-ci/fpv-vfr-result.txt
+          mkdir -p out/vfr-media
+          for orientation in landscape portrait; do
+            for artifact in "$orientation.mp4" "$orientation-ui.jpg" "$orientation-decoded-2.jpg" "$orientation-decoded-7.jpg" "$orientation-decoded-18.jpg" "$orientation-decoded-28.jpg"; do
+              adb exec-out run-as cn.sky.bloom cat "files/p0vfr/$artifact" > "out/vfr-media/$artifact"
+              test -s "out/vfr-media/$artifact"
+            done
+          done
+      - uses: actions/upload-artifact@v6
+        with:
+          name: SkyBloom-FPV-VFR-synthetic-media
+          path: out/vfr-media/
+          if-no-files-found: error
+          retention-days: 1
       - uses: actions/upload-artifact@v6
         if: always()
         with:
