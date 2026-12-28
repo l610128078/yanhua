@@ -36,7 +36,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
   private volatile Probe probe;
   private int checks;
   private Context app;
-  private boolean recorderSyntheticOnly,sceneRecordingOnly;
+  private boolean recorderSyntheticOnly,sceneRecordingOnly,actualActivityExportQa;
 
   static final class Probe implements Updates.Reader {
     final AtomicInteger calls=new AtomicInteger(), manifests=new AtomicInteger(), assets=new AtomicInteger();
@@ -77,6 +77,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     super.onCreate(args);
     recorderSyntheticOnly=args!=null&&"recorder".equals(args.getString("sky_gate"));
     sceneRecordingOnly=args!=null&&"scene".equals(args.getString("sky_gate"));
+    actualActivityExportQa=args!=null&&"actual_activity_export_qa".equals(args.getString("sky_gate"));
     start();
   }
   @Override public Activity newActivity(ClassLoader loader,String className,Intent intent)
@@ -598,6 +599,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
   @Override public void onStart(){
     if(recorderSyntheticOnly){recorderSynthetic();return;}
     if(sceneRecordingOnly){sceneRecording();return;}
+    if(actualActivityExportQa){Bundle report=new Bundle();try{app=getTargetContext().getApplicationContext();report.putString("stream",FlightActivityExportQa.run(this,app,this::stage));finish(Activity.RESULT_OK,report);}catch(Throwable e){report.putString("stream","\nSKYBLOOM_P0_ACTUAL_ACTIVITY_EXPORT_QA_FAIL "+android.util.Log.getStackTraceString(e)+"\n");finish(Activity.RESULT_CANCELED,report);}return;}
     Bundle report=new Bundle();
     try{
       app=getTargetContext().getApplicationContext();

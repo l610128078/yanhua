@@ -1,0 +1,108 @@
+name: Independent virtual Activity gallery QA
+on:
+  push:
+    branches: ['ai/fpv/P0-QA/fpv-qa-1a2bd5617cb-acecb7']
+    paths: ['.github/workflows/fpv-p0-activity-gallery-qa.yml']
+permissions:
+  contents: read
+jobs:
+  actual-activity-gallery-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Build application and isolated instrumentation
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Disposable AOSP Android 30 virtual Activity gallery QA
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out/p0qa
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          avdmanager="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          if [ ! -x "$sdkmanager" ]; then sdkmanager="$(command -v sdkmanager)"; fi
+          if [ ! -x "$avdmanager" ]; then avdmanager="$(command -v avdmanager)"; fi
+          "$sdkmanager" --install emulator platform-tools 'system-images;android-30;default;x86_64'
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/sky-user"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          unset ANDROID_SDK_HOME
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$avdmanager" create avd --force -n skybloom-startup -k 'system-images;android-30;default;x86_64' --device pixel_4 --path "$ANDROID_AVD_HOME/skybloom-startup.avd"
+          emulator -avd skybloom-startup -no-window -noaudio -no-boot-anim -gpu swiftshader_indirect -memory 4096 -cores 2 -no-snapshot > out/p0qa/emulator.log 2>&1 &
+          pid=$!
+          trap 'timeout 10 adb logcat -d -s AndroidRuntime SkyBloom > out/p0qa/logcat.txt || true; timeout 10 adb logcat -b crash -d > out/p0qa/crash.log || true; timeout 10 adb emu kill || true; kill "$pid" || true; tail -70 out/p0qa/emulator.log || true' EXIT
+          export PID="$pid"
+          timeout 300s bash -c 'until [ "$(adb get-state 2>/dev/null || true)" = device ]; do kill -0 "$PID" || exit 1; sleep 2; done; until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do kill -0 "$PID" || exit 1; sleep 2; done'
+          adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          sleep 10
+          # The only responses in this disposable guest are synthetic fixtures.
+          # Explicitly fence guest egress even if a test unexpectedly calls real transport.
+          for attempt in 1 2 3; do
+            if timeout 15s adb wait-for-device && timeout 15s adb root &&
+               timeout 30s adb wait-for-device &&
+               [ "$(timeout 10s adb shell id -u | tr -d "\r")" = 0 ]; then
+              break
+            fi
+            sleep 3
+          done
+          timeout 30s adb wait-for-device
+          test "$(adb shell id -u | tr -d "\r")" = 0
+          adb shell 'iptables -w 30 -I OUTPUT 1 ! -o lo -j DROP'
+          adb shell 'ip6tables -w 30 -I OUTPUT 1 ! -o lo -j DROP'
+          adb shell 'iptables -w 30 -C OUTPUT ! -o lo -j DROP'
+          adb shell 'ip6tables -w 30 -C OUTPUT ! -o lo -j DROP'
+          adb install app/build/outputs/apk/debug/app-debug.apk
+          adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          # Do not grant camera or microphone. Only the virtual Activity is opened.
+          set +e
+          timeout 1200s adb shell am instrument -w -r -e sky_gate actual_activity_export_qa cn.sky.bloom.test/cn.sky.bloom.StartupNoticeInstrumentation | tee out/p0qa/result.txt
+          instrument_status=${PIPESTATUS[0]}
+          set -e
+          # Whitelist six synthetic screenshots; do not export any media or general files.
+          for orientation in landscape portrait; do
+            for shot in ui decoded-7 decoded-18; do
+              name="$orientation-$shot.jpg"
+              if adb shell run-as cn.sky.bloom test -f "files/p0qa/$name"; then
+                adb exec-out run-as cn.sky.bloom cat "files/p0qa/$name" > "out/p0qa/$name"
+              fi
+            done
+          done
+          test "$instrument_status" -eq 0
+          grep -F 'SKYBLOOM_P0_ACTUAL_ACTIVITY_EXPORT_QA_PASS actual long press, 900-frame landscape and portrait gallery save' out/p0qa/result.txt
+          grep -F 'INSTRUMENTATION_CODE: -1' out/p0qa/result.txt
+          ! grep -F 'SKYBLOOM_P0_ACTUAL_ACTIVITY_EXPORT_QA_FAIL' out/p0qa/result.txt
+          for orientation in landscape portrait; do
+            for shot in ui decoded-7 decoded-18; do
+              test -s "out/p0qa/$orientation-$shot.jpg"
+            done
+          done
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: SkyBloom-P0-Activity-gallery-QA
+          path: |
+            out/p0qa/result.txt
+            out/p0qa/logcat.txt
+            out/p0qa/crash.log
+            out/p0qa/landscape-ui.jpg
+            out/p0qa/landscape-decoded-7.jpg
+            out/p0qa/landscape-decoded-18.jpg
+            out/p0qa/portrait-ui.jpg
+            out/p0qa/portrait-decoded-7.jpg
+            out/p0qa/portrait-decoded-18.jpg
+          retention-days: 1
+          if-no-files-found: error
