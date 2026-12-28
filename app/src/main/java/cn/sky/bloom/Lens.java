@@ -43,6 +43,7 @@ class Lens {
     final float[] pose;final float fx,fy;final long time;final int generation;
     final ByteBuffer pixels;
     GroundPlane floor,previous;
+    byte[] confidence;
     float[] previousPose;
     float previousX,previousY;
     SkyResult(ByteBuffer pixels,float[] pose,float fx,float fy,long time,int generation){this.pixels=pixels;this.pose=pose;this.fx=fx;this.fy=fy;this.time=time;this.generation=generation;}
@@ -148,18 +149,30 @@ class Lens {
             "attribute vec4 a;uniform mat4 m;varying vec2 uv;varying mediump vec2 screenXY;void"
                 + " main(){screenXY=a.xy;gl_Position=vec4(a.xy,0.,1.);uv=(m*vec4(a.zw,0.,1.)).xy;}",
             "#extension GL_OES_EGL_image_external : require\n"
-                + "precision mediump float;varying vec2 uv;uniform samplerExternalOES tex;uniform vec3 detail;uniform float opening,restore;uniform sampler2D matte;uniform mat3 warp;varying mediump vec2 screenXY;void"
-                + " main(){vec4 p=texture2D(tex,uv);float opacity=1.;"
+                + "precision mediump float;varying vec2 uv;uniform samplerExternalOES tex;uniform vec3 detail;uniform float opening,restore;uniform sampler2D matte;uniform mat3 warp;varying mediump vec2 screenXY;"
+                + " float gap(vec3 a,vec3 b){vec3 d=abs(a-b);return max(d.r,max(d.g,d.b));}"
+                + " void guide(vec2 at,vec3 rgb,inout float best,inout float alpha){"
+                + " vec4 v=texture2D(matte,at);float cost=gap(v.rgb,rgb)+.025;"
+                + " if(cost<best&&cost<.135){best=cost;alpha=v.a;}}"
+                + " void main(){vec4 p=texture2D(tex,uv);float opacity=1.;"
                 + " if(restore>0.){vec3 q=warp*vec3(screenXY,1.);vec2 st=q.xy/max(.001,q.z);"
                 + " if(q.z<=0.||max(abs(st.x),abs(st.y))>1.)discard;"
-                + " vec4 ref=texture2D(matte,.5+.5*st);"
+                + " vec2 pos=.5+.5*st;vec4 ref=texture2D(matte,pos);"
+                // Refine a moving silhouette against this frame. Only use a
+                // neighbour if its RGB match clearly beats the centre sample.
+                + " float initial=gap(ref.rgb,p.rgb);"
+                + " if(initial>.035){float best=initial;float a=ref.a;"
+                + " vec2 dx=vec2(1.25/160.0,0.);"
+                + " guide(pos+dx,p.rgb,best,a);guide(pos-dx,p.rgb,best,a);"
+                + " guide(pos+dx.yx,p.rgb,best,a);guide(pos-dx.yx,p.rgb,best,a);"
+                + " ref.a=mix(ref.a,a,smoothstep(.005,.07,initial-best));}"
                 + " float peak=max(ref.r,max(ref.g,ref.b));vec3 d=abs(p.rgb-ref.rgb);"
                 + " float tol=mix(.018,.095,smoothstep(.03,.65,peak));"
                 + " float stable=1.-smoothstep(tol,tol*2.+.012,max(d.r,max(d.g,d.b)));"
                 // Fully covered pixels must stay opaque even on textured walls
                 // and lit windows. Only soften the uncertain silhouette edge.
-                + " float core=smoothstep(.49,.76,ref.a);"
-                + " float edgeAlpha=smoothstep(.12,.55,ref.a)*stable;"
+                + " float core=smoothstep(.29,.70,ref.a);"
+                + " float edgeAlpha=smoothstep(.12,.59,ref.a)*(.55+.45*stable);"
                 + " float leaf=smoothstep(.036,.070,p.g-max(p.r,p.b));"
                 + " float twig=smoothstep(.13,.26,ref.g-p.g)*smoothstep(.24,.56,ref.g);"
                 + " opacity=max(max(core,edgeAlpha),max(leaf,twig));"
@@ -263,18 +276,29 @@ class Lens {
         final float[] sampled=physical.clone();
         final int generation=framingGeneration;
         final SkyResult prior=old;
-        final boolean steady=!moving;
         skyBusy=true;
         skyWorker.execute(()->{
           try{
             ByteBuffer pixels=Foreground.estimate(tiny,MASK_SIZE,sampled[6]*Math.signum(horizontal),sampled[7]);
+            boolean related=prior!=null&&prior.pixels!=null&&now-prior.time<320000000L&&prior.matches(sampled,horizontal,vertical,now);
+            float[] alignment=new float[9];
+            if(related)Foreground.warp(alignment,prior.pose,prior.fx,prior.fy,sampled,horizontal,vertical);
+            byte[] confidence=pixels==null?null:Foreground.stabilize(pixels,MASK_SIZE,
+                related?prior.pixels:null,related?prior.confidence:null,alignment);
             GroundPlane floor=needGround?GroundPlane.sample(tiny,pixels,MASK_SIZE,sampled,horizontal,vertical):null;
             if(floor!=null)floor.mark(pixels);
             // Bridge one missed sample without extending the old timestamp.
-            if(pixels==null&&steady&&prior!=null&&prior.floor==null&&prior.pixels!=null&&now-prior.time<180000000L)return;
+            if(pixels==null&&related&&now-prior.time<215000000L){
+              // Drop station permissions immediately, even when keeping an
+              // aerial mask through a single inconclusive camera sample.
+              SkyResult held=new SkyResult(prior.pixels,prior.pose,prior.fx,prior.fy,prior.time,generation);
+              held.confidence=prior.confidence;
+              if(!skyClosed&&generation==framingGeneration)skyResult=held;
+              return;
+            }
             SkyResult result=new SkyResult(pixels,sampled,horizontal,vertical,now,generation);
-            result.floor=floor;
-            if(floor!=null&&prior!=null&&prior.floor!=null&&now-prior.time<320000000L&&prior.matches(sampled,horizontal,vertical,now)){
+            result.confidence=confidence;result.floor=floor;
+            if(floor!=null&&related&&prior.floor!=null){
               result.previous=prior.floor;result.previousPose=prior.pose;
               result.previousX=prior.fx;result.previousY=prior.fy;
             }

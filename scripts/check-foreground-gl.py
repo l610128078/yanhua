@@ -77,4 +77,13 @@ for w,h in [(240,480),(640,320)]:
     wall=draw(data,mask,w,h)
     assert np.all(wall[:h//2-4,:,1]==170)
     G.glUniform1f(loc("restore"),F(1))
+# One texel of residual motion after reprojection. The current camera
+# edge overrides a stale mask on either side without blurring the camera.
+mask=np.zeros((160,160,4),'u1')
+mask[:,:80]=[55,54,52,255];mask[:,80:]=[130,185,231,0]
+for offset in [-1,1]:
+    frame=np.roll(mask,offset,axis=1)
+    result=draw(frame,mask,160,160)
+    assert np.all(result[:,3:80+offset,1]==54)
+    assert np.all(result[:,80+offset:-3,1]==0)
 print("PASS GLES shader linkage + two target aspects + lit facade")

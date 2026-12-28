@@ -31,6 +31,36 @@ final class ForegroundCheck {
     Foreground.View shifted=new Foreground.View(p,N,new float[]{1,0,0,0,1,0,.45f,0,1});
     require(shifted.visibility(0,0)==1&&shifted.visibility(.99f,0)==1,"warp and unknown edge");
   }
+  static void stability(){
+    byte[] raw=scene(0x87b6eb,0x736f70,0x224133,false);
+    ByteBuffer prev=Foreground.estimate(raw,N);
+    float[] h={1,0,0,0,1,0,0,0,1};
+    byte[] votes=Foreground.stabilize(prev,N,null,null,h);
+    for(int t=0;t<10;t++){
+      ByteBuffer p=ByteBuffer.wrap(raw.clone());
+      for(int i=3;i<raw.length;i+=4)p.put(i,(byte)(t%2==0?255:prev.get(i)));
+      votes=Foreground.stabilize(p,N,prev,votes,h);
+      require(alpha(p,85,142)==0&&alpha(p,44,74)==255,"whole sky blink");
+      prev=p;
+    }
+    // A moving edge exposes a different colour and must update immediately.
+    ByteBuffer shifted=Foreground.estimate(raw,N);
+    shifted.put(4*(74*N+44),(byte)0xfa);shifted.put(4*(74*N+44)+3,(byte)0);
+    Foreground.stabilize(shifted,N,prev,votes,h);
+    require(alpha(shifted,44,74)==0,"no old wall trail");
+    h[6]=.25f;
+    ByteBuffer moved=ByteBuffer.wrap(raw.clone());
+    int i=4*(140*N+20);
+    moved.put(i+3,(byte)255);
+    Foreground.stabilize(moved,N,prev,votes,h);
+    require(alpha(moved,20,140)==0&&alpha(moved,159,140)==255,"warp and newly visible border");
+    h[6]=0;
+    for(int j=0;j<3;j++){
+      ByteBuffer p=ByteBuffer.wrap(raw.clone());
+      votes=Foreground.stabilize(p,N,prev,votes,h);prev=p;
+    }
+    require(alpha(prev,85,142)==255,"consistent correction must converge");
+  }
   static void frames(){
     for(int side=0;side<4;side++){
       byte[] p=new byte[4*N*N];
@@ -66,7 +96,7 @@ final class ForegroundCheck {
     }
   }
   public static void main(String[] args){
-    frames();
+    frames();stability();
     caseOf(0x06090f,0x574630,0x010203,false,"night, bright building");
     caseOf(0x7492b4,0x8b8b8b,0x34512c,true,"day gradient, grey wall, tree");
     caseOf(0x9d9d9d,0xbcbcbc,0x222222,false,"overcast, brighter neutral roof");

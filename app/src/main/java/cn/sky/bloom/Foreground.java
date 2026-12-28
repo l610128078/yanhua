@@ -172,6 +172,40 @@ final class Foreground {
     result.put(mask);result.flip();return result;
   }
 
+  // Accumulate classification evidence only at a reprojected, colour-matched
+  // point. Never average the camera image or carry ground permission forward.
+  // Three consistent votes can correct a bad label. A single outlier cannot
+  // make an unchanged roof or a large patch of sky blink.
+  static byte[] stabilize(ByteBuffer current,int n,ByteBuffer previous,byte[] confidence,float[] h){
+    byte[] scores=new byte[n*n];
+    for(int i=0;i<scores.length;i++){
+      int k=4*i;
+      boolean wall=(current.get(k+3)&255)>127;
+      int score=wall?4:0;
+      if(previous!=null&&confidence!=null){
+        float u=(2*(i%n)+1f)/n-1,v=(2*(i/n)+1f)/n-1;
+        float z=h[2]*u+h[5]*v+h[8];
+        if(z>.01f){
+          float x=(1+(h[0]*u+h[3]*v+h[6])/z)*.5f*n;
+          float y=(1+(h[1]*u+h[4]*v+h[7])/z)*.5f*n;
+          if(x>=0&&x<n&&y>=0&&y<n){
+            int j=(int)y*n+(int)x;
+            int tolerance=7+(current.get(k+1)&255)/12;
+            boolean same=true;
+            for(int c=0;c<3;c++)if(Math.abs((current.get(k+c)&255)-(previous.get(j*4+c)&255))>tolerance){same=false;break;}
+            if(same){
+              score=Math.max(0,Math.min(4,confidence[j]+(wall?1:-1)));
+              boolean retain=score==2?(previous.get(j*4+3)&255)>127:score>2;
+              current.put(k+3,(byte)(retain?255:0));
+            }
+          }
+        }
+      }
+      scores[i]=(byte)score;
+    }
+    return scores;
+  }
+
   /** CPU visibility for locating main art; the GPU remains authoritative. */
   static final class View {
     final ByteBuffer pixels;final int size;final float[] warp;

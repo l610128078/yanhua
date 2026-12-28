@@ -76,7 +76,8 @@ class Session implements SensorEventListener {
   }
   volatile boolean closed, ready;
   boolean realTime;
-  long start;
+  long start,lastCameraStamp;
+  final float[] interpolated=new float[9];
   int head;
   float[][] history = new float[64][9];
   long[] times = new long[64];
@@ -336,6 +337,10 @@ class Session implements SensorEventListener {
                       if (mode == 0) req.set(CaptureRequest.SCALER_ROTATE_AND_CROP, 0);
                 }
                 req.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, 0);
+                int[] bands=p.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_ANTIBANDING_MODES);
+                if(bands!=null)for(int band:bands)if(band==CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_AUTO){
+                  req.set(CaptureRequest.CONTROL_AE_ANTIBANDING_MODE,band);break;
+                }
                 int[] modes = p.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
                 if (modes != null)
                   for (int mode : modes) if (mode == 4) req.set(CaptureRequest.CONTROL_AF_MODE, 4);
@@ -409,6 +414,9 @@ class Session implements SensorEventListener {
     if (closed) return;
     try {
       st.updateTexImage();
+      long cameraStamp=st.getTimestamp();
+      if(cameraStamp>0&&cameraStamp==lastCameraStamp)return;
+      lastCameraStamp=cameraStamp;
       st.getTransformMatrix(lens.matrix);
       Framing.normalize(lens.matrix);
       float target=ui.zoom, optical=lastDelivered;
@@ -431,13 +439,7 @@ class Session implements SensorEventListener {
       lens.detail=Quality.level(settings)==Quality.LOW?0:resolvedDetail;
       long now = SystemClock.elapsedRealtimeNanos(),
           ts = realTime ? st.getTimestamp() : now - 50000000L;
-      long delta = Long.MAX_VALUE;
-      float[] sensed=null;
-      for (int i = 0; i < 64; i++)
-        if (times[i] > 0 && Math.abs(ts - times[i]) < delta) {
-          delta = Math.abs(ts - times[i]);
-          sensed = history[i];
-        }
+      float[] sensed=ScreenLayout.poseAt(ts,times,history,interpolated);
       if(movie==null && displayRotation!=ui.getWindowManager().getDefaultDisplay().getRotation())applyScreenSize();
       if(sensed!=null){ScreenLayout.screenPose(sensed,displayRotation,screenPose);sensed=screenPose;}
       boolean dragging=ViewControl.mode(settings)==ViewControl.DRAG;

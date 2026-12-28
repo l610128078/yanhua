@@ -35,6 +35,13 @@ class ScreenLayoutCheck {
      ScreenLayout.screenPose(physical,r,out);
      for(int i=0;i<9;i++)ok(out[i]==expected[r][i],"display sensor rotation");
    }
+   long[] times={30000000,10000000,0};
+   float[][] history={Show.upright(.10,0),Show.upright(0,0),new float[9]};
+   float[] mid=ScreenLayout.poseAt(20000000,times,history,new float[9]);
+   float[] target=Show.upright(.05,0);
+   for(int i=0;i<9;i++)ok(Math.abs(mid[i]-target[i])<.0001f,"sensor interpolation");
+   ok(ScreenLayout.poseAt(45000000,times,history,out)==history[0],"no pose extrapolation");
+   ok(ScreenLayout.poseAt(12000000,new long[3],history,out)==null,"no sensors");
    System.out.println("9 phone/tablet/foldable/multiwindow sizes, camera aspect/resize, landscape rotations, controls, previews and normalized drag passed.");
  }
 }

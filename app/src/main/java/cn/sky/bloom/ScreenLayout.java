@@ -68,6 +68,38 @@ final class ScreenLayout {
     int rh=ratio>=1?Math.max(160,Math.round(edge/ratio/16)*16):edge;
     return new int[]{rw,rh};
   }
+  // Match sensor rotation to the camera exposure time, not to the nearest
+  // callback. Re-orthogonalize the two interpolated axes before reprojection.
+  static float[] poseAt(long ts,long[] times,float[][] samples,float[] out){
+    int lo=-1,hi=-1;
+    for(int i=0;i<times.length;i++){
+      long t=times[i];
+      if(t<=0)continue;
+      if(t<=ts&&(lo<0||t>times[lo]))lo=i;
+      if(t>=ts&&(hi<0||t<times[hi]))hi=i;
+    }
+    if(lo<0)return hi<0?null:samples[hi];
+    if(hi<0||lo==hi)return samples[lo];
+    long span=times[hi]-times[lo];
+    if(span>60000000L)return samples[ts-times[lo]<times[hi]-ts?lo:hi];
+    float f=(ts-times[lo])/(float)span;
+    for(int k=0;k<6;k++)out[k]=samples[lo][k]+f*(samples[hi][k]-samples[lo][k]);
+    if(!unit(out,0))return samples[lo];
+    float dot=out[0]*out[3]+out[1]*out[4]+out[2]*out[5];
+    for(int k=0;k<3;k++)out[k+3]-=dot*out[k];
+    if(!unit(out,3))return samples[lo];
+    out[6]=out[1]*out[5]-out[2]*out[4];
+    out[7]=out[2]*out[3]-out[0]*out[5];
+    out[8]=out[0]*out[4]-out[1]*out[3];
+    return out;
+  }
+  private static boolean unit(float[] v,int i){
+    float norm=(float)Math.sqrt(v[i]*v[i]+v[i+1]*v[i+1]+v[i+2]*v[i+2]);
+    if(norm<.001f)return false;
+    for(int j=i;j<i+3;j++)v[j]/=norm;
+    return true;
+  }
+
   static void screenPose(float[] raw,int rotation,float[] out){
     int turns=((rotation%4)+4)%4;
     for(int row=0;row<3;row++){
