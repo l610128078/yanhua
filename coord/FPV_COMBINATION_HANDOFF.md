@@ -31,3 +31,7 @@
 - 最新 exact head `581895a84ebab5f0c60db5a2a30e29f09a4357e7`，tree `f3e0e7f25c9edfc0b5d63899ca5b95ee54c17dc9`。相对已批准 beta 源只新增 8 个精确模块 blobs、3 个共享测试登记；版本50以及 provider/GL 生产代码保持原样，旧测试/新 GL 与 provider markers 全保留和独立 recorder 真文件 1080p gate。
 - [Android job161819541434](https://github.com/l610128078/yanhua/actions/runs/52322201975/job/161819541434) 完整 host/旧+新 WORLD/TIMELINE/RECORDER、安装器文件名校验/SHA/Gradle PASS；独立 local full host + Android35 Java8 生产与全 instrumentation compile PASS。
 - [最终 AOSP run52322201958](https://github.com/l610128078/yanhua/actions/runs/52322201958) 启动+真实录制两个门槛尚在运行。未确认全部 exact gates PASS 前不得快进 integration/fpv-beta，不标 DONE。新 P1 WORLD-MESH/HUD/REC-UX 的认领和记录归他们自身，不可由此组合覆盖。
+
+### 最终 P0 组合登记：已通过且快进集成分支（非发布）
+- exact `581895a84ebab5f0c60db5a2a30e29f09a4357e7` tree `f3e0e7f25c9edfc0b5d63899ca5b95ee54c17dc9` 最终 [Android job161819541434](https://github.com/l610128078/yanhua/actions/runs/52322201975/job/161819541434) 与 [实际 AOSP job161819542395](https://github.com/l610128078/yanhua/actions/runs/52322201958/job/161819542395) 全部通过，独立 full host/SDK35 PASS。原 startup 7/7、provider/FPV/GL vertex-array/quiescence、旧全部 markers/-1，加独立 recorder 1080p 横竖各900实际帧/30s、解码/AAC/静音、真实 pending cancel+failure 清理及 -1。实际 EGL 两尺寸、FBO0x8cd5 / GL0x0。
+- 按总协调者授权，通过非强推 CAS 将 integration/fpv-beta 从 `5540a3a` 快进至 `581895a84ebab5f0c60db5a2a30e29f09a4357e7`，已远端回读确认。WORLD/TIMELINE/RECORDER 仅独立模块组合进入集成分支，账本 DONE，实际 P0-INTEGRATE 运行时接线 FREE。新的 P1 presentation 模块和其他作者任务未更动。尚未接真实 FPV 录制、场景锚点/时间轴等 UI，不声称手机体验验收。P0-QA 仍 WAIT_DEPS；beta.2 签名与发布由总协调者独立负责，当前组合不自动发布。
