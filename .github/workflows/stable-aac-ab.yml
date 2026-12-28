@@ -1,0 +1,99 @@
+name: Diagnostic-only paired AAC queue scheduling
+on:
+  push:
+    branches: ["qa/stable/codec-ab-4ca7fd90d"]
+    paths: ["qa/stable-codec-ab/**", "app/src/**", ".github/workflows/stable-aac-ab.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: synthetic-aac-ab-4ca7fd90d
+  cancel-in-progress: false
+jobs:
+  gallery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify exact instrumented tree (NOT a release build)
+        run: |
+          test "$(git rev-parse HEAD^)" = "67e59a757e6bd7a2c2d26111114630cacf9d1935"
+          test "$(git rev-parse HEAD:app)" = "2ad5b13fa64e3d993ec682bdbe3d5a7a34649367"
+          python3 -m py_compile qa/stable-codec-ab/run.py qa/stable-codec-ab/selftest.py
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Build isolated diagnostic application, instrumentation and fixed ordinary PCM
+        run: |
+          ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+          mkdir -p "$RUNNER_TEMP/codec-frozen/classes"
+          javac -source 8 -target 8 -d "$RUNNER_TEMP/codec-frozen/classes" app/src/main/java/cn/sky/bloom/{FieldAudio,Mix}.java qa/stable-codec-ab/FrozenReference.java
+          java -cp "$RUNNER_TEMP/codec-frozen/classes" cn.sky.bloom.FrozenReference "$RUNNER_TEMP/codec-frozen/frozen.bin" "$RUNNER_TEMP/codec-frozen/reference.pcm"
+      - name: Exercise A/B/B/A only while the synthetic camera preview is visible
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out/codec-ab
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          avdmanager="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          if [ ! -x "$sdkmanager" ]; then sdkmanager="$(command -v sdkmanager)"; fi
+          if [ ! -x "$avdmanager" ]; then avdmanager="$(command -v avdmanager)"; fi
+          "$sdkmanager" --install emulator platform-tools 'system-images;android-30;default;x86_64'
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/sky-user"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          unset ANDROID_SDK_HOME
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$avdmanager" create avd --force -n skybloom-startup -k 'system-images;android-30;default;x86_64' --device pixel_4 --path "$ANDROID_AVD_HOME/skybloom-startup.avd"
+          emulator -avd skybloom-startup -no-window -noaudio -camera-back emulated -no-boot-anim -gpu swiftshader_indirect -memory 4096 -cores 2 -no-snapshot > out/codec-ab/emulator.log 2>&1 &
+          pid=$!
+          trap 'timeout 10 adb logcat -d -s AndroidRuntime Sky SkyBloom > out/codec-ab/logcat.txt || true; timeout 10 adb logcat -b crash -d > out/codec-ab/crash.log || true; timeout 10 adb emu kill || true; kill "$pid" || true' EXIT
+          export PID="$pid"
+          timeout 300s bash -c 'until [ "$(adb get-state 2>/dev/null || true)" = device ]; do kill -0 "$PID" || exit 1; sleep 2; done; until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do kill -0 "$PID" || exit 1; sleep 2; done'
+          adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          sleep 10
+          # The only responses in this disposable guest are synthetic fixtures.
+          # Explicitly fence guest egress even if a test unexpectedly calls real transport.
+          for attempt in 1 2 3; do
+            if timeout 15s adb wait-for-device && timeout 15s adb root &&
+               timeout 30s adb wait-for-device &&
+               [ "$(timeout 10s adb shell id -u | tr -d "\r")" = 0 ]; then
+              break
+            fi
+            sleep 3
+          done
+          timeout 30s adb wait-for-device
+          test "$(adb shell id -u | tr -d "\r")" = 0
+          adb shell 'iptables -w 30 -I OUTPUT 1 ! -o lo -j DROP'
+          adb shell 'ip6tables -w 30 -I OUTPUT 1 ! -o lo -j DROP'
+          adb shell 'iptables -w 30 -C OUTPUT ! -o lo -j DROP'
+          adb shell 'ip6tables -w 30 -C OUTPUT ! -o lo -j DROP'
+          adb install -g app/build/outputs/apk/debug/app-debug.apk
+          adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell pm grant cn.sky.bloom android.permission.CAMERA
+          adb shell pm list instrumentation | tr -d '\r' | tee out/codec-ab/pm-instrumentation.txt
+          grep -Ex 'instrumentation:cn\.sky\.bloom\.test/(\.|cn\.sky\.bloom\.)StartupNoticeInstrumentation \(target=cn\.sky\.bloom\)' out/codec-ab/pm-instrumentation.txt
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get -qq update
+            sudo apt-get -qq install ffmpeg
+          fi
+          export CODEC_FIXTURE="$RUNNER_TEMP/codec-frozen"
+          python3 qa/stable-codec-ab/selftest.py "$CODEC_FIXTURE/reference.pcm"
+          timeout 670s python3 -u qa/stable-codec-ab/run.py
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: SkyBloom-DIAGNOSTIC-ONLY-frozen-AAC-AB
+          path: out/codec-ab/
+          if-no-files-found: warn
+          retention-days: 1

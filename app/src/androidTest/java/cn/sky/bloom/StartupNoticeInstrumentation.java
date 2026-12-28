@@ -71,7 +71,8 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     }
   }
 
-  @Override public void onCreate(Bundle args){super.onCreate(args);start();}
+  private String codecAB;
+  @Override public void onCreate(Bundle args){super.onCreate(args);codecAB=args==null?null:args.getString("codecAB");start();}
   @Override public Activity newActivity(ClassLoader loader,String className,Intent intent)
       throws InstantiationException,IllegalAccessException,ClassNotFoundException {
     Activity a=super.newActivity(loader,className,intent);
@@ -589,6 +590,11 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
 
   @Override public void onStart(){
     Bundle report=new Bundle();
+    if(codecAB!=null){
+      try{CodecAbProof.run(this,codecAB);report.putString("stream","S2_CODEC_AB_OK "+codecAB);finish(Activity.RESULT_OK,report);}
+      catch(Throwable e){report.putString("stream","S2_CODEC_AB_FAIL "+codecAB+" "+e);finish(Activity.RESULT_CANCELED,report);}
+      return;
+    }
     try{
       app=getTargetContext().getApplicationContext();
       stage("ordinary AR MP4 VFR tail: 33/300/600 ms native controls");
