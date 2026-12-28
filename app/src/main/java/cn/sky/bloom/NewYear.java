@@ -7,6 +7,39 @@ final class NewYear {
   static final int GOLD=0xffb355, WHITE=0xffebcd, ROSE=0xff469c, BLUE=0x679cff;
   static final int[] hues={ROSE,0xc58aff,BLUE,0xff686e,0xffbd79,0x77eece};
   static final float PERIOD=32;
+  static final int MASK=62, BASE=2000;
+  static final String[] names={"金色倒数","金色 2027","新年快乐","三羊跃空","彩色花海","低空扇浪","双尾弧光","粉紫大柳","金粉双柳"};
+  static final int ALL=(1<<names.length)-1;
+  static final float[] from={0,3,3.92f,6.56f,0,3.04f,11.08f,20.48f,25.96f};
+  static final float[] duration={3.1f,3.7f,2.9f,3.1f,11.6f,7.1f,6.4f,5.2f,6.2f};
+  static int selection(int[] o){return o.length>MASK&&o[0]==Flowers.CUSTOM?o[MASK]&ALL:0;}
+  static boolean previewID(int id){return id>=BASE&&id<BASE+names.length;}
+  static int[] preview(int[] source,int id){
+    int[] o=java.util.Arrays.copyOf(FlowerInfo.previewOptions(source,1),MASK+1);
+    o[0]=Flowers.CUSTOM;o[16]=o[17]=0;o[MASK]=1<<(id-BASE);
+    return o;
+  }
+  static void save(int[] o,long bits){
+    if((bits&0xffffffffffffL)!=0)Flowers.save(o,bits);
+    else{o[0]=Flowers.CUSTOM;o[16]=o[17]=0;}
+    o[MASK]=(int)(bits>>>48)&ALL;o[Presets.PRESET]=0;
+  }
+  float clock;
+  int part=-1;
+  boolean include(int id){return part<0||part==id;}
+  void selectedFrame(float t){
+    int bits=selection(s.opt);
+    float period=0;
+    for(int i=0;i<names.length;i++)if((bits&(1<<i))!=0)period+=duration[i];
+    int turn=(int)(t/period);
+    float local=t-turn*period;
+    for(int i=0;i<names.length;i++)if((bits&(1<<i))!=0){
+      if(local>=duration[i]){local-=duration[i];continue;}
+      if(cycle!=turn||part!=i)previous=-1;
+      cycle=turn;part=i;clock=t;now=from[i]+local;
+      draw();return;
+    }
+  }
   final Show s;
   final float[] b;
   final float unit, width;
@@ -90,7 +123,7 @@ final class NewYear {
     float distance=(float)Math.hypot(420,x*unit);
     int id=real?family:family==FieldAudio.LIFT?2:family==FieldAudio.ROLL?12:1;
     float pan=FieldAudio.spread((s.m[0]*(x*unit*b[0]-420*b[2])+s.m[3]*(x*unit*b[3]-420*b[5])-s.m[6]*420*b[8])/distance,s.fx);
-    s.audioCue(AudioTiming.at(s.opt,cycle*PERIOD+now,distance),id,gain*s.volume,pan,1);
+    s.audioCue(AudioTiming.at(s.opt,clock,distance),id,gain*s.volume,pan,1);
   }
   void ink(Ink shape,float x,float y,float scale,float age,float duration,int color,int key){
     if(age<0||age>=duration)return;
@@ -144,26 +177,29 @@ final class NewYear {
   }
   void frame(float t){
     int index=(int)(t/PERIOD);if(index!=cycle){previous=-1;cycle=index;}
-    now=t-index*PERIOD;
-    for(int i=0;i<3;i++){
+    now=t-index*PERIOD;clock=t;part=-1;draw();
+  }
+  void draw(){
+    if(include(0))for(int i=0;i<3;i++){
       cue(i,0,.54f,FieldAudio.BOOM);
       ink(digits[3-i],0,.07f,.42f,now-i+.06f,.99f,GOLD,i*140);
     }
-    cue(3,0,.82f,FieldAudio.HEAVY);
+    if(part==2)cue(3.92f,0,.63f,FieldAudio.BOOM);
+    if(include(1))cue(3,0,.82f,FieldAudio.HEAVY);
     for(int i=0;i<4;i++){
-      ink(digits[i==1?0:i==3?4:2],(i-1.5f)*.255f,.31f,.226f,now-3,3.6f,GOLD,i*537);
-      ink(wish[i],(i-1.5f)*.197f,.036f,.155f,now-3.92f,2.77f,WHITE,i*249);
+      if(include(1))ink(digits[i==1?0:i==3?4:2],(i-1.5f)*.255f,.31f,.226f,now-3,3.6f,GOLD,i*537);
+      if(include(2))ink(wish[i],(i-1.5f)*.197f,.036f,.155f,now-3.92f,2.77f,WHITE,i*249);
     }
-    for(int i=-1;i<=1;i++){
+    if(include(3))for(int i=-1;i<=1;i++){
       float age=now-6.56f-Math.abs(i)*.38f;
       cue(6.56f+Math.abs(i)*.38f,.6f*i,.44f,FieldAudio.ROLL);
       ink(lamb,i*.61f+.045f*sin(age*2),.23f-Math.abs(i)*.14f+.048f*sin(age*4+i),i==0?.37f:.254f,age,2.46f,i==0?GOLD:i<0?ROSE:WHITE,840+i*71);
     }
-    for(int i=0;i<46;i++)bloom(i+1,.45f+i*.203f,(i%2==0?-1:1)*(.15f+.76f*rnd(i)), -.41f+.15f*rnd(i+318),.097f,hues[i%6],false);
-    for(int i=0;i<14;i++)bloom(60+i,3.1f+i*.51f,(i%2==0?1:-1)*.8f,
+    if(include(4))for(int i=0;i<46;i++)bloom(i+1,.45f+i*.203f,(i%2==0?-1:1)*(.15f+.76f*rnd(i)), -.41f+.15f*rnd(i+318),.097f,hues[i%6],false);
+    if(include(4))for(int i=0;i<14;i++)bloom(60+i,3.1f+i*.51f,(i%2==0?1:-1)*.8f,
         i>=5&&i<12?-.23f:.27f*sin(i*2.6),.207f,hues[i%3],false);
     // Low fans open progressively underneath the letters, remaining in the sky.
-    for(int i=0;i<9;i++){
+    if(include(5))for(int i=0;i<9;i++){
       float at=3.04f+.71f*i,age=now-at;
       if(age<0||age>1.3f)continue;
       cue(at,0,.32f,FieldAudio.ROLL);
@@ -177,6 +213,7 @@ final class NewYear {
         }
       }
     }
+    if(include(6)){
     cue(11.08f,.22f,.82f,FieldAudio.LIFT);
     cue(13.56f,-.15f,.75f,FieldAudio.GIANT_ROLL);
     if(now>=11.08f&&now<13.62f){
@@ -190,11 +227,12 @@ final class NewYear {
       star(.25f-.4f*(float)Math.sqrt(u)+(i%2==0?.016f:-.016f)+(f-.5f)*(.025f+age*.033f),
         -.53f+1.02f*u-age*age*.019f*v,0,age<.17f?5:2.4f,age<.18f?WHITE:f>.5f?GOLD:0xff5e34,(1-age/3.75f)*(1.1f+.52f*sin(i+age*18)));
     }
-    for(int i=0;i<8;i++)bloom(80+i,17.41f+.43f*i,.88f*sin(i*5.3),-.17f+.24f*rnd(i),.145f,hues[i%3],false);
-    bloom(99,21.16f,0,.14f,.434f,WHITE,true);
-    for(int i=0;i<22;i++)bloom(100+i,22.57f+i*.348f,(i%2==0?-1:1)*(.28f+.51f*rnd(i+155)),.32f*sin(i*2.12),.21f+.07f*rnd(i),hues[i%5],false);
-    bloom(125,26.64f,-.08f,.16f,.39f,GOLD,true);
-    bloom(126,27.65f,.25f,.21f,.29f,ROSE,true);
+    }
+    if(part<0)for(int i=0;i<8;i++)bloom(80+i,17.41f+.43f*i,.88f*sin(i*5.3),-.17f+.24f*rnd(i),.145f,hues[i%3],false);
+    if(include(7))bloom(99,21.16f,0,.14f,.434f,WHITE,true);
+    if(part<0)for(int i=0;i<22;i++)bloom(100+i,22.57f+i*.348f,(i%2==0?-1:1)*(.28f+.51f*rnd(i+155)),.32f*sin(i*2.12),.21f+.07f*rnd(i),hues[i%5],false);
+    if(include(8))bloom(125,26.64f,-.08f,.16f,.39f,GOLD,true);
+    if(include(8))bloom(126,27.65f,.25f,.21f,.29f,ROSE,true);
     previous=now;
   }
 }

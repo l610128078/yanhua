@@ -46,6 +46,22 @@ class Show {
   private static final float[] TRAIL_DENSITIES={.55f,.78f,1f,1.4f,1.85f};
   final int trailDensity,ascentDensity,ascentRatio;
   GiantShow giant;
+  private final java.util.ArrayList<GiantShow> giants=new java.util.ArrayList<>();
+  private Flowers.Bag giantBag;
+  private final java.util.Random giantRandom=new java.util.Random();
+  private void drawGiants(float t){
+    float interval=GiantShow.interval(opt);
+    if(giant==null||t-giant.start>=interval){
+      if(giantBag==null)giantBag=new Flowers.Bag(GiantShow.pool(opt));
+      giant=new GiantShow(this,t,giantBag.next(giantRandom));
+      giants.add(giant);
+    }
+    // Keep earlier tails alive while a new shell climbs. Audio is already queued.
+    for(int i=giants.size()-1;i>=0;i--){
+      GiantShow g=giants.get(i);
+      if(t>g.finishTime())giants.remove(i);else g.draw(t);
+    }
+  }
   NewYear newYear;
   final float ascentTail,ascentWidth,ascentBrightness;
   final float thickness,trailWidth,trailBrightness;
@@ -1072,8 +1088,7 @@ class Show {
     mainArtPoints=0;
     if(GiantShow.solo(opt)){
       groundPoints=groundSmoke=0;
-      if(giant==null)giant=new GiantShow(this,t);
-      giant.draw(t);return finishFrame();
+      drawGiants(t);return finishFrame();
     }
     if(GroundShow.active(opt)){
       if(ground==null)ground=new GroundShow(this);
@@ -1084,15 +1099,18 @@ class Show {
     // Keep the verified ground prefix intact. The feature event shares only
     // the camera, audio clock and particle budget with the regular programme.
     if(GiantShow.mixed(opt)&&t>=3.5f){
-      float interval=GiantShow.interval(opt);
-      if(giant==null||t-giant.start>=interval)giant=new GiantShow(this,t);
-      if(t<=giant.endTime())giant.draw(t);
+      drawGiants(t);
     }
     if(GroundShow.mode(opt)==GroundShow.ONLY)return finishFrame();
     if(profile!=null&&profile.pattern==6&&previewDesign==null){
       if(newYear==null)newYear=new NewYear(this);
       newYear.frame(t);
       return finishFrame();
+    }
+    if(NewYear.selection(opt)!=0&&previewDesign==null){
+      if(newYear==null)newYear=new NewYear(this);
+      newYear.selectedFrame(t);
+      if(Flowers.mask(opt)==0)return finishFrame();
     }
     if(mainArt!=null)mainArt.launch(this,t);
     if (t >= next) {
