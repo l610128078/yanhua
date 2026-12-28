@@ -157,7 +157,7 @@ final class GiantShow {
       for(int i=0;i<n;i++){
         float t=now-i*step;if(t<start)break;
         float p=rise(t),prev=rise(Math.max(start,t-step));if(p-ground<6&&!s.supported(x,y,ground))break;
-        s.stroke(x,y,p,Math.min(5,1.5f+distance/800)*1.2f,kind==19?0xe3f4ff:0xffab58,fade*1.12f*(1-i/(float)n)*1.1f,0,0,0,p-prev);
+        s.stroke(x,y,p,Math.min(5,1.5f+distance/800)*1.65f,kind==19?0xe3f4ff:0xffab58,fade*1.12f*(1-i/(float)n)*1.1f,0,0,0,p-prev);
       }
       return;
     }
@@ -188,22 +188,22 @@ final class GiantShow {
         float ox=offset[k]*progress+coords[k]*(delay==0?progress:local),oy=offset[k+1]*progress+coords[k+1]*(delay==0?progress:local),oz=offset[k+2]*progress+coords[k+2]*(delay==0?progress:local);
         if(delay>0&&q<delay){if(j>0)continue;if(q<.04f)continue;}
         float u=q/life;float fall=willow?.28f*u+.56f*u*u*(.78f+.44f*seed[i]):.19f*u*u;
-        float px=x+radius*(basis[0]*ox+basis[3]*oy)+s.wind*q*.4f,py=y+radius*(basis[3]*ox-basis[0]*oy),pz=z+radius*(oz-fall);
         if(kind==27){
           float drift=.062f*clamp((q-.6f)*.9f);
           ox+=drift*(float)Math.cos(q*4+seed[i]*132);
           oz+=drift*(float)Math.sin(q*5+seed[i]*132);
         }
         if(kind==30&&delay>0&&q<delay)continue;
+        float px=x+radius*(basis[0]*ox+basis[3]*oy)+s.wind*q*.4f,py=y+radius*(basis[3]*ox-basis[0]*oy),pz=z+radius*(oz-fall);
         // Coordinates above use one fixed orientation. Rotation/zoom only project them.
         if(pz<ground)continue;
         float age=clamp(t/individualLife),edge=1-j/(float)Math.max(1,samples);float v=(1-age)*(.15f+.85f*edge*edge)*(.72f+.28f*seed[i]);
         if(strobe)v*=.25f+.75f*Math.abs((float)Math.sin(q*17+seed[i]*68));
         if(j>0)v*=.63f;
-        float size=Math.min(4.5f,1+distance/1150)*(j==0?1.55f:1.08f);
+        float size=Math.min(4.5f,1+distance/900)*(j==0?2.35f:1.45f);
         int c=color(i,age);
-        float speed=radius*(j==0?.045f:span/Math.max(1,samples)*.76f)*rate*(1-progress);
-        s.stroke(px,py,pz,size,c,v*(j==0?1.8f:1),0,
+        float speed=radius*(j==0?.045f:span/Math.max(1,samples)*.76f)*(delay==0?rate*(1-progress):q<delay?0:1.9f*(1-local));
+        s.stroke(px,py,pz,size,c,v*(j==0?2.1f:1.22f),0,
             peony?0:speed*(basis[0]*coords[k]+basis[3]*coords[k+1]),peony?0:speed*(basis[3]*coords[k]-basis[0]*coords[k+1]),
             peony?0:speed*coords[k+2]-radius*.012f*q/life);
       }
