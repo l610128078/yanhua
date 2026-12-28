@@ -209,7 +209,7 @@ final class ArtEditor {
         if(index<c.entries.size()){
           boolean on=!c.entries.get(index).main;
           c.main(index,on);
-          if(save(c))toast(on?type+"会在画面上方持续动态显示":"已取消"+type);
+          if(save(c))toast(on?type+"升空爆开后会在原位置持续闪烁":"已取消"+type);
           manage();
         }
       }else new AlertDialog.Builder(host).setMessage("删除这个作品？")
