@@ -548,14 +548,12 @@ final class FlightRecorder {
     EGLSurface record=EGL14.EGL_NO_SURFACE;
     int texture,framebuffer,program,corner,uv,sampler;
     boolean closed,closeOk=true;
-    private final FloatBuffer vertices=ByteBuffer.allocateDirect(64).order(ByteOrder.nativeOrder())
-        .asFloatBuffer();
+    private final FloatBuffer vertices=FlightTextureCopy.vertices();
     Target(Surface codecSurface,int w,int h,StringBuilder report)throws Exception{
       this.w=w;this.h=h;
       display=EGL14.eglGetCurrentDisplay();ctx=EGL14.eglGetCurrentContext();
       if(display.equals(EGL14.EGL_NO_DISPLAY)||ctx.equals(EGL14.EGL_NO_CONTEXT))
         throw eglFailure(EGL_CURRENT);
-      vertices.put(new float[]{-1,-1,0,0,1,-1,1,0,-1,1,0,1,1,1,1,1}).rewind();
       FlightRecorderState.StartStage phase=EGL_CONFIG_ID;
       try{
         EGLSurface draw=EGL14.eglGetCurrentSurface(EGL14.EGL_DRAW),read=EGL14.eglGetCurrentSurface(EGL14.EGL_READ);
@@ -625,8 +623,7 @@ final class FlightRecorder {
         evidence(report,"FBO=0x"+Integer.toHexString(status));
         if(status!=GL_FRAMEBUFFER_COMPLETE)throw glFailure(GL_FBO_ALLOC,status);
         phase=GL_SHADER;
-        program=program("attribute vec2 p;attribute vec2 u;varying vec2 v;void main(){v=u;gl_Position=vec4(p,0.,1.);}",
-            "precision mediump float;uniform sampler2D tex;varying vec2 v;void main(){gl_FragColor=texture2D(tex,v);}");
+        program=program(FlightTextureCopy.VERTEX,FlightTextureCopy.FRAGMENT);
         corner=glGetAttribLocation(program,"p");uv=glGetAttribLocation(program,"u");
         sampler=glGetUniformLocation(program,"tex");
         if(corner<0||uv<0||sampler<0)throw glFailure(GL_SHADER,glGetError());
@@ -634,6 +631,10 @@ final class FlightRecorder {
         glBindFramebuffer(GL_FRAMEBUFFER,0);glBindTexture(GL_TEXTURE_2D,0);
         error=glGetError();evidence(report,"GL=0x"+Integer.toHexString(error));
         if(error!=GL_NO_ERROR)throw glFailure(GL_INITIAL_STATE,error);
+        // Warm only the reusable scene texture/copy shader, before state.ready. Never swap the encoder.
+        long warmStart=SystemClock.elapsedRealtimeNanos();
+        boolean warm=FlightTextureCopy.warm(framebuffer,texture,program,corner,uv,sampler,vertices,w,h);
+        evidence(report,"warm="+(warm?"ok":"skip")+" warmUs="+((SystemClock.elapsedRealtimeNanos()-warmStart)/1000));
       }catch(Exception failure){
         StartFailure detail=at(phase,failure);
         if(!closeTarget(this))throw new CleanupFailure("EGL constructor rollback",detail);
@@ -672,23 +673,8 @@ final class FlightRecorder {
       }finally{glBindFramebuffer(GL_FRAMEBUFFER,0);}
     }
     private void blit(int sw,int sh,boolean fit)throws IOException{
-      glBindFramebuffer(GL_FRAMEBUFFER,0);glViewport(0,0,sw,sh);
-      glDisable(GL_SCISSOR_TEST);glDisable(GL_DEPTH_TEST);glDisable(GL_CULL_FACE);
-      glColorMask(true,true,true,true);
-      glDisable(GL_BLEND);glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);
-      if(fit){
-        double scale=Math.min(sw/(double)w,sh/(double)h);
-        int ww=Math.max(1,(int)Math.floor(w*scale)),hh=Math.max(1,(int)Math.floor(h*scale));
-        glViewport((sw-ww)/2,(sh-hh)/2,ww,hh);
-      }
-      glUseProgram(program);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,texture);
-      glUniform1i(sampler,0);glBindBuffer(GL_ARRAY_BUFFER,0);
-      vertices.position(0);glEnableVertexAttribArray(corner);glVertexAttribPointer(corner,2,GL_FLOAT,false,16,vertices);
-      vertices.position(2);glEnableVertexAttribArray(uv);glVertexAttribPointer(uv,2,GL_FLOAT,false,16,vertices);
-      glDrawArrays(GL_TRIANGLE_STRIP,0,4);
-      glDisableVertexAttribArray(corner);glDisableVertexAttribArray(uv);
-      glBindTexture(GL_TEXTURE_2D,0);glViewport(0,0,sw,sh);
-      glEnable(GL_BLEND);glBlendFunc(GL_ONE,GL_ONE);checkGl();
+      glBindFramebuffer(GL_FRAMEBUFFER,0);
+      FlightTextureCopy.draw(texture,program,corner,uv,sampler,vertices,w,h,sw,sh,fit);
     }
     void submit(long ptsNs)throws IOException{
       checkContext();
@@ -715,7 +701,13 @@ final class FlightRecorder {
         glBindFramebuffer(GL_FRAMEBUFFER,0);
         if(framebuffer!=0)glDeleteFramebuffers(1,new int[]{framebuffer},0);
         if(texture!=0)glDeleteTextures(1,new int[]{texture},0);
-        if(program!=0)glDeleteProgram(program);
+        if(program!=0){
+          // Release only our own current program before deleting it. A deletion-pending
+          // current program cannot be restored after a later warm draw switches away.
+          int[] current={0};glGetIntegerv(GL_CURRENT_PROGRAM,current,0);
+          if(current[0]==program)glUseProgram(0);
+          glDeleteProgram(program);
+        }
       }
       if(record!=null&&!record.equals(EGL14.EGL_NO_SURFACE)){
         if(record.equals(EGL14.eglGetCurrentSurface(EGL14.EGL_DRAW))||

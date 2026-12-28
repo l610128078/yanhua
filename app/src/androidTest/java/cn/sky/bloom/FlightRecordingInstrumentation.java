@@ -98,12 +98,12 @@ public final class FlightRecordingInstrumentation extends Instrumentation {
     check(max>1000,"pre-start SFX tail not silenced");
   }
   private static final class Result {
-    Uri uri;FlightRecorderState.Snapshot snapshot;String startEvidence;
+    Uri uri;FlightRecorderState.Snapshot snapshot;String startEvidence;long preparationUs,firstFrameUs;
     Result(FlightRecorderState.Snapshot snap,Uri row){snapshot=snap;uri=row;}
   }
   private static Result record(Context app,boolean portrait,int frames,boolean sound)throws Exception{
     AtomicLong clock=new AtomicLong(1000);CountDownLatch done=new CountDownLatch(1);
-    AtomicReference<Result> output=new AtomicReference<>();String evidence;
+    AtomicReference<Result> output=new AtomicReference<>();String evidence;long preparationUs=0,firstFrameUs=0;
     try(Gl gl=new Gl()){
       FlightRecorder recorder=new FlightRecorder(app,(s,row)->{
         if(s.phase==FlightRecorderState.Phase.SAVED||s.phase==FlightRecorderState.Phase.CANCELLED||
@@ -111,15 +111,19 @@ public final class FlightRecordingInstrumentation extends Instrumentation {
       },clock::get);
       int sw=portrait?72:128,sh=portrait?128:72;
       int anchor=frames>=900?90:12;
+      long prep=SystemClock.elapsedRealtimeNanos();
       long g=recorder.start(sw,sh,sound?cue((int)((long)anchor*Mix.RATE/30)):null,0);
+      preparationUs=(SystemClock.elapsedRealtimeNanos()-prep)/1000;
       evidence=recorder.startEvidence();
       check(g>0,"1080p start: "+recorder.snapshot().reason+" "+evidence);
+      check(recorder.snapshot().frames==0&&evidence.contains("warm=ok"),"actual pre-ready warmup without encoder frame: "+evidence);
       check(evidence.contains("AVC=")&&evidence.contains("EGLSize="+(portrait?"1080x1920":"1920x1080"))&&
           evidence.contains("FBO=0x8cd5")&&evidence.contains("GL=0x0"),"exact encoder EGL/FBO evidence: "+evidence);
       int[] i={0};
       try{
         for(int frame=0;frame<frames;frame++){
           clock.set(1000+(frame*1_000_000_000L+29)/30);
+          long firstStart=frame==0?SystemClock.elapsedRealtimeNanos():0;
           boolean drew=recorder.draw(sw,sh,(w,h,dt)->{
             check(w==(portrait?1080:1920)&&h==(portrait?1920:1080),"scene target size");
             int k=i[0]++;
@@ -128,6 +132,7 @@ public final class FlightRecordingInstrumentation extends Instrumentation {
             glClearColor(flash?0.92f:.015f,flash?.10f:.065f,flash?.08f:.25f+(k%30)*.004f,1);
             glClear(GL_COLOR_BUFFER_BIT);
           });
+          if(frame==0)firstFrameUs=(SystemClock.elapsedRealtimeNanos()-firstStart)/1000;
           check(drew,"committed frame "+frame+": "+recorder.snapshot().reason);
           check(i[0]==frame+1,"no duplicate scene render");
           // Additional display refresh is a retained-texture preview, not another simulation.
@@ -148,7 +153,7 @@ public final class FlightRecordingInstrumentation extends Instrumentation {
     Result result=output.get();
     check(result!=null&&result.snapshot.phase==FlightRecorderState.Phase.SAVED&&result.uri!=null,
       "file save "+(result==null?"no result":result.snapshot.reason));
-    result.startEvidence=evidence;
+    result.startEvidence=evidence;result.preparationUs=preparationUs;result.firstFrameUs=firstFrameUs;
     return result;
   }
   static int findTrack(MediaExtractor ex,String prefix)throws IOException{
@@ -272,14 +277,14 @@ public final class FlightRecordingInstrumentation extends Instrumentation {
     AtomicLong clock=new AtomicLong(9);
     try(Gl gl=new Gl()){
       FlightRecorder rec=new FlightRecorder(app,null,clock::get);
-      check(rec.start(128,72,null,0)>0,"cancel start");
+      check(rec.start(128,72,null,0)>0,"cancel start; phase="+rec.snapshot().phase+" reason="+rec.snapshot().reason+" evidence="+rec.startEvidence());
       check(rec.draw(128,72,(w,h,dt)->{glClearColor(.1f,.2f,.3f,1);glClear(GL_COLOR_BUFFER_BIT);}),"cancel first frame");
       rec.cancel();rec.discard();
       check(!rec.rendering()&&rec.snapshot().phase==FlightRecorderState.Phase.CANCELLED,"cancel terminal");
-      check(rec.start(72,128,null,0)>0,"surface test start");
+      check(rec.start(72,128,null,0)>0,"surface test start; phase="+rec.snapshot().phase+" reason="+rec.snapshot().reason+" evidence="+rec.startEvidence());
       rec.surfaceLost();
       check(!rec.rendering()&&rec.snapshot().phase==FlightRecorderState.Phase.FAILED,"loss terminal");
-      check(rec.start(72,128,null,0)>0,"failure test start");
+      check(rec.start(72,128,null,0)>0,"failure test start; phase="+rec.snapshot().phase+" reason="+rec.snapshot().reason+" evidence="+rec.startEvidence());
       check(!rec.draw(72,128,(w,h,dt)->{throw new IOException("synthetic render failure");}),"failure draw rejected");
       check(!rec.rendering()&&rec.snapshot().phase==FlightRecorderState.Phase.FAILED,"failure releases resources");
     }
@@ -370,7 +375,8 @@ public final class FlightRecordingInstrumentation extends Instrumentation {
     for(boolean portrait:new boolean[]{false,true}){
       Result result=record(app,portrait,900,true);
       try{validateVideo(app,result,portrait,900,90);validateAudio(app,result.uri,900,90,true);
-        evidence.append("SKYBLOOM_FPV_RECORDER_CODEC_EGL ").append(result.startEvidence).append("\n");}
+        evidence.append("SKYBLOOM_FPV_RECORDER_CODEC_EGL ").append(result.startEvidence).append("\n");
+        evidence.append("SKYBLOOM_FPV_FIRST_FRAME_WALL_US ").append(portrait?"portrait":"landscape").append(" preparation=").append(result.preparationUs).append(" firstRealDraw=").append(result.firstFrameUs).append(" scripted recorder clock; NOT realtime FPS\n");}
       finally{app.getContentResolver().delete(result.uri,null,null);}
     }
     Result muted=record(app,true,30,false);

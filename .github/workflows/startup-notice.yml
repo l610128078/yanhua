@@ -131,10 +131,18 @@ jobs:
           grep -F 'SKYBLOOM_VERTEX_ARRAY_STATE_PASS' out/startup-ci/result.txt
           ! grep -F 'SKYBLOOM_STARTUP_INSTRUMENTED_FAIL' out/startup-ci/result.txt
           grep -F 'INSTRUMENTATION_CODE: -1' out/startup-ci/result.txt
+          echo "::group::Actual pixel equivalence and pre-ready warm state restoration"
+          timeout 120s adb shell am instrument -w -r -e sky_gate opt_pixels cn.sky.bloom.test/cn.sky.bloom.StartupNoticeInstrumentation | tee out/startup-ci/fpv-opt-pixels-result.txt
+          grep -F 'SKYBLOOM_FPV_COPY_PIXEL_EQUIVALENCE_PASS' out/startup-ci/fpv-opt-pixels-result.txt
+          grep -F 'INSTRUMENTATION_CODE: -1' out/startup-ci/fpv-opt-pixels-result.txt
+          ! grep -F 'SKYBLOOM_FPV_COPY_PIXEL_EQUIVALENCE_FAIL' out/startup-ci/fpv-opt-pixels-result.txt
+          echo "::endgroup::"
           # Separate process/timeout: the original lifecycle suite remains unchanged.
           timeout 720s adb shell am instrument -w -r -e sky_gate recorder cn.sky.bloom.test/cn.sky.bloom.StartupNoticeInstrumentation | tee out/startup-ci/fpv-recorder-result.txt
           grep -F 'SKYBLOOM_FPV_RECORDER_SYNTHETIC_FILES_PASS 1920x1080+1080x1920 900 frames each / 30s' out/startup-ci/fpv-recorder-result.txt
           grep -F 'including both cancel and failure after an actual pending-row insert' out/startup-ci/fpv-recorder-result.txt
+          grep -F 'SKYBLOOM_FPV_FIRST_FRAME_WALL_US landscape' out/startup-ci/fpv-recorder-result.txt
+          grep -F 'SKYBLOOM_FPV_FIRST_FRAME_WALL_US portrait' out/startup-ci/fpv-recorder-result.txt
           grep -F 'INSTRUMENTATION_CODE: -1' out/startup-ci/fpv-recorder-result.txt
           ! grep -F 'SKYBLOOM_FPV_RECORDER_SYNTHETIC_FILES_FAIL' out/startup-ci/fpv-recorder-result.txt
           # Actual shared virtual renderer/media gate; retain both earlier independent suites.
@@ -142,6 +150,16 @@ jobs:
           grep -F 'SKYBLOOM_FPV_RUNTIME_SCENE_FILES_PASS actual shared FlightSceneRenderer 1920x1080+1080x1920 900 frames each / 30s' out/startup-ci/fpv-scene-result.txt
           grep -F 'INSTRUMENTATION_CODE: -1' out/startup-ci/fpv-scene-result.txt
           ! grep -F 'SKYBLOOM_FPV_RUNTIME_SCENE_FILES_FAIL' out/startup-ci/fpv-scene-result.txt
+          echo "::group::Strict actual Activity wall-clock qualification (P0-QA; not scripted clock)"
+          # Disposable guest only: restore fresh app settings and deny camera/mic just like independent QA.
+          adb shell pm clear cn.sky.bloom
+          adb shell pm revoke cn.sky.bloom android.permission.CAMERA || true
+          adb shell pm revoke cn.sky.bloom android.permission.RECORD_AUDIO || true
+          timeout 900s adb shell am instrument -w -r -e sky_gate opt_strict_actual cn.sky.bloom.test/cn.sky.bloom.StartupNoticeInstrumentation | tee out/startup-ci/fpv-opt-strict-result.txt
+          grep -F 'SKYBLOOM_P0_ACTUAL_ACTIVITY_EXPORT_QA_PASS actual long press, 900-frame landscape and portrait gallery save' out/startup-ci/fpv-opt-strict-result.txt
+          grep -F 'INSTRUMENTATION_CODE: -1' out/startup-ci/fpv-opt-strict-result.txt
+          ! grep -F 'SKYBLOOM_P0_ACTUAL_ACTIVITY_EXPORT_QA_FAIL' out/startup-ci/fpv-opt-strict-result.txt
+          echo "::endgroup::"
       - uses: actions/upload-artifact@v6
         if: always()
         with:
