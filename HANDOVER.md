@@ -1,5 +1,14 @@
 # 天幕烟花 Android 开发交接
 
+## 最新正式版 v1.14.18（2026-12-28 23:37）
+
+- [正式 Latest](https://github.com/l610128078/yanhua/releases/tag/v1.14.18) code51；APK 5462037 bytes SHA256 `b445fd4ee74e6150de3af1eb516d56d56d23e7ab8d6fa88865f2ff269ca595bd` blob `b865fb352261d4232c490e654bea51d85b03fe6b`，原证书 `45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211`。用户明确非 FPV 内容直接正式发布，绝不把 FPV 源码混入 main。
+- #110 exact final `2b0aef55415e314cc6538f01bc8c553f1fd89eca`，merge `54a5ffa8e109a17be92fcd48f87b90d4c209de7c` 同树 `43eb4e7d5d1009aad3ad04cb1917b9715a9ec6eb`，285 个 Git blob 精确核验、5680 专项、host/SDK/Java8 全通过。Android 52325314062/52325316570，实际 AOSP52325316545/job161830186011 7/7 + all markers；前一相同应用源码 ac318579 双 Android/AOSP 全通过。合并前原候选 84ddb3a push 旧前景 GLES crash 已以经验收的普通图形状态修正解决。
+- #123 发布双 CI52326490777/52326479844，正式 tag `8690417066653f793518872d12da160453dc9feb`，Publish52327523104 成功；官方 + 三 CDN 四份真实 APK hash/size一致。稳定签名清单 blob `748a54b662926bb325ae8f2d223c3adf3c6e605b`，本次独立激活；beta 清单 code50 blob 22af8d73fc912fb326634931f5e1d21383651f3d 不变。FPV 测试用户可先保留 beta.2，等待高于51的新 beta。
+- 实际系统安装器 QA（仅模拟器）run52324219107 原签名 49→50 成功，第一次 post-install 被原生安装成功弹窗挡住；针对修订第二次52325329212因公共 metadata 403早停；第三次52326145966 实际安装成功、Done、两项用户偏好均保留，最终 FPV入口专项因脚本误启普通录像而未尝试，独立 beta AOSP 入口实际通过，不代表本轮升级后入口已验证。无再重跑，绝不以adb安装冒充系统安装；真实手机未验。
+- [正式版建议](https://github.com/l610128078/yanhua/tree/coord/stable-live)、[FPV 协作](https://github.com/l610128078/yanhua/tree/coord/fpv-live)、[长久建议](https://github.com/l610128078/yanhua/blob/coord/stable-live/LONG_TERM_SUGGESTIONS.md) 分轨。长久建议只在用户点名时执行，Rust等保持 HOLD。P0 runtime #125 独立验收中；非当前正式版内容。
+
+
 ## 当前独立 FPV 测试维护版 v1.14.17-beta.2（2026-12-28）
 
 - [独立 prerelease](https://github.com/l610128078/yanhua/releases/tag/v1.14.17-beta.2) code50、APK 5462037 bytes，SHA256 `d98f5d9ec16994d2adf9f15582e1595eead7e610742f3ab04907ce8df5c13be0`、原证书 `45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211`。正式 Latest 仍 v1.14.16 code49；本次主分支只切换签名 beta 清单与文档，不合 FPV 源码或 APK。
