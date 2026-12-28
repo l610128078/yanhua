@@ -38,6 +38,7 @@ java -cp out/check cn.sky.bloom.CityDensityCheck
 java -cp out/check cn.sky.bloom.ViewControlCheck
 java -cp out/check cn.sky.bloom.ScreenLayoutCheck
 java -cp out/check cn.sky.bloom.QualityCheck
+java -cp out/check cn.sky.bloom.TrailCheck
 java -cp out/check cn.sky.bloom.BottomDockCheck
 java -cp out/check cn.sky.bloom.MidsummerCheck
 java -cp out/check cn.sky.bloom.LandscapeCheck

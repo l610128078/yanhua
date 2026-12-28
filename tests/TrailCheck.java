@@ -1,0 +1,51 @@
+package cn.sky.bloom;
+import java.util.Arrays;
+
+final class TrailCheck {
+  static void require(boolean ok,String why){if(!ok)throw new AssertionError(why);}
+  static Show render(int length,int width,int quality,boolean legacy){
+    int[] a=FlowerInfo.previewOptions(Arrays.copyOf(ArtMixCheck.settings(quality,2,0,0),legacy?48:49),3);
+    a[5]=length;if(!legacy)a[Show.TRAIL_WIDTH_KEY]=width;
+    a[6]=0;
+    float[] pose=Show.upright(0,Show.elevation(a));
+    Show s=new Show(a,pose,null);s.random.setSeed(207);
+    s.frame(0,pose,1.9f,2.5f);s.next=Float.MAX_VALUE;
+    require(s.shells.size()==1,"single preview");
+    s.frame(s.shells.get(0).time+.8f,pose,1.9f,2.5f);
+    require(s.points.limit()>0&&s.points.limit()/8<=70000,"bounded render");
+    return s;
+  }
+  public static void main(String[] args){
+    float last=0;
+    for(int len=0;len<5;len++){
+      int[] a=new int[49];a[5]=len;float n=Show.trailLength(a);
+      require(n>last,"length levels increase");last=n;
+    }
+    require(Show.trailWidth(new int[48])==1&&Show.trailLength(new int[0])==1,"legacy settings");
+    int[] invalid=new int[49];invalid[5]=99;invalid[48]=99;
+    require(Show.trailWidth(invalid)==1&&Show.trailLength(invalid)==1,"invalid falls back");
+    for(int q=0;q<3;q++){
+      Show legacy=render(1,1,q,true),normal=render(1,1,q,false),thick=render(1,4,q,false),longer=render(4,4,q,false);
+      require(normal.points.limit()==legacy.points.limit(),"default same count");
+      for(int i=0;i<normal.points.limit();i++)require(normal.points.get(i)==legacy.points.get(i),"default same geometry and energy");
+      require(normal.points.limit()==thick.points.limit(),"width must not add particles");
+      int wider=0,heads=0;double energy=0,more=0;
+      for(int i=0;i<normal.points.limit();i+=8){
+        require(normal.points.get(i)==thick.points.get(i)&&normal.points.get(i+1)==thick.points.get(i+1),"width moved stars");
+        float a=normal.points.get(i+2),b=thick.points.get(i+2);
+        if(a>0&&b>=a*2.5f)wider++;
+        if(a==b)heads++;
+        for(int j=3;j<6;j++){energy+=normal.points.get(i+j);more+=thick.points.get(i+j);}
+      }
+      require(wider>20&&heads>20&&more>energy,"tail width and brightness change, heads remain");
+      require(longer.tail>normal.tail*2&&longer.points.limit()>0,"long setting active and visible");
+      require(longer.shells.get(0).life<=5.8f,"longer history bounded by ordinary lifetime");
+      // Compare projected 2D geometry, not a claim about real device pixels.
+      boolean changed=longer.points.limit()!=thick.points.limit();
+      for(int i=0;!changed&&i<Math.min(longer.points.limit(),thick.points.limit());i+=8)
+        changed=longer.points.get(i)!=thick.points.get(i)||longer.points.get(i+1)!=thick.points.get(i+1);
+      require(changed,"longer history changes rendered geometry");
+    }
+    System.out.println("PASS trail lengths, width, glow, default identical, unchanged head positions and bounded quality");
+  }
+}

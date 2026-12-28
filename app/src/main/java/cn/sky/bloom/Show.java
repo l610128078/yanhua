@@ -42,7 +42,8 @@ class Show {
       RANGE = {200, 300, 450};
 
   static final float[] WIDTH = {.9f, 1, 1.35f, 1.60f, 1.85f};
-  final float thickness;
+  static final int TRAIL_WIDTH_KEY=48;
+  final float thickness,trailWidth,trailBrightness;
   float zoomDetail;
   final int coverage, field, density, quality;
   final boolean cityMode;
@@ -136,10 +137,15 @@ class Show {
     sound = s;
     dist = targetRange(o);
     wind = new float[] {0, -5, 5}[o[7]];
-    tail = .58f + .42f * o[5];
+    tail = trailLength(o);
+    trailWidth=trailWidth(o);
+    trailBrightness=1+Math.max(0,trailWidth-1)*.45f;
     volume = o[6] * .41f;
   }
 
+  static float trailLength(int[] o){int k=o.length>5?o[5]:1;return k==3?1.95f:k==4?2.65f:k>=0&&k<=2?.58f+.42f*k:1f;}
+  static float trailWidth(int[] o){int k=o.length>TRAIL_WIDTH_KEY?o[TRAIL_WIDTH_KEY]:1;return k==0?.8f:k==2?1.5f:k==3?2f:k==4?2.6f:1f;}
+  float trailLifetime(){return Math.min(tail,.58f+.42f*2);}
   float rand() {
     return random.nextFloat();
   }
@@ -282,7 +288,7 @@ class Show {
       if(design!=null)radius*=design.sizeFactor();
       life =
           (longTail(type) || type == 28 ? 3.92f : split(type) ? 3.1f : 2.67f)
-              * (.78f + .22f * tail);
+              * (.78f + .22f * trailLifetime());
       x = basis[0] * side - basis[3] * range;
       y = basis[3] * side + basis[0] * range;
       groundZ=Observation.relativeGround(opt,launchX(-delay),launchY(-delay),heading);
@@ -398,7 +404,7 @@ class Show {
         float velocity=(i%2==0?1:-1)*(10+68*scatter);
         float yaw=sin(seed*127+i)*.37f;
         float lift=14+seed*50, g=18+scatter*5;
-        float step=(.41f+.92f*seed)/segments;
+        float step=(.41f+.92f*seed)/segments*Math.max(1,tail/(.58f+.42f*2));
         for(int k=0;k<segments;k++){
           float q=age-k*step;
           if(q<0)break;
@@ -410,8 +416,8 @@ class Show {
           float speed=(velocity*1.45f*drag+wind)*step;
           float hot=(1-k/(float)segments)*(1-age/duration);
           float flash=.91f+.57f*sin(213*seed+q*46);
-          stroke(x+side*basis[0]-along*basis[3],y+side*basis[3]+along*basis[0],h,1.43f,
-              Realism.tailColor(col,.57f*(1-hot)),hot*flash*1.43f,0,
+          stroke(x+side*basis[0]-along*basis[3],y+side*basis[3]+along*basis[0],h,1.43f*(k==0?1:trailWidth),
+              Realism.tailColor(col,.57f*(1-hot)),hot*flash*1.43f*(k==0?1:trailBrightness),0,
               speed*basis[0],speed*basis[3],(lift-2*g*q)*step);
         }
       }
@@ -614,6 +620,7 @@ class Show {
         if(design!=null){
           drag=2.46f;
           history*=.24f;
+          if(tail>trailLifetime())history*=trailLifetime()/tail;
         }
         float fall=design!=null?ArtHold.shellFall(life):willow?4.1f+.7f*seed:3.92f;
         float rise=design==null?4.7f:ArtHold.shellRise(life);
@@ -725,9 +732,9 @@ class Show {
                 a,
                 b,
                 c,
-                1.65f * (1 - .63f * u),
+                1.65f * (1 - .63f * u) * trailWidth,
                 Realism.tailColor(color,u),
-                heat,
+                heat * trailBrightness,
                 0,
                 star[j] * speed+curlDX*step/.022f,
                 star[j + 1] * speed+curlDY*step/.022f,

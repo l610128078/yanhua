@@ -129,6 +129,13 @@ final class ArtEditor {
     dialog.setContentView(root);dialog.setOnDismissListener(d->{if(libraryDialog==dialog){libraryDialog=null;libraryTiles.clear();groupActions.clear();libraryScroll=null;libraryList=null;libraryTitle=null;resume=null;}});
     dialog.show();if(dialog.getWindow()!=null)dialog.getWindow().setLayout(-1,-1);root.requestApplyInsets();refreshLibrary(collection(prefs));
   }
+  // Let the row take the height of its tallest tile and distribute the
+  // extra space to the status area, so every settings button shares a baseline.
+  LinearLayout tileRow(){LinearLayout row=new LinearLayout(host);row.setBaselineAligned(false);return row;}
+  LinearLayout.LayoutParams tileParams(){
+    LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.MATCH_PARENT,1);
+    p.setMargins(dp(3),dp(3),dp(3),dp(3));return p;
+  }
   void refreshLibrary(ArtCollection c){
     if(libraryDialog==null||!libraryDialog.isShowing())return;
     // Keep the current scroll position and existing tiles when only selections,
@@ -146,9 +153,9 @@ final class ArtEditor {
         TextView heading=host.row((images?"图片":"文字")+"烟花 · "+indices.size()+" 个",16,0xffa7bbdf);heading.setPadding(dp(6),dp(10),0,dp(10));line.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
         TextView group=button("整组选取",0xffffce92,()->toggleGroup(images));group.setTag(images);line.addView(group);groupActions.add(group);libraryList.addView(line);
         for(int row=0;row<indices.size();row+=cols){
-          LinearLayout tiles=new LinearLayout(host);
+          LinearLayout tiles=tileRow();
           for(int j=0;j<cols;j++){
-            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.setMargins(dp(3),dp(3),dp(3),dp(3));
+            LinearLayout.LayoutParams p=tileParams();
             if(row+j<indices.size()){int index=indices.get(row+j);Tile tile=new Tile(index,c.entries.get(index));libraryTiles.add(tile);tiles.addView(tile.view,p);}
             else tiles.addView(new View(host),p);
           }libraryList.addView(tiles);
@@ -171,11 +178,11 @@ final class ArtEditor {
   final class Tile {
     final int index;final String label;final SparkArt art;final LinearLayout view;final TextView title,detail,settings;
     Tile(int i,ArtCollection.Entry item){
-      index=i;label=item.label;art=item.art;view=new LinearLayout(host);view.setOrientation(1);view.setGravity(Gravity.CENTER);view.setPadding(dp(4),dp(4),dp(4),dp(4));view.setFocusable(true);
+      index=i;label=item.label;art=item.art;view=new LinearLayout(host);view.setOrientation(1);view.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);view.setPadding(dp(4),dp(4),dp(4),dp(4));view.setFocusable(true);
       view.setOnClickListener(v->toggle(index));view.setOnLongClickListener(v->{viewWork(index);return true;});
       view.addView(new Glyph(art),new LinearLayout.LayoutParams(-1,dp(88)));
-      title=host.row("",13,-1);title.setGravity(Gravity.CENTER);title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);title.setPadding(dp(2),dp(5),dp(2),0);title.setMinHeight(dp(34));view.addView(title,new LinearLayout.LayoutParams(-1,-2));
-      detail=host.row("",12,0xffc5cde2);detail.setGravity(Gravity.CENTER);detail.setPadding(0,dp(2),0,dp(3));view.addView(detail,new LinearLayout.LayoutParams(-1,-2));
+      title=host.row("",13,-1);title.setGravity(Gravity.CENTER);title.setLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);title.setPadding(dp(2),dp(5),dp(2),0);title.setMinHeight(dp(34));view.addView(title,new LinearLayout.LayoutParams(-1,-2));
+      detail=host.row("",12,0xffc5cde2);detail.setGravity(Gravity.CENTER);detail.setPadding(0,dp(2),0,dp(3));view.addView(detail,new LinearLayout.LayoutParams(-1,-2,1));
       settings=button("设置",0xffffce92,()->work(index));settings.setContentDescription("设置作品 "+label.replace('\n',' '));ArtPanel.style(host,settings,false);view.addView(settings,new LinearLayout.LayoutParams(-1,-2));
       title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);detail.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
