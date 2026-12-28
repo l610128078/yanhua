@@ -81,8 +81,8 @@ final class ForegroundInstrumented {
     lens.draw(true,null,0,SystemClock.elapsedRealtimeNanos());int baseVideo=centerPeak(video);
     distant.renderLaunch(t,8);int n=s.points.position()/8;s.points.flip();
     require(n>0&&distant.rising(t)&&!distant.live(t),"Distant event emitted only its ascent");
-    lens.draw(false,s,n,0);require(centerPeak(screen)>base+12,"Rise absent from GLES screen");
-    lens.draw(true,s,n,SystemClock.elapsedRealtimeNanos());require(centerPeak(video)>baseVideo+12,"Rise absent from GLES record target");
+    lens.draw(false,s,n,0);int screenRise=centerPeak(screen);require(screenRise>base+12,"Rise absent from GLES screen: "+base+" → "+screenRise);
+    lens.draw(true,s,n,SystemClock.elapsedRealtimeNanos());int videoRise=centerPeak(video);require(videoRise>baseVideo+12,"Rise absent from GLES record target: "+baseVideo+" → "+videoRise);
   }
   static int delta(int a,int b){return Math.max(Math.abs((a>>16&255)-(b>>16&255)),Math.max(Math.abs((a>>8&255)-(b>>8&255)),Math.abs((a&255)-(b&255))));}
   static void compare(int[] baseline,int[] rendered,boolean enabled,String label){
