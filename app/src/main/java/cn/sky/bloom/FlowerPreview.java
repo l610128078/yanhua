@@ -19,11 +19,13 @@ final class FlowerPreview extends GLSurfaceView {
   private final Runnable tick=new Runnable(){public void run(){
     if(!playing)return;requestRender();ui.postDelayed(this,33);
   }};
-  FlowerPreview(Context c,int[] options,int flower){
+  FlowerPreview(Context c,int[] options,int flower,SparkArt art){
     super(c);
     app=c.getApplicationContext();volume=options[6];
     setEGLContextClientVersion(2);
     renderer=new Demo(flower<0?GroundShow.preview(options,-flower-1):FlowerInfo.previewOptions(options,flower),flower,volume);
+    renderer.art=art;
+    if(art!=null)renderer.options[10]=0;
     setRenderer(renderer);
     setRenderMode(RENDERMODE_WHEN_DIRTY);
     setContentDescription("单朵烟花动态预览，自动循环");
@@ -58,6 +60,7 @@ final class FlowerPreview extends GLSurfaceView {
     requestRender();
   }
   static final class Demo implements Renderer {
+    SparkArt art;
     final int[] options;final int id,volume;
     volatile Sound audition;
     Show show;float[] pose;float fx,fy,startAt,duration;
@@ -71,6 +74,7 @@ final class FlowerPreview extends GLSurfaceView {
       audition=audio;
       pose=Show.upright(0,Show.elevation(options));
       show=new Show(options,pose,null);
+      if(art!=null)show.designs=new SparkArt[]{art};
       show.random.setSeed(6031L+id*11);
       fx=2.35f;fy=fx*width/Math.max(1f,height);
       if(id<0){

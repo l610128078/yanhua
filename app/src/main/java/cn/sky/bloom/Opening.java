@@ -32,7 +32,7 @@ final class Opening {
   int ticks;
   Opening(Show show){
     s=show;
-    first=GroundShow.mode(s.opt)==GroundShow.ONLY?null:s.new Shell(0,0,0,s.heading,s.dist);
+    first=GroundShow.mode(s.opt)==GroundShow.ONLY?null:s.featured(0);
     burst=FUSE+(first==null?0:first.delay);
     s.audioOffset=-burst;
     if(first!=null){

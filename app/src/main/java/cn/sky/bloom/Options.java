@@ -173,7 +173,14 @@ public class Options extends Activity {
   }
   Dialog flowerDialog;
   void stopAudition(){if(activePreview!=null)activePreview.stopAudio();}
-  void previewFlower(int id,int[] a){
+  ArtEditor editor;
+  @Override protected void onActivityResult(int request,int result,Intent data){
+    super.onActivityResult(request,result,data);
+    if(request==ArtEditor.PICK&&result==RESULT_OK&&data!=null&&data.getData()!=null)
+      editor.image(data.getData());
+  }
+  void previewFlower(int id,int[] a){previewFlower(id,a,null,null);}
+  void previewFlower(int id,int[] a,SparkArt art,Runnable apply){
     if(flowerDialog!=null)flowerDialog.dismiss();
     Dialog dialog=new Dialog(this,android.R.style.Theme_Material_NoActionBar);
     flowerDialog=dialog;
@@ -185,10 +192,10 @@ public class Options extends Activity {
     root.setBackgroundColor(0xff090e1b);
     LinearLayout controls=split?new LinearLayout(this):root;
     if(split){controls.setOrientation(1);controls.setPadding(dp(12),0,0,0);}
-    TextView title=row((id<0?GroundShow.names[-id-1]:Flowers.names[id])+" · 动态预览",compact?18:22,-1);
+    TextView title=row((art!=null?(art.color?"图片烟花":"文字烟花"):id<0?GroundShow.names[-id-1]:Flowers.names[id])+" · 动态预览",compact?18:22,-1);
     if(compact)title.setPadding(dp(8),dp(7),dp(8),dp(7));
     controls.addView(title);
-    FlowerPreview preview=new FlowerPreview(this,a,id);
+    FlowerPreview preview=new FlowerPreview(this,a,id,art);
     activePreview=preview;
     if(split){
       root.addView(preview,new LinearLayout.LayoutParams(0,-1,11));
@@ -199,7 +206,7 @@ public class Options extends Activity {
     controls.addView(badge);
     ScrollView details=new ScrollView(this);
     details.setFillViewport(true);
-    TextView desc=row(id<0?GroundShow.notes[-id-1]+"\n\n轻点试听音效，跟着画面听一遍。":FlowerInfo.describe(id)+"\n\n声音："+(Mix.field(a)?"现场原声，同类燃放动作共用录音":FlowerAudio.get(id).description)+"。\n预览默认没有声音，想听可以点试听。试听会跟着当前画面演示；选了真实声速时，远处烟花会晚一些响。预览不会改变你的选择。",15,0xffe0e5f1);
+    TextView desc=row(art!=null?"每轮正前方的主花将显示这个图案，周围烟花沿用原编排。缤纷配色保留图片色彩，其他配色统一染色。保存会替换同类作品。":id<0?GroundShow.notes[-id-1]+"\n\n轻点试听音效，跟着画面听一遍。":FlowerInfo.describe(id)+"\n\n声音："+(Mix.field(a)?"现场原声，同类燃放动作共用录音":FlowerAudio.get(id).description)+"。\n预览默认没有声音，想听可以点试听。试听会跟着当前画面演示；选了真实声速时，远处烟花会晚一些响。预览不会改变你的选择。",15,0xffe0e5f1);
     if(compact)desc.setPadding(dp(8),dp(5),dp(8),dp(5));
     details.addView(desc);
     controls.addView(details,split?new LinearLayout.LayoutParams(-1,0,1):
@@ -211,6 +218,14 @@ public class Options extends Activity {
     close.setGravity(17);close.setBackground(bg(0xffffcb88,dp(18)));
     replay.setOnClickListener(v->{stopAudition();preview.replay();});
     close.setOnClickListener(v->dialog.dismiss());
+    if(apply!=null){
+      close.setText("保存并启用");
+      close.setOnClickListener(v->{apply.run();dialog.dismiss();});
+      TextView cancel=row("取消",15,0xffe0e5f1);cancel.setGravity(17);
+      cancel.setPadding(0,dp(13),0,dp(13));cancel.setOnClickListener(v->dialog.dismiss());
+      actions.addView(cancel,new LinearLayout.LayoutParams(0,-2,.72f));
+      listen.setText("试听");close.setTextSize(13);
+    }
     actions.addView(replay,new LinearLayout.LayoutParams(0,-2,1));
     actions.addView(listen,new LinearLayout.LayoutParams(0,-2,1));
     actions.addView(close,new LinearLayout.LayoutParams(0,-2,1));controls.addView(actions);
@@ -604,8 +619,9 @@ public class Options extends Activity {
     groundEmpty.setBackground(bg(0xff202b42,dp(14)));
     groundEmpty.setOnClickListener(v->openSettingsPage(SettingSections.SHOW,0));
     settingsPages[SettingSections.GROUND].addView(groundEmpty,spaced(8));
+    editor=new ArtEditor(this);
     Runnable refresh = () -> {
-      refreshQuick.run();for(Runnable r:rows) if(r!=null) r.run();
+      editor.refresh();refreshQuick.run();for(Runnable r:rows) if(r!=null) r.run();
       categoryDetails[SettingSections.SHOW].setText(GroundShow.modes[GroundShow.mode(a)]+" · "+SettingSections.DESCRIPTIONS[SettingSections.SHOW]);
       categoryDetails[SettingSections.CAMERA].setText(choices[ViewControl.KEY][a[ViewControl.KEY]]+" · "+SettingSections.DESCRIPTIONS[SettingSections.CAMERA]);
       categoryDetails[SettingSections.MEDIA].setText(Quality.names[a[Quality.KEY]]+" · "+SettingSections.DESCRIPTIONS[SettingSections.MEDIA]);
