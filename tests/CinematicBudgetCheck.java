@@ -46,6 +46,40 @@ final class CinematicBudgetCheck {
       int nextQuality=(quality+1)%3;
       s=repeat(s,true,nextQuality,SLOW,TARGET,1);ok(s.stage==0&&s.userQuality==nextQuality,"new user tier respected");
     }
+    // Long valid 1 ns recovery streaks would previously keep counting toward
+    // Integer.MAX_VALUE. Assert saturation immediately past the threshold,
+    // continue far beyond it, and check elapsed evidence is still required.
+    CinematicBudget.State tiny=CinematicBudget.reset(true,Quality.STANDARD);
+    tiny=repeat(tiny,true,Quality.STANDARD,SLOW,TARGET,25);
+    ok(tiny.stage==CinematicBudget.REDUCED,"tiny test starts degraded");
+    tiny=repeat(tiny,true,Quality.STANDARD,1,TARGET,29);
+    ok(tiny.samples==29&&tiny.streakNs==29,"count before recovery saturation");
+    tiny=repeat(tiny,true,Quality.STANDARD,1,TARGET,1);
+    ok(tiny.samples==30&&tiny.streakNs==30,"count at recovery saturation");
+    for(int i=0;i<100000;i++){
+      tiny=CinematicBudget.sample(tiny,true,Quality.STANDARD,1,TARGET);
+      ok(tiny.samples==30&&tiny.stage==CinematicBudget.REDUCED,
+          "valid near-zero samples saturate without premature recovery");
+    }
+    ok(tiny.streakNs==100030,"elapsed nanos still accumulate past sample gate");
+    tiny=repeat(tiny,true,Quality.STANDARD,FAST,TARGET,208);
+    ok(tiny.stage==CinematicBudget.REDUCED&&tiny.samples==30,"elapsed gate still required");
+    tiny=repeat(tiny,true,Quality.STANDARD,FAST,TARGET,1);
+    ok(tiny.stage==CinematicBudget.FULL&&tiny.samples==0,"saturated streak recovers at elapsed gate");
+
+    // Likewise the overload streak saturates at eight while elapsed evidence
+    // builds (5 ms active cost against a valid 4 ms target).
+    CinematicBudget.State over=CinematicBudget.reset(true,Quality.STANDARD);
+    over=repeat(over,true,Quality.STANDARD,5_000_000L,4_000_000L,7);
+    ok(over.samples==7,"count before overload saturation");
+    over=repeat(over,true,Quality.STANDARD,5_000_000L,4_000_000L,1);
+    ok(over.samples==8,"count at overload saturation");
+    over=repeat(over,true,Quality.STANDARD,5_000_000L,4_000_000L,111);
+    ok(over.stage==CinematicBudget.FULL&&over.samples==8
+        &&over.streakNs==595_000_000L,"saturated overload waits for elapsed gate");
+    over=repeat(over,true,Quality.STANDARD,5_000_000L,4_000_000L,1);
+    ok(over.stage==CinematicBudget.REDUCED&&over.samples==0,"overload transition clears streak");
+
     CinematicBudget.State invalid=CinematicBudget.reset(true,99);
     ok(invalid.userQuality==Quality.STANDARD,"invalid tier fallback");
     long[] badTargets={0,-1,1_000_000L,Long.MAX_VALUE};

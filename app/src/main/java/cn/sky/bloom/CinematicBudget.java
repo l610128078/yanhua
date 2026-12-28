@@ -56,8 +56,11 @@ final class CinematicBudget {
       return new State(true,q,s.stage,targetNs,0,0,0);
     boolean continuing=same&&s.streak==direction;
     long evidence=(continuing?s.streakNs:0)+Math.min(frameNs,MAX_EVIDENCE_NS);
-    int count=(continuing?s.samples:0)+1;
-    boolean transition=direction>0?evidence>=OVER_NS&&count>=8:evidence>=UNDER_NS&&count>=30;
+    // Once the sample-count gate is satisfied, only elapsed evidence matters.
+    // Saturating before addition keeps arbitrarily long valid streaks bounded.
+    int minimumSamples=direction>0?8:30;
+    int count=continuing?Math.min(s.samples,minimumSamples-1)+1:1;
+    boolean transition=evidence>=(direction>0?OVER_NS:UNDER_NS)&&count>=minimumSamples;
     if(transition)return new State(true,q,s.stage+direction,targetNs,0,0,0);
     return new State(true,q,s.stage,targetNs,evidence,direction,count);
   }
