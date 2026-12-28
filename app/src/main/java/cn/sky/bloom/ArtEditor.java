@@ -136,6 +136,22 @@ final class ArtEditor {
     TileRow(){super(ArtEditor.this.host);setBaselineAligned(false);}
     void addTile(Tile tile){cells.add(tile);addView(tile.view,tileParams());}
     int naturalSize(int mode,int offered){return mode==MeasureSpec.UNSPECIFIED?host.getResources().getDisplayMetrics().widthPixels:offered;}
+    int naturalFieldHeight(TextView field,int width){
+      // TextView can keep an old Layout when the status changes in a fixed
+      // height cell. Reflow the current text at the exact final text width.
+      int pad=field.getCompoundPaddingTop()+field.getCompoundPaddingBottom();
+      int inner=Math.max(1,width-field.getCompoundPaddingLeft()-field.getCompoundPaddingRight());
+      CharSequence value=field.getText();
+      android.text.StaticLayout.Builder builder=android.text.StaticLayout.Builder.obtain(value,0,value.length(),field.getPaint(),inner)
+          .setIncludePad(field.getIncludeFontPadding())
+          .setLineSpacing(field.getLineSpacingExtra(),field.getLineSpacingMultiplier())
+          .setBreakStrategy(field.getBreakStrategy()).setHyphenationFrequency(field.getHyphenationFrequency())
+          .setUseLineSpacingFromFallbacks(field.isFallbackLineSpacing());
+      if(field.getMaxLines()>0)builder.setMaxLines(field.getMaxLines());
+      if(field.getEllipsize()!=null)builder.setEllipsize(field.getEllipsize()).setEllipsizedWidth(inner);
+      int expected=builder.build().getHeight()+pad;
+      return Math.max(field.getMeasuredHeight(),Math.max(field.getMinHeight(),expected));
+    }
     @Override protected void onMeasure(int widthSpec,int heightSpec){
       int width=naturalSize(MeasureSpec.getMode(widthSpec),MeasureSpec.getSize(widthSpec));
       int count=getChildCount(), space=width-getPaddingLeft()-getPaddingRight();
@@ -157,9 +173,10 @@ final class ArtEditor {
         child.measure(MeasureSpec.makeMeasureSpec(column,MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(0,MeasureSpec.UNSPECIFIED));
       }
       for(Tile cell:cells){
-        titleHeight=Math.max(titleHeight,cell.title.getMeasuredHeight());
-        detailHeight=Math.max(detailHeight,cell.detail.getMeasuredHeight());
-        settingsHeight=Math.max(settingsHeight,cell.settings.getMeasuredHeight());
+        int inner=cell.view.getMeasuredWidth()-cell.view.getPaddingLeft()-cell.view.getPaddingRight();
+        titleHeight=Math.max(titleHeight,naturalFieldHeight(cell.title,inner));
+        detailHeight=Math.max(detailHeight,naturalFieldHeight(cell.detail,inner));
+        settingsHeight=Math.max(settingsHeight,naturalFieldHeight(cell.settings,inner));
       }
       for(Tile cell:cells){
         cell.title.getLayoutParams().height=titleHeight;
