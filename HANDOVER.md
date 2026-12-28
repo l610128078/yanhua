@@ -1,6 +1,13 @@
 # 天幕烟花 Android 开发交接
 
-## 最新发布 · v1.14.5（2026-12-28）
+## 最新发布 · v1.14.6（2026-12-28）
+
+- [正式 Release v1.14.6](https://github.com/l610128078/yanhua/releases/tag/v1.14.6)，`cn.sky.bloom` versionCode 39、Android 10+、APK 3,381,137 字节，SHA256 `38a665230f9421a2d7f3a80f1349b7551cd7341916c6242e7cf343b77220d973`；原证书 `45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211`，原签名与递增版本核验通过，签名材料仅保留用户私有备份。
+- [PR #67](https://github.com/l610128078/yanhua/pull/67) 原候选 96355d0de58c7d56ffe6611a8aded94cb977d67f，同步主线后 head `2e5854667af0eb3de6859ad22c117548068ad968`，merge `8e1f27c83e1b6b2f6ad6283c5af776961aff4a83`，tree `c75f6faf472d38a76ed171586468f3e93297f684`。独立 scripts/check.sh 全量通过（含地面四方向、楼沿、墙面、暗光和声音），两宽高比 GLES 合成亮墙测试、正式 SDK 构建、内置 CHANGELOG.md 字节一致；同步后 CI 52238540656/52238534697 和 AOSP 52238542299 通过。
+- `Foreground` 与 `Lens` 按相机时间对齐姿态、多帧投票与当前画面匹配、按握持方向寻找天空，处理边缘及整体闪烁与横梁窗户遮挡；异常重建采样。`GroundPlane/GroundShow/NearLayer` 连续两次地面证据才放地面烟花，独立地面合成层，预览录像共享结果；不是深度测距，暗光近色及快速移动仍需真机确认。`ArtPanel/ArtEditor` 深色卡片面板、同页预览及调整时长主作品，文字输入、图片处理与危险操作确认统一。源开发对 534 帧合成视频报告旧版大幅遮挡变化6次、新版0次，无原始姿态和实拍Camera2流，不能等同真机。
+- 发布 PR #69 CI 52239068979/52239052042，tag `6550925c02c41c247580db4898103e72f0501a26`，发布工作流 [52239340441](https://github.com/l610128078/yanhua/actions/runs/52239340441) 成功，官方与 jsDelivr cdn/Fastly/Gcore 四个实际下载 SHA 和大小均一致，独立激活已验证签名清单 blob `2ac5834c859c0bc0ea6877029421fa1587e280c5`。实际横屏、软键盘、大字号、真实相机和手机录像、复杂现实场景及大陆网络仍需实机验收。CHANGELOG.md 是生产构建输入，保留已签名版本对应内容。
+
+## 上一正式发布 · v1.14.5（2026-12-28）
 
 - [正式 Release v1.14.5](https://github.com/l610128078/yanhua/releases/tag/v1.14.5)，`cn.sky.bloom` versionCode 38、Android 10+、APK 3,372,945 字节，SHA256 `4349ca7b6f9f6ed2129ec454980efd4c4fc301d52c23376932498bb05c87da71`；原证书 `45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211`，保留原签名、递增版本；签名材料不提交。
 - [PR #65](https://github.com/l610128078/yanhua/pull/65) 原候选 8b83514dcba583fb5687f662b025a70bd6d4dde7，同步主线保留正式发布信息后 head `d60ecb5bfb717831d40ddb3aee8b1430f1022255`，merge `02fcac9d70cf9640ed7f390b7285b4ab682fcd13`，tree `3273247c92a54b487f3d0092d3f1b63022c177cc`。独立 scripts/check.sh 全量通过、两宽高比 GLES 合成屏保亮墙测试、SDK 正式构建、APK 内置 CHANGELOG.md 字节一致。同步后 CI 52233816705/52233810889，Android AOSP [52233816682](https://github.com/l610128078/yanhua/actions/runs/52233816682) 通过。
@@ -38,7 +45,7 @@
 - 真机待验：实际 Camera2、建筑/植物遮挡、耳机声像和音画同步、相册选择器、多机型性能、录像与原签名覆盖安装（签名包名版本已核验，未在真机实施）。若需回退，应从可靠源码修复并提高 versionCode，勿要求用户降级。
 
 
-基线为 [l610128078/yanhua](https://github.com/l610128078/yanhua) 的 [v1.2 源码导入提交](https://github.com/l610128078/yanhua/commit/5880a6c32c199e9bf775ad2171304bc330e02bdc)。后续工程配置和交接文档以 main 为准。应用包名 cn.sky.bloom，当前源码版本 v1.14.5，versionCode 38（当前正式发布以 Releases 和 update.properties 为准），最低 API 29，目标 API 35。项目无服务器、无账号体系，不依赖其他项目。
+基线为 [l610128078/yanhua](https://github.com/l610128078/yanhua) 的 [v1.2 源码导入提交](https://github.com/l610128078/yanhua/commit/5880a6c32c199e9bf775ad2171304bc330e02bdc)。后续工程配置和交接文档以 main 为准。应用包名 cn.sky.bloom，当前源码版本 v1.14.6，versionCode 39（当前正式发布以 Releases 和 update.properties 为准），最低 API 29，目标 API 35。项目无服务器、无账号体系，不依赖其他项目。
 
 ## 1.14.2 混合自定义烟花
 
