@@ -50,9 +50,12 @@ final class CinematicStyleCheck {
     CinematicStyle style=new CinematicStyle(opts(true,0));FloatBuffer f=FloatBuffer.allocate(4096*8);
     for(int i=0;i<300;i++)f.put(0).put(0).put(.1f).put(1).put(1).put(1).put(.17f).put(0);
     f.put(.95f).put(.95f).put(.02f).put(1).put(1).put(1).put(.17f).put(0);
-    style.capSmoke(f,301,1.5f);
-    float a=f.get(6),b=f.get(300*8+6);
-    ok(a>0&&a<.003f&&1-Math.pow(1-a,300)<=.55001&&b>.1f,"local dense smoke survives without overbright overlap");
+    int kept=style.capSmoke(f,301,20,1.5f);
+    float a=f.get(6),b=f.get((kept-1)*8+6);
+    ok(kept==CinematicStyle.MAX_LOCAL_SMOKE+1&&style.keptGround==20&&a>.003f&&
+       1-Math.pow(1-a,kept-1)<=.55001&&b>.1f,"local dense smoke thinned without vanishing or overbright overlap");
+    FloatBuffer faint=FloatBuffer.allocate(8);faint.put(0).put(0).put(.1f).put(1).put(1).put(1).put(.002f).put(0);
+    ok(style.capSmoke(faint,1,0,1)==1&&faint.get(6)==.002f,"positive faint smoke is preserved, never artificially raised");
     for(int i=0;i<60;i++)style.cost(Quality.HIGH,55_000_000L,33_100_000L+i*3000);
     ok(style.budget.stage>0,"sustained measured pressure despite timestamp jitter");
     style.reset(Quality.HIGH);ok(style.budget.stage==0,"pause/reset");

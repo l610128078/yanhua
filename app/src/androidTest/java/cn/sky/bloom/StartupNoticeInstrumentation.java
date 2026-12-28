@@ -245,6 +245,21 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     click(option);
     await(()->Options.load(o)[key]==value,8000,"Setting not saved "+label);
   }
+  private void cinematicSettings(Options o){
+    int[] before=Options.load(o);
+    runOnMainSync(()->o.openSettingsPage(SettingSections.AIR,0));
+    actionOnDescription("画面风格，当前：",AccessibilityNodeInfo.ACTION_CLICK);
+    click("电影化");
+    await(()->CinematicStyle.enabled(Options.load(o)),8000,"Cinematic setting not persisted");
+    actionOnDescription("电影化配色，当前：",AccessibilityNodeInfo.ACTION_CLICK);
+    click("冰晶银蓝");
+    await(()->Options.load(o)[CinematicStyle.PALETTE]==CinematicPalette.ICE_BLUE.id,8000,"Independent palette not persisted");
+    int[] current=Options.load(o);
+    for(int k=0;k<ArtDistance.SIZE;k++)require(current[k]==before[k],"Cinema changed legacy setting "+k);
+    actionOnDescription("电影化配色，当前：",AccessibilityNodeInfo.ACTION_CLICK);click("原配色");
+    actionOnDescription("画面风格，当前：",AccessibilityNodeInfo.ACTION_CLICK);click("原版");
+    await(()->!CinematicStyle.enabled(Options.load(o))&&Options.load(o)[CinematicStyle.PALETTE]==0,8000,"Legacy visual restore");
+  }
   private void trailSettings(Options o){
     require(Options.def.length==CinematicStyle.SIZE&&Options.labels.length==CinematicStyle.SIZE&&Options.choices.length==CinematicStyle.SIZE,"All settings arrays align");
     runOnMainSync(()->o.openSettingsPage(SettingSections.AIR,0));
@@ -489,6 +504,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
         "Duration or persistent main roles do not survive reopening");
     require(saved.entries.get(0).azimuth==ArtDistance.CIRCLE&&saved.entries.get(1).azimuth==ArtDistance.FRONT,"Directions do not survive reopening");
     stage("artDistanceSettings");artDistanceSettings(reopened);
+    stage("cinematicSettings"); cinematicSettings(reopened);
     stage("trailSettings"); trailSettings(reopened);
     stage("giantSettings"); giantSettings(reopened);
     stage("history"); history(reopened);
@@ -687,7 +703,8 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
       stage("await-camera-workers before independent EGL fixture");
       awaitCameraWorkers();
       stage("ForegroundInstrumented.run"); ForegroundInstrumented.run(this::stage);
-      report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_PASS "+checks+"/7\nSKYBLOOM_BETA_CHANNEL_INSTRUMENTED_PASS default off, switch persistence, discarded signed beta after opt-out\nSKYBLOOM_UPDATE_PROVIDER_INSTRUMENTED_PASS stable/beta query and read, malformed/traversal/partial/write denied, fixtures removed\nSKYBLOOM_ART_LIBRARY_INSTRUMENTED_PASS legacy migration, append text/image, per-entry duration, unique main roles, coexistence, disable/pause/enable and reopen\nSKYBLOOM_FOREGROUND_INSTRUMENTED_PASS synthetic camera, actual GLES screen and second EGL output, day/night, holes, OFF and framing invalidation\nSKYBLOOM_HISTORY_GRID_INSTRUMENTED_PASS offline current/previous logs, grid tap/long press/settings, manual crop preview\nSKYBLOOM_ART_GRID_ALIGNMENT_PASS two widths, 1.5x text, main/pause/unselected, title/status/buttons\nSKYBLOOM_ASCENT_GLES_PASS distant precursor drawn on screen and second EGL target\nSKYBLOOM_TRAIL_SETTINGS_PASS five independently selectable/persisted controls\nSKYBLOOM_GIANT_SETTINGS_PASS long press preview, choose single mode, scale, return ordinary settings\nSKYBLOOM_GIANT_GLES_PASS single giant bloom in screen and second EGL target\nSKYBLOOM_CAMERA_WORKERS_QUIESCENT_PASS closed camera workers before each independent fixture\nSKYBLOOM_VERTEX_ARRAY_STATE_PASS balanced camera, smoke, lights, restore, screen and second EGL target arrays\nSKYBLOOM_ART_DISTANCE_SETTINGS_PASS independently persisted work direction and ordered distance sliders, cancel and automatic mode\n");
+      stage("cinematicSamples"); ForegroundInstrumented.cinematicSamples(new File(app.getCacheDir(),"cinema-samples"),this::stage);
+      report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_PASS "+checks+"/7\nSKYBLOOM_BETA_CHANNEL_INSTRUMENTED_PASS default off, switch persistence, discarded signed beta after opt-out\nSKYBLOOM_UPDATE_PROVIDER_INSTRUMENTED_PASS stable/beta query and read, malformed/traversal/partial/write denied, fixtures removed\nSKYBLOOM_ART_LIBRARY_INSTRUMENTED_PASS legacy migration, append text/image, per-entry duration, unique main roles, coexistence, disable/pause/enable and reopen\nSKYBLOOM_FOREGROUND_INSTRUMENTED_PASS synthetic camera, actual GLES screen and second EGL output, day/night, holes, OFF and framing invalidation\nSKYBLOOM_HISTORY_GRID_INSTRUMENTED_PASS offline current/previous logs, grid tap/long press/settings, manual crop preview\nSKYBLOOM_ART_GRID_ALIGNMENT_PASS two widths, 1.5x text, main/pause/unselected, title/status/buttons\nSKYBLOOM_ASCENT_GLES_PASS distant precursor drawn on screen and second EGL target\nSKYBLOOM_TRAIL_SETTINGS_PASS five independently selectable/persisted controls\nSKYBLOOM_GIANT_SETTINGS_PASS long press preview, choose single mode, scale, return ordinary settings\nSKYBLOOM_GIANT_GLES_PASS single giant bloom in screen and second EGL target\nSKYBLOOM_CAMERA_WORKERS_QUIESCENT_PASS closed camera workers before each independent fixture\nSKYBLOOM_VERTEX_ARRAY_STATE_PASS balanced camera, smoke, lights, restore, screen and second EGL target arrays\nSKYBLOOM_ART_DISTANCE_SETTINGS_PASS independently persisted work direction and ordered distance sliders, cancel and automatic mode\nSKYBLOOM_CINEMATIC_SETTINGS_PASS opt-in and palette persist independently, all previous settings unchanged and default restored\nSKYBLOOM_CINEMATIC_SAMPLES_PASS same-seed willow/crown original and cinematic on real screen and second EGL targets, dense smoke visible; PNG evidence\n");
       finish(Activity.RESULT_OK,report);
     }catch(Throwable error){
       report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_FAIL "+android.util.Log.getStackTraceString(error)+"\n");

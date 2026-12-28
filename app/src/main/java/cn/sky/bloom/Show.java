@@ -1353,7 +1353,10 @@ class Show {
     int n = points.position() / 8;
     points.flip();
     smokeCount=smokePoints.position()/8;
-    if(cinema.enabled)cinema.capSmoke(smokePoints,smokeCount,Math.abs(fy/fx));
+    if(cinema.enabled){
+      smokeCount=cinema.capSmoke(smokePoints,smokeCount,groundSmoke,Math.abs(fy/fx));
+      groundSmoke=cinema.keptGround;
+    }
     smokePoints.flip();
     return n;
   }

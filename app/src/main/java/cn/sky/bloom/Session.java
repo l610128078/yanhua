@@ -548,14 +548,12 @@ class Session implements SensorEventListener {
           lens.draw(true,show,n,now-videoStart+1000000000L);
           if(now-videoStart>180000000000L||show!=null&&GiantShow.stopAfterOne(show.opt)&&show.giant!=null&&(now-start)*1e-9f>=show.giant.endTime()){stop();return;}
         }
-        if(show!=null){
-          long frameCost=SystemClock.elapsedRealtimeNanos()-now;
-          show.reportFrameCost(frameCost*1e-6f);
-          if(show.cinema.enabled){
-            if(frameTarget<4_000_000L||frameTarget>100_000_000L)show.cinema.reset(show.quality);
-            else show.reportCinematicCost(frameCost,frameTarget);
-          }
-        }
+        if(show!=null)show.reportFrameCost((SystemClock.elapsedRealtimeNanos()-now)*1e-6f);
+      }
+      if(show!=null&&show.cinema.enabled){
+        long frameCost=SystemClock.elapsedRealtimeNanos()-now;
+        if(frameTarget<4_000_000L||frameTarget>100_000_000L)show.cinema.reset(show.quality);
+        else show.reportCinematicCost(frameCost,frameTarget);
       }
     }catch(Exception e){
       fail(e);
