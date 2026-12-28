@@ -63,6 +63,18 @@ final class SparkArt {
     }
     return art;
   }
+  // Use the trimmed layout and spark budget, never the file resolution.
+  float sizeFactor(){
+    if(!color)return 1;
+    float xExtent=0,yExtent=0;
+    for(int i=0;i<x.length;i++){
+      xExtent=Math.max(xExtent,Math.abs(x[i]));yExtent=Math.max(yExtent,Math.abs(y[i]));
+    }
+    float ratio=Math.max(xExtent,yExtent)/Math.max(.01f,Math.min(xExtent,yExtent));
+    float wide=Math.min(.20f,Math.max(0,(ratio-1.4f)*.13f));
+    float dense=Math.min(.12f,Math.max(0,(x.length-650)*.00013f));
+    return 1+Math.min(.28f,wide+dense);
+  }
   byte[] bytes()throws IOException{
     ByteArrayOutputStream buffer=new ByteArrayOutputStream();
     DataOutputStream out=new DataOutputStream(buffer);

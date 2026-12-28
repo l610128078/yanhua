@@ -192,7 +192,7 @@ public class Options extends Activity {
     root.setBackgroundColor(0xff090e1b);
     LinearLayout controls=split?new LinearLayout(this):root;
     if(split){controls.setOrientation(1);controls.setPadding(dp(12),0,0,0);}
-    TextView title=row((art!=null?(art.color?"图片烟花":"文字烟花"):id<0?GroundShow.names[-id-1]:Flowers.names[id])+" · 动态预览",compact?18:22,-1);
+    TextView title=row((art!=null?(art.color?"图片烟花"+(art.sizeFactor()>1.005f?"　+"+Math.round((art.sizeFactor()-1)*100)+"%":""):"文字烟花"):id<0?GroundShow.names[-id-1]:Flowers.names[id])+" · 动态预览",compact?18:22,-1);
     if(compact)title.setPadding(dp(8),dp(7),dp(8),dp(7));
     controls.addView(title);
     FlowerPreview preview=new FlowerPreview(this,a,id,art);

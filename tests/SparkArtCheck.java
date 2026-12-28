@@ -22,6 +22,28 @@ final class SparkArtCheck {
     SparkArt text=SparkArt.sample(p,192,192,false,false);
     check(Arrays.equals(picture.bytes(),SparkArt.read(picture.bytes()).bytes()),"storage");
     try{SparkArt.read(Arrays.copyOf(text.bytes(),12));throw new AssertionError("truncated");}catch(IOException expected){}
+    int[] panel=new int[192*192];
+    Arrays.fill(panel,0xffeeeeee);
+    for(int j=75;j<116;j++)for(int i=23;i<170;i++)
+      panel[j*192+i]=i<112?0xff145aa2:0xffe31222;
+    panel[17*192+15]=0xff00ff00;
+    SparkArt smart=new Subject(panel,192,192).simplify();
+    System.out.println("smart panel "+smart.rgb.length+" scale "+smart.sizeFactor());
+    check(smart.rgb.length<900&&smart.rgb.length>200,"sparse subject");
+    for(float v:smart.y)check(Math.abs(v)<.30f,"discard background speck");
+    check(smart.sizeFactor()>1.15f&&smart.sizeFactor()<=1.28f,"panorama scale");
+    check(text.sizeFactor()==1,"text unchanged");
+    SparkArt restored=SparkArt.read(smart.bytes());
+    check(smart.sizeFactor()==restored.sizeFactor(),"stable scale");
+    int[] icon=new int[192*192];
+    for(int y=0;y<192;y++)for(int x=0;x<192;x++)
+      if(Math.hypot(x-96,y-96)<39)icon[y*192+x]=0xff3388ff;
+    SparkArt round=new Subject(icon,192,192).simplify();
+    check(round.rgb.length<1600&&round.sizeFactor()<1.13f,"compact logo");
+    int[] wide=Arrays.copyOf(AudioSyncCheck.options(1,0,1,2),48);
+    Show staged=new Show(wide,Show.upright(0,Show.elevation(wide)),null);
+    staged.designs=new SparkArt[]{smart};
+    check(Math.abs(staged.featured(0).radius-staged.diameter*.5f*smart.sizeFactor())<.01,"actual scaled shell");
     RealityCheck.Track track=new RealityCheck.Track();
     for(int mirror=0;mirror<2;mirror++){
       int[] o=Arrays.copyOf(AudioSyncCheck.options(1,0,1,2),48);o[47]=1;o[10]=mirror;

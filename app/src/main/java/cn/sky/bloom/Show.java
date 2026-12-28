@@ -262,6 +262,7 @@ class Show {
       time = start + delay;
       lean = rand() * 13 - 6;
       radius = diameter * .5f * scale;
+      if(design!=null)radius*=design.sizeFactor();
       life =
           (longTail(type) || type == 28 ? 3.92f : split(type) ? 3.1f : 2.67f)
               * (.78f + .22f * tail);

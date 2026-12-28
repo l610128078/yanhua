@@ -127,9 +127,9 @@ final class ArtEditor {
         host.runOnUiThread(()->{
           if(host.isFinishing()||host.isDestroyed())return;
           new AlertDialog.Builder(host).setTitle("图片烟花")
-              .setItems(new String[]{"彩色图案 · 适合透明图标和插画","轮廓线条 · 适合对比明显的照片"},(d,k)->{
-                try{preview(SparkArt.sample(pixels,w,h,true,k==1),null);}
-                catch(IllegalArgumentException ex){toast("未识别到清晰图案，请换一张主体明显的图片");}
+              .setItems(new String[]{"智能简化 · 优先保留主体和关键线条","彩色图案 · 适合透明图标和插画","轮廓线条 · 适合对比明显的照片"},(d,k)->{
+                try{preview(k==0?new Subject(pixels,w,h).simplify():SparkArt.sample(pixels,w,h,true,k==2),null);}
+                catch(IllegalArgumentException ex){toast("未识别到清晰图案，请尝试彩色图案或换图");}
               }).show();
         });
       }catch(IOException|RuntimeException|OutOfMemoryError e){
