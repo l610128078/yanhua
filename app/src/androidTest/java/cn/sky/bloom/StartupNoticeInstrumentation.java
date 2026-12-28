@@ -164,7 +164,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
   }
   private void trailSetting(Options o,String label,String option,int key,int value){
     runOnMainSync(()->{
-      View card=findDescription(o.settingsPages[SettingSections.AIR],label+"，当前：");
+      View card=findDescription(o.settingsPages[key>=GiantShow.KEY?SettingSections.GIANT:SettingSections.AIR],label+"，当前：");
       require(card!=null&&card.getVisibility()==View.VISIBLE,"Missing actual setting "+label);
       card.requestRectangleOnScreen(new android.graphics.Rect(0,0,card.getWidth(),card.getHeight()),true);
     });
