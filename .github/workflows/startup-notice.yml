@@ -1,0 +1,81 @@
+name: Startup update lifecycle
+on:
+  push:
+    branches: [main, "dev/**"]
+    paths:
+      - 'app/src/main/java/cn/sky/bloom/Main.java'
+      - 'app/src/main/java/cn/sky/bloom/Updates.java'
+      - 'app/src/main/java/cn/sky/bloom/LaunchNotice.java'
+      - 'app/src/main/java/cn/sky/bloom/UpdateStrip.java'
+      - 'app/src/androidTest/**'
+      - 'app/build.gradle'
+      - '.github/workflows/startup-notice.yml'
+  pull_request:
+    paths:
+      - 'app/src/main/java/cn/sky/bloom/Main.java'
+      - 'app/src/main/java/cn/sky/bloom/Updates.java'
+      - 'app/src/main/java/cn/sky/bloom/LaunchNotice.java'
+      - 'app/src/main/java/cn/sky/bloom/UpdateStrip.java'
+      - 'app/src/androidTest/**'
+      - 'app/build.gradle'
+      - '.github/workflows/startup-notice.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  startup-notice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Build application and isolated instrumentation
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Start Android emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          sdkmanager --install 'platform-tools' 'emulator' 'system-images;android-35;google_apis;x86_64'
+          echo no | avdmanager create avd --force --name skybloom-startup --package 'system-images;android-35;google_apis;x86_64' --device pixel_2
+          test -e /dev/kvm
+          sudo chmod 666 /dev/kvm
+          nohup emulator -avd skybloom-startup -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back emulated -memory 2048 > "$RUNNER_TEMP/skybloom-emulator.log" 2>&1 &
+          timeout 240 adb wait-for-device
+          timeout 300 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 3; done'
+          adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+      - name: Exercise signed response fixture with actual Activity lifecycle
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          mkdir -p out/startup-ci
+          adb install -g app/build/outputs/apk/debug/app-debug.apk
+          adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell pm grant cn.sky.bloom android.permission.CAMERA
+          adb shell am instrument -w -r cn.sky.bloom.test/cn.sky.bloom.StartupNoticeInstrumentation | tee out/startup-ci/result.txt
+          grep -F 'SKYBLOOM_STARTUP_INSTRUMENTED_PASS 7/7' out/startup-ci/result.txt
+          ! grep -F 'SKYBLOOM_STARTUP_INSTRUMENTED_FAIL' out/startup-ci/result.txt
+      - name: Retain test evidence
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p out/startup-ci
+          cp "$RUNNER_TEMP/skybloom-emulator.log" out/startup-ci/emulator.log 2>/dev/null || true
+          "$ANDROID_HOME/platform-tools/adb" logcat -d -s AndroidRuntime SkyBloom > out/startup-ci/logcat.txt || true
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: SkyBloom-startup-acceptance
+          path: out/startup-ci/
+          if-no-files-found: warn
+          retention-days: 14

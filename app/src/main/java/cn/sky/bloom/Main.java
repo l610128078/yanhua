@@ -12,13 +12,12 @@ import android.view.*;
 import android.widget.*;
 
 public class Main extends Activity implements SurfaceHolder.Callback {
-  final LaunchNotice updates=new LaunchNotice();
+  LaunchNotice updates;
+  // Package-private dependency, selected by the Activity constructor, not user input.
+  // Production always reads the original certificate-verified public feed.
+  Updates.Reader startupReader=Updates::read;
+  private final Runnable updateObserver=this::showUpdateIfIdle;
   UpdateStrip strip;
-
-  void offerUpdate(Release r){
-    updates.offer(r,Updates.installed(this).getLongVersionCode(),Updates.autoEnabled(this));
-    showUpdateIfIdle();
-  }
   void showUpdateIfIdle(){
     if(strip==null)return;
     boolean idle=resumed&&hasWindowFocus()&&!recording&&!calibrating&&!busy
@@ -249,6 +248,8 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 
   public void onCreate(Bundle b) {
     super.onCreate(b);
+    Object retained=getLastNonConfigurationInstance();
+    updates=retained instanceof LaunchNotice?(LaunchNotice)retained:new LaunchNotice();
     getWindow().addFlags(128);
     FrameLayout root = new FrameLayout(this);
     view = new SurfaceView(this);
@@ -344,7 +345,8 @@ public class Main extends Activity implements SurfaceHolder.Callback {
     root.setOnApplyWindowInsetsListener(this::updateInsets);
     setContentView(root);
     root.requestApplyInsets();
-    if(updates.start(Updates.autoEnabled(this)))Updates.check(this,false);
+    if(updates.start(Updates.autoEnabled(this)))
+      Updates.checkStartup(getApplicationContext(),updates,startupReader);
     root.addOnLayoutChangeListener((v,l,t,r,bt,ol,ot,or,ob)->layoutControls(r-l,bt-t));
     root.post(()->layoutControls(root.getWidth(),root.getHeight()));
   }
@@ -540,10 +542,21 @@ public class Main extends Activity implements SurfaceHolder.Callback {
     refreshViewMode();
     refreshPosition();
     begin();
+    updates.attach(updateObserver);
+  }
+
+  @Override public Object onRetainNonConfigurationInstance(){
+    return updates;
+  }
+
+  @Override public void onDestroy(){
+    if(updates!=null)updates.detach(updateObserver);
+    super.onDestroy();
   }
 
   public void onPause() {
     resumed = false;
+    updates.detach(updateObserver);
     dismissUpdate();
     end();
     super.onPause();
