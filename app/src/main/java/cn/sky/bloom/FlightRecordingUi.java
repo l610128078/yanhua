@@ -38,6 +38,7 @@ final class FlightRecordingUi {
     private View(State s){
       FlightRecorderState.Phase p=s.phase;
       boolean pending=s.pending!=null;
+      boolean atLimit=p==FlightRecorderState.Phase.RECORDING&&s.frames==s.limitFrames;
       // Hidden scene controls must never hide the save/cancel strip. Manual
       // observation remains possible on screen when the user has not hidden HUD.
       sceneHudVisible=!s.hudHidden;
@@ -46,7 +47,7 @@ final class FlightRecordingUi {
       // The registered recorder also rejects start once its generation saturates.
       canStart=!pending&&!busy(p)&&s.sequence<Long.MAX_VALUE&&s.generation<Long.MAX_VALUE;
       canSave=!pending&&p==FlightRecorderState.Phase.RECORDING&&
-        s.frames>0&&s.frames<FlightRecorderState.MAX_FRAMES&&s.sequence<Long.MAX_VALUE;
+        s.frames>0&&!atLimit&&s.sequence<Long.MAX_VALUE;
       canCancel=!pending&&busy(p)&&s.sequence<Long.MAX_VALUE;
       showElapsed=p!=FlightRecorderState.Phase.IDLE;
       showStatus=p!=FlightRecorderState.Phase.IDLE||pending||!s.requestError.isEmpty();
@@ -56,15 +57,17 @@ final class FlightRecordingUi {
       output=s.output;
       resolutionText=output==Output.PORTRAIT?"1080 × 1920 · 30 FPS":
         output==Output.LANDSCAPE?"1920 × 1080 · 30 FPS":"";
-      primaryLabel=p==FlightRecorderState.Phase.RECORDING?"保存录像":
+      primaryLabel=p==FlightRecorderState.Phase.RECORDING&&!atLimit?"保存录像":
         busy(p)?"请稍候":"开始录像";
       if(!s.requestError.isEmpty()) statusText=s.requestError;
+      else if(atLimit&&(!pending||s.pending.action==Action.SAVE))
+        statusText="已达录像时长上限，正在结束…";
       else if(pending) statusText=s.pending.action==Action.START?"正在请求录像…":
         s.pending.action==Action.SAVE?"正在请求保存…":"正在请求取消…";
       else switch(p){
         case IDLE:statusText="";break;
         case PREPARING:statusText="正在准备录像…";break;
-        case RECORDING:statusText=s.frames==FlightRecorderState.MAX_FRAMES?"已达录像时长上限，正在结束…":"正在录像";break;
+        case RECORDING:statusText="正在录像";break;
         case STOPPING:statusText="正在结束录像…";break;
         case SAVING:statusText="正在保存到相册…";break;
         case SAVED:statusText=s.feedback.isEmpty()?"录像已保存":s.feedback;break;
@@ -78,20 +81,20 @@ final class FlightRecordingUi {
   static final class State {
     final long generation,sequence;
     final FlightRecorderState.Phase phase;
-    final int frames;
+    final int frames,limitFrames;
     final Output output;
     final boolean hudHidden;
     final Command pending;
     private final String feedback,requestError;
-    private State(long generation,FlightRecorderState.Phase phase,int frames,Output output,
+    private State(long generation,FlightRecorderState.Phase phase,int frames,int limitFrames,Output output,
                   boolean hidden,long sequence,Command pending,String feedback,String requestError){
-      this.generation=generation;this.phase=phase;this.frames=frames;this.output=output;
+      this.generation=generation;this.phase=phase;this.frames=frames;this.limitFrames=limitFrames;this.output=output;
       this.hudHidden=hidden;this.sequence=sequence;this.pending=pending;
       this.feedback=feedback;this.requestError=requestError;
     }
     View view(){return new View(this);}
     State withHudHidden(boolean hide){
-      return hide==hudHidden?this:new State(generation,phase,frames,output,hide,sequence,pending,feedback,requestError);
+      return hide==hudHidden?this:new State(generation,phase,frames,limitFrames,output,hide,sequence,pending,feedback,requestError);
     }
 
     /** Pure click reducer. Install the returned state before dispatching its command. */
@@ -100,7 +103,7 @@ final class FlightRecordingUi {
       boolean allowed=action==Action.START?v.canStart:action==Action.SAVE?v.canSave:action==Action.CANCEL&&v.canCancel;
       if(!allowed)return new Decision(this,null);
       Command next=new Command(action,sequence+1,generation);
-      return new Decision(new State(generation,phase,frames,output,hudHidden,next.requestId,next,feedback,""),next);
+      return new Decision(new State(generation,phase,frames,limitFrames,output,hudHidden,next.requestId,next,feedback,""),next);
     }
 
     /**
@@ -117,7 +120,9 @@ final class FlightRecordingUi {
       // Once finalizing starts, however, the recorder never commits more frames
       // in this generation. An inconsistent later callback cannot alter duration,
       // even on a legitimate cancellation-to-cleanup-failure transition.
-      if(!nextGeneration&&(nextOutput!=output||snapshot.frames<frames||
+      // The recorder chooses the limit at start (e.g. replay 900; normal 5400).
+      // Like output orientation, the frame cap is immutable within a generation.
+      if(!nextGeneration&&(nextOutput!=output||snapshot.limitFrames!=limitFrames||snapshot.frames<frames||
           finalized(phase)&&snapshot.frames!=frames||!forward(phase,snapshot.phase)))return this;
       String message=feedback(snapshot);
       // Cleanup warnings are sticky within an identical terminal phase, even
@@ -131,7 +136,7 @@ final class FlightRecordingUi {
           waiting.action==Action.SAVE&&snapshot.phase!=FlightRecorderState.Phase.RECORDING||
           waiting.action==Action.CANCEL&&!busy(snapshot.phase))) waiting=null;
       String error=nextGeneration||snapshot.phase!=phase||snapshot.frames!=frames?"":requestError;
-      return new State(snapshot.generation,snapshot.phase,snapshot.frames,nextOutput,hudHidden,
+      return new State(snapshot.generation,snapshot.phase,snapshot.frames,snapshot.limitFrames,nextOutput,hudHidden,
           sequence,waiting,message,error);
     }
 
@@ -151,13 +156,17 @@ final class FlightRecordingUi {
       if(command==null||command!=pending)return this;
       String message=command.action==Action.START?"无法开始录像，请重试":
         command.action==Action.SAVE?"无法开始保存，请重试":"无法取消录像，请重试";
-      return new State(generation,phase,frames,output,hudHidden,sequence,null,feedback,message);
+      // A save requested just before the final frame can lose the race to the
+      // recorder's automatic stop. Releasing that exact request must not suggest
+      // a manual retry once this generation's recorded frame limit is reached.
+      if(command.action==Action.SAVE&&phase==FlightRecorderState.Phase.RECORDING&&frames==limitFrames)message="";
+      return new State(generation,phase,frames,limitFrames,output,hudHidden,sequence,null,feedback,message);
     }
   }
 
   static State initial(FlightRecorderState.Snapshot snapshot,boolean hideHud){
     if(!valid(snapshot))throw new IllegalArgumentException("recorder snapshot");
-    return new State(snapshot.generation,snapshot.phase,snapshot.frames,outputOf(snapshot),hideHud,0,null,feedback(snapshot),"");
+    return new State(snapshot.generation,snapshot.phase,snapshot.frames,snapshot.limitFrames,outputOf(snapshot),hideHud,0,null,feedback(snapshot),"");
   }
   private static boolean busy(FlightRecorderState.Phase p){
     return p==FlightRecorderState.Phase.PREPARING||p==FlightRecorderState.Phase.RECORDING||
@@ -173,7 +182,8 @@ final class FlightRecordingUi {
     return s.width>=s.height?Output.LANDSCAPE:Output.PORTRAIT;
   }
   private static boolean valid(FlightRecorderState.Snapshot s){
-    if(s==null||s.phase==null||s.generation<0||s.frames<0||s.frames>FlightRecorderState.MAX_FRAMES)return false;
+    if(s==null||s.phase==null||s.generation<0||s.limitFrames<1||
+       s.limitFrames>FlightRecorderState.MAX_FRAMES||s.frames<0||s.frames>s.limitFrames)return false;
     if(s.phase==FlightRecorderState.Phase.IDLE)return s.generation==0&&s.width==0&&s.height==0&&s.frames==0;
     if(s.generation==0||!((s.width==1080&&s.height==1920)||(s.width==1920&&s.height==1080)))return false;
     if(s.phase==FlightRecorderState.Phase.PREPARING)return s.frames==0;

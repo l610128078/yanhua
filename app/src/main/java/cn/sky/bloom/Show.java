@@ -297,6 +297,9 @@ class Show {
     double visibleDepth;
     boolean curtain;
     float cross;
+    // Virtual display-only cue anchors, relative only in this render frame.
+    boolean worldCue;
+    float flightGroundX,flightGroundY;
 
     Shell(float start, float side, float level, double bearing, float range) {
       this(start, side, level, bearing, range, 1);
@@ -476,8 +479,8 @@ class Show {
 
     float launchSide(float q){return q*lean+.16f*((float)Math.sin(9*q+lean)-(float)Math.sin(lean))+cross*q/delay;}
     float launchArc(float q){return (Math.abs(x)+Math.abs(y)<100?height*.6f:0)*(-q/delay);}
-    float launchX(float q){return x+launchSide(q)*basis[0]-launchArc(q)*basis[3];}
-    float launchY(float q){return y+launchSide(q)*basis[3]+launchArc(q)*basis[0];}
+    float launchX(float q){return worldCue?x+(flightGroundX-x)*Math.max(0,Math.min(1,-q/delay)):x+launchSide(q)*basis[0]-launchArc(q)*basis[3];}
+    float launchY(float q){return worldCue?y+(flightGroundY-y)*Math.max(0,Math.min(1,-q/delay)):y+launchSide(q)*basis[3]+launchArc(q)*basis[0];}
     float launchZ(float q){return groundZ+GroundEffects.launchHeight(q+delay,delay,z-groundZ);}
     void groundFlash(float age){
       if(!GroundEffects.enabled(opt)||age<0||age>3.6f)return;
@@ -570,7 +573,7 @@ class Show {
             float launchDistance=spatial?Math.max(1,(float)Math.sqrt(gx*gx+gy*gy+groundZ*groundZ)):(float)Math.hypot(x,y);
             float liftPan=spatial?(m[0]*gx+m[3]*gy+m[6]*groundZ)/launchDistance:pan;
             float liftGain=spatial?gain*Math.min(1.6f,(float)Math.sqrt(distance/launchDistance)):gain;
-            float at=AudioTiming.at(opt,now,launchDistance);
+            float at=AudioTiming.at(opt,worldCue?time-delay:now,launchDistance);
             if(sound.recorded)
               audioCue(at,launchDistance>650?FieldAudio.FAR:FieldAudio.LIFT,liftGain*.43f,FieldAudio.spread(liftPan,fx),1);
             else audioCue(at,audioProfile.lift,liftGain*audioProfile.liftGain,liftPan,rate*audioProfile.liftRate);
@@ -580,19 +583,19 @@ class Show {
         }
 
         if(!mainAudio&&t>=0){
-          mainAudio=true;mainAudioAnchor=now;
-          scheduleCues(now,0,Math.min(secondary,audioProfile.burst.length),gain,pan);
+          mainAudio=true;mainAudioAnchor=worldCue?time:now;
+          scheduleCues(mainAudioAnchor,0,Math.min(secondary,audioProfile.burst.length),gain,pan);
         }
         if(!secondaryAudio&&secondary<audioProfile.burst.length&&t>=splitTime(type)){
           secondaryAudio=true;
-          scheduleCues(Math.max(now,mainAudioAnchor+splitTime(type)),secondary,audioProfile.burst.length,gain,pan);
+          scheduleCues(worldCue?mainAudioAnchor+splitTime(type):Math.max(now,mainAudioAnchor+splitTime(type)),secondary,audioProfile.burst.length,gain,pan);
         }
       }
       if(persistent&&t>=MainArt.HOLD){drawHeld(t);return;}
       if (t > (design==null?5.8f:life*1.04f+.05f)) return;
       groundFlash(t+delay);
       if (t < 0) {
-        if(!visibleAscent)return;
+        if(!visibleAscent&&!worldCue)return;
         // Reject launch paths behind the camera before drawing their sparks.
         if (-(m[2] * x + m[5] * y) + Math.max(0, -m[8] * z) < -65 && Math.hypot(x, y) > 100) return;
         boolean baseVisible=supported(launchX(-delay),launchY(-delay),groundZ);

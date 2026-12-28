@@ -146,8 +146,11 @@ final class FlightRecorder {
    * changing it; null means a deliberately muted preview and silent AAC.
    */
   synchronized long start(int displayWidth,int displayHeight,Mix previewSound,float audioSeconds){
+    return start(displayWidth,displayHeight,previewSound,audioSeconds,FlightRecorderState.MAX_FRAMES);
+  }
+  synchronized long start(int displayWidth,int displayHeight,Mix previewSound,float audioSeconds,int limitFrames){
     if(active!=null||finalizing)return 0;
-    long token=state.start(displayWidth,displayHeight);
+    long token=state.start(displayWidth,displayHeight,limitFrames);
     if(token==0)return 0;
     startEvidence.setLength(0);
     notice(null);
@@ -208,7 +211,8 @@ final class FlightRecorder {
         a.hasFrame=true;
       }
       if(a.hasFrame){a.target.preview(screenWidth,screenHeight);painted=true;}
-      if(state.snapshot().frames==FlightRecorderState.MAX_FRAMES)stop();
+      FlightRecorderState.Snapshot snap=state.snapshot();
+      if(snap.frames==snap.limitFrames)stop();
       return painted;
     }catch(Exception|AssertionError failure){
       state.fail(a.token,"录像未能持续 30 帧/秒，已停止");

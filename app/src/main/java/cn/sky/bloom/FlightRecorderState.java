@@ -14,20 +14,22 @@ final class FlightRecorderState {
   }
   enum Phase { IDLE, PREPARING, RECORDING, STOPPING, SAVING, SAVED, CANCELLED, FAILED }
   static final class Snapshot {
-    final long generation; final Phase phase; final int width,height,frames; final String reason;
-    Snapshot(long g,Phase p,int w,int h,int n,String r){
-      generation=g;phase=p;width=w;height=h;frames=n;reason=r;
+    final long generation; final Phase phase; final int width,height,frames,limitFrames; final String reason;
+    Snapshot(long g,Phase p,int w,int h,int n,int limit,String r){
+      generation=g;phase=p;width=w;height=h;frames=n;limitFrames=limit;reason=r;
     }
     long durationUs(){return (frames*1_000_000L+FPS-1)/FPS;}
     boolean busy(){return phase==Phase.PREPARING||phase==Phase.RECORDING||phase==Phase.STOPPING||phase==Phase.SAVING;}
   }
   private long generation,origin,lastClock;
   private Phase phase=Phase.IDLE;
-  private int width,height,frames;
+  private int width,height,frames,limitFrames=MAX_FRAMES;
   private String reason="";
-  synchronized Snapshot snapshot(){return new Snapshot(generation,phase,width,height,frames,reason);}
-  synchronized long start(int displayWidth,int displayHeight){
-    if(displayWidth<=0||displayHeight<=0||snapshot().busy()||generation==Long.MAX_VALUE)return 0;
+  synchronized Snapshot snapshot(){return new Snapshot(generation,phase,width,height,frames,limitFrames,reason);}
+  synchronized long start(int displayWidth,int displayHeight){return start(displayWidth,displayHeight,MAX_FRAMES);}
+  synchronized long start(int displayWidth,int displayHeight,int limit){
+    if(displayWidth<=0||displayHeight<=0||limit<1||limit>MAX_FRAMES||snapshot().busy()||generation==Long.MAX_VALUE)return 0;
+    limitFrames=limit;
     generation++;
     width=displayWidth>=displayHeight?1920:1080;
     height=width==1920?1080:1920;
@@ -44,7 +46,7 @@ final class FlightRecorderState {
     if(nowNs<lastClock){fail(g,"录制时钟异常");return -1;}
     lastClock=nowNs;
     long delta=nowNs-origin,seconds=delta/SECOND_NS;
-    int target=seconds>=180?MAX_FRAMES:(int)Math.min(MAX_FRAMES,1+seconds*FPS+(delta%SECOND_NS)*FPS/SECOND_NS);
+    int target=seconds>=180?limitFrames:(int)Math.min(limitFrames,1+seconds*FPS+(delta%SECOND_NS)*FPS/SECOND_NS);
     int pending=Math.max(0,target-frames);
     if(pending>MAX_CATCH_UP){fail(g,"录像未能保持 30 帧/秒");return -1;}
     return pending;
@@ -55,7 +57,7 @@ final class FlightRecorderState {
     return frame*SECOND_NS/FPS;
   }
   synchronized boolean submitted(long g,int frame){
-    if(g!=generation||phase!=Phase.RECORDING||frame!=frames||frames>=MAX_FRAMES)return false;
+    if(g!=generation||phase!=Phase.RECORDING||frame!=frames||frames>=limitFrames)return false;
     frames++;
     return true;
   }

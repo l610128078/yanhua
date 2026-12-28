@@ -8,8 +8,11 @@ class FlightCheck {
     f.select(Flight.MANUAL);
     f.step(0,0,0,0,0);
     Show.Shell first=f.show.shells.get(0);
+    FlightWorld.Cue firstCue=f.snapshot().activeCues.get(0);
+    float x0=first.x,y0=first.y,z0=first.z;
     for(int i=0;i<120;i++)f.step(1/60f,0,1,1,1);
-    Check.check(first.y<0&&first.x<0&&first.z<0);
+    Check.check(first.y<y0&&first.x<x0&&first.z<z0);
+    Check.check(Math.abs(first.x+f.east-firstCue.center.east)<.001&&Math.abs(first.y+f.north-firstCue.center.north)<.001&&Math.abs(first.z+f.altitude-firstCue.center.up)<.001);
     for(int i=0;i<180;i++)f.step(1/60f,1,1,0,0);
     Check.check(f.yaw>2&&f.altitude<=430&&f.forward<.01);
     for(int mode=1;mode<=4;mode++){
@@ -26,7 +29,7 @@ class FlightCheck {
         while(f.show.points.hasRemaining())Check.check(Float.isFinite(f.show.points.get()));
       }
       Check.check(visible>=85);
-      if(mode==Flight.BAY)Check.check(low<40&&high>330);
+      if(mode==Flight.BAY)Check.check(low<40&&high>305); // Authored 30s composition peaks at 320.
     }
     System.out.println("Flight controls, routes and particle projection passed");
   }
