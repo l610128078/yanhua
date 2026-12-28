@@ -10,10 +10,10 @@ final class RealityCheck {
     Track()throws Exception{
       recorded=true;
       mixer.readField(new FileInputStream("app/src/main/assets/kamakura.bin"),
-          new FileInputStream("app/src/main/assets/field-extra.bin"));
+          new FileInputStream("app/src/main/assets/field-extra.bin"),new FileInputStream("app/src/main/assets/field-long.bin"));
     }
     public void play(float t,int id,float gain,float pan,float rate){
-      ok(id>=100&&id<=107,"legacy cue "+id);
+      ok(id>=100&&id<=111,"legacy cue "+id);
       mixer.play(t,id,gain,pan,rate);
     }
     void reset(){mixer.first=0;mixer.events.clear();Arrays.fill(mixer.occupied,0);}

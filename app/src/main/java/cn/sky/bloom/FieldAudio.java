@@ -2,10 +2,12 @@ package cn.sky.bloom;
 
 /** Acoustic families, indexed like Flowers and GroundShow. No pitch or synthetic tails. */
 final class FieldAudio {
-  static final int BOOM=100,HEAVY=101,SOFT=102,SPRAY=103,ROLL=104,POP=105,FAR=106,LOW=107;
-  static final int[][] clips={{5,6,7,8},{4,25,5,7},{0,1,2,3,9,10,11},{12,13,14},
-      {15,16,17},{18,19,20},{21,22,23,24,26},{21,25,26}};
-  static final float[] levels={.85f,.92f,1,1.8f,.86f,.88f,1.25f,1};
+  static final int BOOM=100,HEAVY=101,SOFT=102,SPRAY=103,ROLL=104,POP=105,FAR=106,LOW=107,
+      GIANT_RISE=108,GIANT_BLOOM=109,GIANT_ROLL=110,LIFT=111;
+  static final int BANK_SIZE=34;
+  static final int[][] clips={{27,5,28,6,7,8},{28,4,27,25,5,7},{0,1,2,3,9,10,11},{12,13,14},
+      {15,16,17},{18,19,20},{21,22,23,24,26},{21,25,26},{31},{32},{29,30},{33}};
+  static final float[] levels={.85f,.92f,1,1.8f,.86f,.88f,1.25f,1,.62f,1.08f,.26f,.58f};
   static final int[] air={
     BOOM,BOOM,HEAVY,BOOM,BOOM,SOFT,BOOM,HEAVY,HEAVY,BOOM,BOOM,BOOM,
     HEAVY,SOFT,SOFT,BOOM,HEAVY,SOFT,BOOM,BOOM,BOOM,HEAVY,BOOM,HEAVY,BOOM,SOFT,

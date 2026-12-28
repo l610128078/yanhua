@@ -21,7 +21,7 @@ class Sound extends Mix {
   static final int GUARD=RATE/100;
 
   Sound(Context c,int[] options) throws IOException {
-    if(field(options)){readField(c.getAssets().open("kamakura.bin"),c.getAssets().open("field-extra.bin"));return;}
+    if(field(options)){readField(c.getAssets().open("kamakura.bin"),c.getAssets().open("field-extra.bin"),c.getAssets().open("field-long.bin"));return;}
     for(int i:SOURCE_IDS)read(i,c.getAssets().open(i+".pcm"));
   }
 

@@ -244,7 +244,7 @@ class Lens {
   HorizonMask horizon(int[] options,float[] physical,float horizontal,float vertical,long now){
     active=null;groundSample=null;groundView=null;
     int mode=HorizonMask.mode(options);
-    boolean needGround=!GiantShow.active(options)&&(GroundShow.active(options)||GroundEffects.enabled(options));
+    boolean needGround=!GiantShow.solo(options)&&(GroundShow.active(options)||GroundEffects.enabled(options));
     HorizonMask manual=mode==HorizonMask.MANUAL?HorizonMask.manual(physical,horizontal,vertical,HorizonMask.offset(options)):null;
     if(mode!=HorizonMask.AUTO&&!needGround)return manual;
     SkyResult old=skyResult;

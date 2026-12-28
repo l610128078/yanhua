@@ -42,6 +42,7 @@ java -cp out/check cn.sky.bloom.TrailCheck
 java -cp out/check cn.sky.bloom.AscentCheck
 java -cp out/check cn.sky.bloom.TrailDensityCheck
 java -cp out/check cn.sky.bloom.GiantShowCheck
+java -cp out/check cn.sky.bloom.GiantMixCheck
 java -cp out/check cn.sky.bloom.BottomDockCheck
 java -cp out/check cn.sky.bloom.MidsummerCheck
 java -cp out/check cn.sky.bloom.LandscapeCheck

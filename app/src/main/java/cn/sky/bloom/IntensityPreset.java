@@ -18,11 +18,11 @@ final class IntensityPreset {
     // Region/pacing changes intentionally stop a themed arrangement from
     // overriding this mode. Its saved flowers/colors and all personal toggles stay.
     options[Presets.PRESET]=0;
-    if(options.length>GiantShow.KEY)options[GiantShow.KEY]=0;
+    // Preserve the separate giant programme when editing normal intensity.
   }
 
   static int state(int[] options) {
-    if(options.length<=GroundShow.PATTERN||options[Presets.PRESET]!=0||GiantShow.active(options))return CUSTOM;
+    if(options.length<=GroundShow.PATTERN||options[Presets.PRESET]!=0)return CUSTOM;
     boolean standard=true,hot=true;
     for(int i=0;i<KEYS.length;i++){
       standard&=options[KEYS[i]]==NORMAL[i];

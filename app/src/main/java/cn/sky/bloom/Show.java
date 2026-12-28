@@ -82,7 +82,7 @@ class Show {
   }
 
   static double elevation(int[] o) {
-    if(GiantShow.active(o))return GiantShow.PITCH;
+    if(GiantShow.solo(o))return GiantShow.PITCH;
     if(GroundShow.mode(o)==GroundShow.ONLY)return GroundShow.elevation(o);
     if(Presets.active(o)==Presets.all[4] && Density.level(o)>0 && Observation.mode(o)==Observation.GROUND) return Math.toRadians(21);
     return Math.atan2(mainRise(o),targetRange(o));
@@ -542,7 +542,7 @@ class Show {
             float liftGain=spatial?gain*Math.min(1.6f,(float)Math.sqrt(distance/launchDistance)):gain;
             float at=AudioTiming.at(opt,now,launchDistance);
             if(sound.recorded)
-              audioCue(at,launchDistance>650?FieldAudio.FAR:FieldAudio.POP,liftGain*.43f,FieldAudio.spread(liftPan,fx),1);
+              audioCue(at,launchDistance>650?FieldAudio.FAR:FieldAudio.LIFT,liftGain*.43f,FieldAudio.spread(liftPan,fx),1);
             else audioCue(at,audioProfile.lift,liftGain*audioProfile.liftGain,liftPan,rate*audioProfile.liftRate);
             if(!sound.recorded&&GroundEffects.enabled(opt)&&launchDistance<650&&supported(gx,gy,groundZ))
               audioCue(at,12,liftGain*.13f,liftPan,.83f*rate);
@@ -1068,7 +1068,7 @@ class Show {
     fx = horizontal;
     fy = vertical;
     mainArtPoints=0;
-    if(GiantShow.active(opt)){
+    if(GiantShow.solo(opt)){
       groundPoints=groundSmoke=0;
       if(giant==null)giant=new GiantShow(this,t);
       giant.draw(t);return finishFrame();
@@ -1079,6 +1079,13 @@ class Show {
     }
     if(GroundShow.mode(opt)==GroundShow.ORIGINAL&&GroundEffects.enabled(opt)){if(near==null)near=new NearLayer(this);near.frame(t);}
     groundPoints=points.position()/8;groundSmoke=smokePoints.position()/8;
+    // Keep the verified ground prefix intact. The feature event shares only
+    // the camera, audio clock and particle budget with the regular programme.
+    if(GiantShow.mixed(opt)&&t>=3.5f){
+      float interval=GiantShow.interval(opt);
+      if(giant==null||t-giant.start>=interval)giant=new GiantShow(this,t);
+      if(t<=giant.endTime())giant.draw(t);
+    }
     if(GroundShow.mode(opt)==GroundShow.ONLY)return finishFrame();
     if(mainArt!=null)mainArt.launch(this,t);
     if (t >= next) {

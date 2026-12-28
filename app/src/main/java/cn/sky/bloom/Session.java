@@ -27,7 +27,7 @@ class Session implements SensorEventListener {
   // Keep UI work bounded; the fade is sampled from the same cinematic clock.
   // Stop and non-aerial modes clear immediately, regardless of the throttle.
   void updateOpeningGuide(long now,float time,float vertical,boolean dragging){
-    boolean giant=show!=null&&show.giant!=null&&exitAt==0;
+    boolean giant=show!=null&&GiantShow.solo(show.opt)&&show.giant!=null&&exitAt==0;
     String text=giant?show.giant.guideText(time,pose,dragging):opening==null||exitAt!=0?"":opening.guideText(time,pose,vertical,dragging);
     float alpha=giant?(text.isEmpty()?0:1):opening==null||exitAt!=0?0:opening.guideAlpha(time,pose,vertical,dragging);
     int step=Math.round(alpha*20);if(step==0)text="";
@@ -469,7 +469,7 @@ class Session implements SensorEventListener {
         if(GroundShow.mode(settings)==GroundShow.ONLY){
           guide="地面烟花 · "+(Math.abs(diff)<=5?"已对准":(diff>0?"抬高 ":"降低 ")+Math.abs(diff)+"°");
         }
-        if(GiantShow.active(settings))guide=GiantShow.names[GiantShow.kind(settings)]+" · "+(Math.abs(diff)<=4?"已对准":(diff>0?"↑ 抬高 ":"↓ 降低 ")+Math.abs(diff)+"°");
+        if(GiantShow.solo(settings))guide=GiantShow.names[GiantShow.kind(settings)]+" · "+(Math.abs(diff)<=4?"已对准":(diff>0?"↑ 抬高 ":"↓ 降低 ")+Math.abs(diff)+"°");
         if(dragging)guide="手指视角 · "+guide;
         String hint = guide + "　·　轻触点火";
         if (ready && movie == null && demo==null)
@@ -499,7 +499,7 @@ class Session implements SensorEventListener {
           int[] active=demo!=null?Opening.demoOptions(settings):settings;
           show=new Show(active,pose,audio);
           if(demo==null){show.designs=designs;show.setMainArt(mainText,mainPicture);}
-          opening=!GiantShow.active(active)&&active[Opening.KEY]==1?new Opening(show):null;
+          opening=!GiantShow.solo(active)&&active[Opening.KEY]==1?new Opening(show):null;
           if(demo!=null&&opening!=null)opening.showcase();
           now=SystemClock.elapsedRealtimeNanos();
           start=now;
@@ -544,7 +544,7 @@ class Session implements SensorEventListener {
           }
           movie.drain(false);
           lens.draw(true,show,n,now-videoStart+1000000000L);
-          if(now-videoStart>180000000000L||show!=null&&show.giant!=null&&(now-start)*1e-9f>=show.giant.endTime()){stop();return;}
+          if(now-videoStart>180000000000L||show!=null&&GiantShow.solo(show.opt)&&show.giant!=null&&(now-start)*1e-9f>=show.giant.endTime()){stop();return;}
         }
         if(show!=null)show.reportFrameCost((SystemClock.elapsedRealtimeNanos()-now)*1e-6f);
       }

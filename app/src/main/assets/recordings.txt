@@ -11,3 +11,9 @@ https://commons.wikimedia.org/wiki/File:Fireworks_happy_new_year..webm
 
 Almanta · New year 2023 fire crackers and fireworks
 https://commons.wikimedia.org/wiki/File:New_year_2023_fire_crackers_and_fireworks.webm
+
+field-long.bin · 现场长录音
+Harrisburg 跨年烟花（CC0），截取三段原声，保留主爆和现场余响。
+https://commons.wikimedia.org/wiki/File:Fireworks-Hbg_2017.webmhd.webm
+镰仓水中花火（CC0）和 Almanta 的 New year 2023 fire crackers and fireworks（CC BY-SA 4.0）取自上面列出的同名视频。后者的录音片段继续按 CC BY-SA 4.0 分享。
+所有片段仅截取、转为 44.1 kHz 单声道并按事件控制音量、方位和尾部淡出。普通花型与巨型花型按声音类别共用录音。没有八尺玉专属现场录音。
