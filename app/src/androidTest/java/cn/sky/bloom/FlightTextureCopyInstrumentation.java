@@ -90,6 +90,17 @@ final class FlightTextureCopyInstrumentation {
       check(glIsEnabled(GL_BLEND)&&glIsEnabled(GL_SCISSOR_TEST)&&!glIsEnabled(GL_DEPTH_TEST)&&glIsEnabled(GL_CULL_FACE)&&value(GL_BLEND_SRC_RGB)==GL_SRC_ALPHA&&value(GL_BLEND_DST_RGB)==GL_ONE_MINUS_SRC_ALPHA,"optional rollback blend/enable");
       glActiveTexture(GL_TEXTURE0);check(value(GL_TEXTURE_BINDING_2D)==source,"optional rollback borrowed texture");
       ForegroundInstrumented.assertVertexArraysIdle("optional warm failure state restoration");
+      // A current program marked for deletion survives until switching away. Warmup
+      // must not switch away or mutate this borrowed, non-restorable program.
+      int borrowed=Lens.program(FlightTextureCopy.VERTEX,FlightTextureCopy.FRAGMENT);
+      glUseProgram(borrowed);glDeleteProgram(borrowed);
+      int[] deleted={0};glGetProgramiv(borrowed,GL_DELETE_STATUS,deleted,0);
+      check(deleted[0]!=0&&value(GL_CURRENT_PROGRAM)==borrowed,"fixture borrowed program deletion-pending");
+      try{
+        check(!FlightTextureCopy.warm(sourceFbo,source,program,p,u,s,vertices,64,48),"skip warm before deletion-pending program mutation");
+        check(value(GL_CURRENT_PROGRAM)==borrowed&&glGetError()==GL_NO_ERROR,"borrowed deletion-pending current program unchanged");
+      }finally{glUseProgram(program);}
+      ForegroundInstrumented.assertVertexArraysIdle("borrowed program skip");
     }finally{
       glBindFramebuffer(GL_FRAMEBUFFER,0);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,0);
       glDisable(GL_SCISSOR_TEST);glDisable(GL_CULL_FACE);glColorMask(true,true,true,true);glViewport(0,0,128,128);
@@ -125,6 +136,6 @@ final class FlightTextureCopyInstrumentation {
           check(Arrays.equals(sky(old,n,q,true,vary),sky(now,n,q,false,vary)),"old/new BaySky exact RGBA lights="+n+" variation="+vary);
       }finally{glDeleteProgram(copy);glDeleteProgram(old);glDeleteProgram(now);}
     }
-    return "\nSKYBLOOM_FPV_COPY_PIXEL_EQUIVALENCE_PASS 5 full-cover/letterbox variants exact RGBA, actual 1x1 warm readback+GL state restoration and deterministic optional setup rollback, 15 exact old/new reflection RGBA variants 0-4 active lights. No encoder presentation or frame in warmup.\n";
+    return "\nSKYBLOOM_FPV_COPY_PIXEL_EQUIVALENCE_PASS 5 full-cover/letterbox variants exact RGBA, actual 1x1 warm readback+GL state restoration and deterministic optional setup rollback/deletion-pending program skip, 15 exact old/new reflection RGBA variants 0-4 active lights. No encoder presentation or frame in warmup.\n";
   }
 }

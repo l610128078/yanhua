@@ -277,14 +277,14 @@ public final class FlightRecordingInstrumentation extends Instrumentation {
     AtomicLong clock=new AtomicLong(9);
     try(Gl gl=new Gl()){
       FlightRecorder rec=new FlightRecorder(app,null,clock::get);
-      check(rec.start(128,72,null,0)>0,"cancel start");
+      check(rec.start(128,72,null,0)>0,"cancel start; phase="+rec.snapshot().phase+" reason="+rec.snapshot().reason+" evidence="+rec.startEvidence());
       check(rec.draw(128,72,(w,h,dt)->{glClearColor(.1f,.2f,.3f,1);glClear(GL_COLOR_BUFFER_BIT);}),"cancel first frame");
       rec.cancel();rec.discard();
       check(!rec.rendering()&&rec.snapshot().phase==FlightRecorderState.Phase.CANCELLED,"cancel terminal");
-      check(rec.start(72,128,null,0)>0,"surface test start");
+      check(rec.start(72,128,null,0)>0,"surface test start; phase="+rec.snapshot().phase+" reason="+rec.snapshot().reason+" evidence="+rec.startEvidence());
       rec.surfaceLost();
       check(!rec.rendering()&&rec.snapshot().phase==FlightRecorderState.Phase.FAILED,"loss terminal");
-      check(rec.start(72,128,null,0)>0,"failure test start");
+      check(rec.start(72,128,null,0)>0,"failure test start; phase="+rec.snapshot().phase+" reason="+rec.snapshot().reason+" evidence="+rec.startEvidence());
       check(!rec.draw(72,128,(w,h,dt)->{throw new IOException("synthetic render failure");}),"failure draw rejected");
       check(!rec.rendering()&&rec.snapshot().phase==FlightRecorderState.Phase.FAILED,"failure releases resources");
     }

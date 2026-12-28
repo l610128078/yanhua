@@ -62,6 +62,9 @@ final class FlightTextureCopy {
     if(!arraysIdle(corner,uv))return false; // Do not disturb enabled borrowed arrays.
     // Contract: owning context with idle arrays; no arbitrary disabled attribute descriptor restoration.
     int prevFbo=value(GL_FRAMEBUFFER_BINDING),prevProgram=value(GL_CURRENT_PROGRAM),prevActive=value(GL_ACTIVE_TEXTURE);
+    // GL defers deletion of the current program. Switching away can finalize that
+    // deletion; a subsequent restore would be invalid. Skip before any state mutation.
+    if(prevProgram!=0){int[] deleted={0};glGetProgramiv(prevProgram,GL_DELETE_STATUS,deleted,0);check();if(deleted[0]!=0)return false;}
     int prevBuffer=value(GL_ARRAY_BUFFER_BINDING),position=v.position();int[] viewport=new int[4];glGetIntegerv(GL_VIEWPORT,viewport,0);
     float[] clear=new float[4];glGetFloatv(GL_COLOR_CLEAR_VALUE,clear,0);
     boolean[] mask=new boolean[4];glGetBooleanv(GL_COLOR_WRITEMASK,mask,0);

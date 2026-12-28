@@ -701,7 +701,13 @@ final class FlightRecorder {
         glBindFramebuffer(GL_FRAMEBUFFER,0);
         if(framebuffer!=0)glDeleteFramebuffers(1,new int[]{framebuffer},0);
         if(texture!=0)glDeleteTextures(1,new int[]{texture},0);
-        if(program!=0)glDeleteProgram(program);
+        if(program!=0){
+          // Release only our own current program before deleting it. A deletion-pending
+          // current program cannot be restored after a later warm draw switches away.
+          int[] current={0};glGetIntegerv(GL_CURRENT_PROGRAM,current,0);
+          if(current[0]==program)glUseProgram(0);
+          glDeleteProgram(program);
+        }
       }
       if(record!=null&&!record.equals(EGL14.EGL_NO_SURFACE)){
         if(record.equals(EGL14.eglGetCurrentSurface(EGL14.EGL_DRAW))||
