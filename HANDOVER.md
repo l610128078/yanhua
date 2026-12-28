@@ -1,6 +1,14 @@
 # 天幕烟花 Android 开发交接
 
-## 最新发布 · v1.14.0（2026-12-28）
+## 最新发布 · v1.14.2（2026-12-28）
+
+- 正式 [Release v1.14.2](https://github.com/l610128078/yanhua/releases/tag/v1.14.2)，包名 `cn.sky.bloom`、versionCode 35、Android 10+，APK 3,344,208 字节、SHA256 `c45d960f474a460324ff70c8e5205270329e15d3e3d291b4a253114a4f7fbf36`。原发布证书 SHA256 `45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211`，签名、包名、递增版本均校验，可覆盖旧正式版。备份仍由用户私下保存，不提交密钥或口令。
+- 含 1.14.1 启动提醒（PR #53/#54；两轮 Android 隔离 7/7）；新混合方案 PR [#55](https://github.com/l610128078/yanhua/pull/55) 合入 9d8816e86595fa5762a7a4c86e020e7ad705996f，与真实 CI 的 tree e4235f2caa6b5bfeedb2794725ac16c7a57527d9 一致。74 个正式构建输入全部与远端 Git blob 匹配。独立 38 组回归、SDK 正式构建、原签名成功；Android CI [52215872152](https://github.com/l610128078/yanhua/actions/runs/52215872152) 及两轮 AOSP 启动与作品库实操 [52215866133](https://github.com/l610128078/yanhua/actions/runs/52215866133)、[52215872212](https://github.com/l610128078/yanhua/actions/runs/52215872212) 成功，包含七项启动检查与真实 UI 迁移/追加文字图片/停用/恢复/重开。空间回归覆盖 8 个方位、4 个景深区间、591 个自定义与 2364 个普通发射槽、城市混合，固定种子峰值 27261 绘制点（非真机 FPS）。
+- 发布 PR #56 合入 tag 193682f9323ddb763664c3de558539b4bec5a863，CI [52216478385](https://github.com/l610128078/yanhua/actions/runs/52216478385)、发布作业 [52216769145](https://github.com/l610128078/yanhua/actions/runs/52216769145) 均成功。官方 Release、jsDelivr cdn / Fastly / Gcore 实际下载字节均与签名 APK 一致，更新签名清单独立激活。云端网络验证不等于中国大陆真机测试。
+- 作品库 24 个独立文字/图片，旧版两份作品自动兼容；ArtMix 约 20% 常规空中槽和约 1/36 城市小花槽（随机位置、无额外事件），沿用世界坐标和原规格，远距离有界 LOD；缤纷主色随机，图片保留原色，单色统一着色。实际相册图片选择、摄像、录像、真机低配性能和覆盖安装体验仍需用户验证。
+
+
+## 上一正式发布 · v1.14.0（2026-12-28）
 
 - 当前正式 APK：[GitHub Release](https://github.com/l610128078/yanhua/releases/tag/v1.14.0)，Android 10+，`cn.sky.bloom` versionCode 33、3,340,112 字节，SHA256 `d065f9109076e9ecccd773ea20435322f81df90d1e25de0718f3fb31030653a9`。正式版可用原签名覆盖升级 1.12.4；不建议卸载。原发布证书 SHA256 `45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211` 保持不变。私有密钥和密码保留原用户备份，不上 GitHub。
 - 源码合入：PR [#49](https://github.com/l610128078/yanhua/pull/49) 原声与前景遮挡、[#50](https://github.com/l610128078/yanhua/pull/50) 文字与图片烟花；合并 6f5c0bf19e3f74b4bf2e2133198db8913a511dc9（tree 4cc6fdb6aeaa24c878bcb9b0ab6dc82b98cdce17）；发布 tag e10aa3f3f096c6e8866570c426611189cac3b3ac，PR #51 完整 CI [52210810877](https://github.com/l610128078/yanhua/actions/runs/52210810877) 与发布任务 [52211038754](https://github.com/l610128078/yanhua/actions/runs/52211038754) 成功。独立实跑 36 组 `scripts/check.sh`、Android SDK 35 正式构建及原证书、包名、版本核验成功。官方 Release 与 jsDelivr cdn、Fastly、Gcore 三节点实际下载的 APK 字节完全相同；云端网络验证，非大陆真机实测。更新清单以已签名 v1.14.0 为准。
