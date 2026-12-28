@@ -194,16 +194,17 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     return a;
   }
   private void gridAlignment(Options o){
-    runOnMainSync(()->{
+    AtomicReference<Throwable> failure=new AtomicReference<>();
+    runOnMainSync(()->{try{
       ArtCollection fixture=new ArtCollection();
       fixture.add("新年快乐",syntheticArt(false));
       fixture.add("一份更长的测试文字烟花",syntheticArt(false));
       fixture.main(0,true);
       for(int width:new int[]{320,600}){
         int cols=ScreenLayout.flowerColumns(width);
-        android.widget.LinearLayout row=o.editor.tileRow();
+        ArtEditor.TileRow row=o.editor.tileRow();
         ArtEditor.Tile a=o.editor.new Tile(0,fixture.entries.get(0)),b=o.editor.new Tile(1,fixture.entries.get(1));
-        row.addView(a.view,o.editor.tileParams());row.addView(b.view,o.editor.tileParams());
+        row.addTile(a);row.addTile(b);
         for(int j=2;j<cols;j++)row.addView(new View(o),o.editor.tileParams());
         a.paint(fixture);b.paint(fixture);
         // Test the real layout classes at two row widths and 1.5x text size.
@@ -228,7 +229,8 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
           }
         }
       }
-    });
+    }catch(Throwable error){failure.set(error);}});
+    if(failure.get()!=null)throw new AssertionError("Grid alignment",failure.get());
   }
   private void artLibrary() throws Exception {
     android.content.SharedPreferences p=app.getSharedPreferences("sparkArt",0);

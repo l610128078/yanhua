@@ -129,11 +129,40 @@ final class ArtEditor {
     dialog.setContentView(root);dialog.setOnDismissListener(d->{if(libraryDialog==dialog){libraryDialog=null;libraryTiles.clear();groupActions.clear();libraryScroll=null;libraryList=null;libraryTitle=null;resume=null;}});
     dialog.show();if(dialog.getWindow()!=null)dialog.getWindow().setLayout(-1,-1);root.requestApplyInsets();refreshLibrary(collection(prefs));
   }
-  // Let the row take the height of its tallest tile and distribute the
-  // extra space to the status area, so every settings button shares a baseline.
-  LinearLayout tileRow(){LinearLayout row=new LinearLayout(host);row.setBaselineAligned(false);return row;}
+  // Measure each cell at its actual column width before aligning each field
+  // to the tallest natural height in that row. No fixed pixel or font assumption.
+  final class TileRow extends LinearLayout {
+    final ArrayList<Tile> cells=new ArrayList<>();
+    TileRow(){super(ArtEditor.this.host);setBaselineAligned(false);}
+    void addTile(Tile tile){cells.add(tile);addView(tile.view,tileParams());}
+    @Override protected void onMeasure(int widthSpec,int heightSpec){
+      for(Tile cell:cells){
+        for(TextView field:new TextView[]{cell.title,cell.detail,cell.settings}){
+          field.getLayoutParams().height=ViewGroup.LayoutParams.WRAP_CONTENT;
+          field.forceLayout();
+        }
+        cell.view.forceLayout();
+      }
+      super.onMeasure(widthSpec,heightSpec);
+      int titleHeight=0,detailHeight=0,settingsHeight=0;
+      for(Tile cell:cells){
+        titleHeight=Math.max(titleHeight,cell.title.getMeasuredHeight());
+        detailHeight=Math.max(detailHeight,cell.detail.getMeasuredHeight());
+        settingsHeight=Math.max(settingsHeight,cell.settings.getMeasuredHeight());
+      }
+      for(Tile cell:cells){
+        cell.title.getLayoutParams().height=titleHeight;
+        cell.detail.getLayoutParams().height=detailHeight;
+        cell.settings.getLayoutParams().height=settingsHeight;
+        cell.title.forceLayout();cell.detail.forceLayout();cell.settings.forceLayout();
+        cell.view.forceLayout();
+      }
+      super.onMeasure(widthSpec,heightSpec);
+    }
+  }
+  TileRow tileRow(){return new TileRow();}
   LinearLayout.LayoutParams tileParams(){
-    LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.MATCH_PARENT,1);
+    LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1);
     p.setMargins(dp(3),dp(3),dp(3),dp(3));return p;
   }
   void refreshLibrary(ArtCollection c){
@@ -153,10 +182,10 @@ final class ArtEditor {
         TextView heading=host.row((images?"图片":"文字")+"烟花 · "+indices.size()+" 个",16,0xffa7bbdf);heading.setPadding(dp(6),dp(10),0,dp(10));line.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
         TextView group=button("整组选取",0xffffce92,()->toggleGroup(images));group.setTag(images);line.addView(group);groupActions.add(group);libraryList.addView(line);
         for(int row=0;row<indices.size();row+=cols){
-          LinearLayout tiles=tileRow();
+          TileRow tiles=tileRow();
           for(int j=0;j<cols;j++){
             LinearLayout.LayoutParams p=tileParams();
-            if(row+j<indices.size()){int index=indices.get(row+j);Tile tile=new Tile(index,c.entries.get(index));libraryTiles.add(tile);tiles.addView(tile.view,p);}
+            if(row+j<indices.size()){int index=indices.get(row+j);Tile tile=new Tile(index,c.entries.get(index));libraryTiles.add(tile);tiles.addTile(tile);}
             else tiles.addView(new View(host),p);
           }libraryList.addView(tiles);
         }
@@ -181,8 +210,8 @@ final class ArtEditor {
       index=i;label=item.label;art=item.art;view=new LinearLayout(host);view.setOrientation(1);view.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);view.setPadding(dp(4),dp(4),dp(4),dp(4));view.setFocusable(true);
       view.setOnClickListener(v->toggle(index));view.setOnLongClickListener(v->{viewWork(index);return true;});
       view.addView(new Glyph(art),new LinearLayout.LayoutParams(-1,dp(88)));
-      title=host.row("",13,-1);title.setGravity(Gravity.CENTER);title.setLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);title.setPadding(dp(2),dp(5),dp(2),0);title.setMinHeight(dp(34));view.addView(title,new LinearLayout.LayoutParams(-1,-2));
-      detail=host.row("",12,0xffc5cde2);detail.setGravity(Gravity.CENTER);detail.setPadding(0,dp(2),0,dp(3));view.addView(detail,new LinearLayout.LayoutParams(-1,-2,1));
+      title=host.row("",13,-1);title.setGravity(Gravity.CENTER);title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);title.setPadding(dp(2),dp(5),dp(2),0);title.setMinHeight(dp(34));view.addView(title,new LinearLayout.LayoutParams(-1,-2));
+      detail=host.row("",12,0xffc5cde2);detail.setGravity(Gravity.CENTER);detail.setPadding(0,dp(2),0,dp(3));view.addView(detail,new LinearLayout.LayoutParams(-1,-2));
       settings=button("设置",0xffffce92,()->work(index));settings.setContentDescription("设置作品 "+label.replace('\n',' '));ArtPanel.style(host,settings,false);view.addView(settings,new LinearLayout.LayoutParams(-1,-2));
       title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);detail.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
