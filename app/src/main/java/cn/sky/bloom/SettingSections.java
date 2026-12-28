@@ -15,7 +15,7 @@ final class SettingSections {
     "花型、独放或混放、规格、颜色与长尾"
   };
   static final int[][] KEYS={
-    {40,20,0,21,4,1,3},
+    {ArtDistance.MODE,40,20,0,21,4,1,3},
     {11,2,13,14,15,38,39,5,48,49,50,51,52,53,12,7,18},
     {41,42,43,44,32,33,34,35},
     {22,25,26,27,28,29,30,31,8,9,10,36,37},
@@ -25,6 +25,7 @@ final class SettingSections {
   };
   static boolean hasPage(int page){return page>=0&&page<TITLES.length;}
   static boolean visible(int j,int[] a){
+    if(j==ArtDistance.MODE)return true;
     if(j==GiantShow.KEY)return true;
     if(j==GiantShow.LAYOUT)return Integer.bitCount(GiantShow.pool(a))>1;
     if(j==GiantShow.GAP)return GiantShow.active(a)&&GiantShow.mode(a)>=4;

@@ -264,6 +264,7 @@ class Show {
   }
   // Separate random streams preserve stock timing, even when works are added.
   final Random artRandom=new Random(),cityArtRandom=new Random();
+  final Random artRangeRandom=new Random(),cityArtRangeRandom=new Random(),artExtraRandom=new Random(),cityArtExtraRandom=new Random();
   final ArtMix artMix=new ArtMix(artRandom,5),cityArtMix=new ArtMix(cityArtRandom,36);
   boolean mixing;
   SparkArt previewDesign; // only the isolated editor preview, never the live show
@@ -309,6 +310,9 @@ class Show {
       this(start,side,level,bearing,range,scale,fixed,art,false);
     }
     Shell(float start,float side,float level,double bearing,float range,float scale,int fixed,SparkArt art,boolean persistent){
+      this(start,side,level,bearing,range,scale,fixed,art,persistent,Float.NaN);
+    }
+    Shell(float start,float side,float level,double bearing,float range,float scale,int fixed,SparkArt art,boolean persistent,float target){
       this.persistent=persistent;
       design=art!=null?art:mixing?artMix.next(designs):null;
       this.scale = scale;
@@ -340,6 +344,18 @@ class Show {
       y = basis[3] * side + basis[0] * range;
       groundZ=Observation.relativeGround(opt,launchX(-delay),launchY(-delay),heading);
       z=level==0 && side==0 && scale==1 ? mainRise(opt) : groundZ+Math.max(5,height+level+1.5f);
+      float legacyDistance=Math.max(1,(float)Math.sqrt(x*x+y*y+z*z));
+      if(design!=null&&previewDesign!=design){
+        if(!Float.isFinite(target))target=ArtDistance.choose(opt,artRangeRandom);
+        double angle=persistent?ArtDistance.mainAngle(opt,design,heading,x,y):ArtDistance.angle(opt,design,heading,artRangeRandom);
+        if(Float.isFinite(target)||Double.isFinite(angle)){
+          ArtDistance.Position pos=ArtDistance.place(opt,heading,x,y,z,target,angle);
+          x=pos.x;y=pos.y;z=pos.z;
+          double facing=Math.hypot(x,y)<.01?bearing:Math.atan2(x,y);
+          basis=upright(facing,Math.atan2(z,Math.hypot(x,y)));
+          groundZ=Observation.relativeGround(opt,launchX(-delay),launchY(-delay),heading);
+        }
+      }
       distance = Math.max(1,(float)Math.sqrt(x*x+y*y+z*z));
       angularMargin=(float)Math.asin(Math.min(.98f,(radius*1.18f+24)/distance));
       n = type == 5 ? 312 : type == 3 ? 324 : type == 2 ? 440 : 608;
@@ -348,10 +364,15 @@ class Show {
         n = type == 3 ? 324 : Math.max(100, (int) (n * scale * Math.min(1, 620 / distance)));
       if(density>=4&&scale<.6f&&distance<700)n=Math.max(75,(int)(n*(density==5?.85f:.92f)));
       n = number(type, n);
+      int legacyCount=0;
       if(design!=null){
         n=previewDesign==design?design.rgb.length:ArtMix.pointCount(design,quality,distance,scale);
         life=design.seconds;
-        if(persistent)n=Math.min(n,quality==Quality.LOW?320:quality==Quality.HIGH?1000:650);
+        legacyCount=previewDesign==design?design.rgb.length:ArtMix.pointCount(design,quality,legacyDistance,scale);
+        if(persistent){
+          int cap=quality==Quality.LOW?320:quality==Quality.HIGH?1000:650;
+          n=Math.min(n,cap);legacyCount=Math.min(legacyCount,cap);
+        }
         double facing=Math.hypot(x,y)<.01?bearing:Math.atan2(x,y);
         basis=upright(facing,Math.atan2(z,Math.hypot(x,y)));
       }
@@ -360,11 +381,12 @@ class Show {
       float[] vector = new float[3];
       float tilt = rand() * 3;
       for (int i = 0; i < n; i++) {
-        double a = rand() * 6.283185;
-        float h = rand() * 2 - 1, r = (float) Math.sqrt(1 - h * h);
+        Random rng=design!=null&&i>=legacyCount?artExtraRandom:random;
+        double a = rng.nextFloat() * 6.283185;
+        float h = rng.nextFloat() * 2 - 1, r = (float) Math.sqrt(1 - h * h);
         float u = (float) Math.cos(a) * r, v = (float) Math.sin(a) * r, w = h;
         if (type == 3) {
-          a = (i + rand() * .28) * Math.PI / 81;
+          a = (i + rng.nextFloat() * .28) * Math.PI / 81;
           u = (float) Math.cos(a);
           v = (float) Math.sin(a) * (i < 162 ? .43f : .93f);
           w = (float) Math.sin(a) * (i < 162 ? .9f : -.36f);
@@ -373,24 +395,24 @@ class Show {
           v = q * (float) Math.sin(tilt) + v * (float) Math.cos(tilt);
         }
         if (type == 5) {
-          a = i % 13 * 6.283 / 13 + rand() * .11 + tilt;
+          a = i % 13 * 6.283 / 13 + rng.nextFloat() * .11 + tilt;
           u = (float) Math.cos(a);
           v = (float) Math.sin(a) + .32f;
-          w = rand() * .15f;
+          w = rng.nextFloat() * .15f;
         }
         float speed =
             radius
-                * (type == 3 ? .98f + rand() * .02f : .88f + rand() * .12f)
+                * (type == 3 ? .98f + rng.nextFloat() * .02f : .88f + rng.nextFloat() * .12f)
                 * (i % 6 == 0 && type != 3 ? .51f : 1);
         if (type >= 6) {
           vector[0] = u;
           vector[1] = v;
           vector[2] = w;
-          if(design==null)shape(type, i, n, vector, rand(), tilt);
+          if(design==null)shape(type, i, n, vector, rng.nextFloat(), tilt);
           else{
             int source=ArtMix.sourceIndex(design,i,n);
             vector[0]=design.x[source]*(opt[10]==1?-1:1);
-            vector[1]=design.y[source];vector[2]=.012f*(rand()-.5f);
+            vector[1]=design.y[source];vector[2]=.012f*(rng.nextFloat()-.5f);
           }
           if (child != null) {
             float length =
@@ -420,10 +442,12 @@ class Show {
         for (int k = 0; k < 3; k++)
           star[j + k] = speed * (basis[k * 3] * u + basis[k * 3 + 1] * v + basis[k * 3 + 2] * w);
         star[j + 3] =
-            life * ((type >= 34 || split(type)) ? .78f + rand() * .35f : .56f + rand() * .65f);
-        if(design!=null)star[j+3]=life*(.96f+.08f*rand());
-        star[j + 4] = rand();
+            life * ((type >= 34 || split(type)) ? .78f + rng.nextFloat() * .35f : .56f + rng.nextFloat() * .65f);
+        if(design!=null)star[j+3]=life*(.96f+.08f*rng.nextFloat());
+        star[j + 4] = rng.nextFloat();
       }
+      // Keep the ordinary sequence stable when a custom work has a different LOD.
+      if(design!=null)for(int i=n;i<legacyCount;i++)for(int j=0;j<7;j++)rand();
     }
 
     int sparkColor(int i){

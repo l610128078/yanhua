@@ -82,21 +82,31 @@ final class CityLayer {
     float emphasis;
 
     Burst(Site site,float when) {
-      start = when; sector = site.sector;visibleAscent=show.showAscent(fired+1);
+      start = when;visibleAscent=show.showAscent(fired+1);
       double bearing = site.bearing + (rand() - .5) * .038;
-      range = Math.min(bound * .99f, Observation.range(show.opt,site.range * (.91f + .13f * rand())));
-      x = (float)Math.sin(bearing) * range;
-      y = (float)Math.cos(bearing) * range;
+      float originalRange=Math.min(bound * .99f, Observation.range(show.opt,site.range * (.91f + .13f * rand())));
+      float ox=(float)Math.sin(bearing)*originalRange,oy=(float)Math.cos(bearing)*originalRange;
       float altitude=site.elevation+(rand()-.5f)*Math.min(30f,bound*.035f)+1.5f;
-      z=(show.opt.length>Observation.KEY?Math.max(4f,altitude):altitude)+Observation.relativeGround(show.opt,x,y,show.heading);
+      float oz=(show.opt.length>Observation.KEY?Math.max(4f,altitude):altitude)+Observation.relativeGround(show.opt,ox,oy,show.heading);
+      float legacyDistance=(float)Math.sqrt(ox*ox+oy*oy+oz*oz);
+      float pick=rand();
+      design=show.cityArtMix.next(show.designs);
+      double angle=design==null?Double.NaN:ArtDistance.angle(show.opt,design,show.heading,show.cityArtRangeRandom);
+      float target=design==null?Float.NaN:ArtDistance.choose(show.opt,show.cityArtRangeRandom);
+      if(Float.isFinite(target)||Double.isFinite(angle)){
+        ArtDistance.Position pos=ArtDistance.place(show.opt,show.heading,ox,oy,oz,target,angle);
+        x=pos.x;y=pos.y;z=pos.z;range=(float)Math.hypot(x,y);
+        if(range>.001f)bearing=Math.atan2(x,y);
+        double delta=(bearing-show.heading)%(Math.PI*2);
+        if(delta<0)delta+=Math.PI*2;
+        sector=Math.min(SECTORS-1,(int)(delta*SECTORS/(Math.PI*2)));
+      }else{x=ox;y=oy;z=oz;range=originalRange;sector=site.sector;}
       distance = (float)Math.sqrt(x*x+y*y+z*z);
       // Virtual animation only: a district burst owns its moving precursor.
       // Preserve the legacy below-horizon accents without anchoring light at the burst.
       groundZ=Math.min(z-4,Observation.relativeGround(show.opt,x,y,show.heading));
       ascent=Math.min(2.9f,1.05f+1.55f*(z-groundZ)/450f);
       time=start+ascent;
-      float pick = rand();
-      design=show.cityArtMix.next(show.designs);
       kind = design!=null?1:pick < .18f ? 0 : pick < .68f ? 1 : pick < .88f ? 2 : 3;
       radius = site.size * (.62f + .76f * rand()) * (kind == 0 ? .48f : 1)
           * (design==null?1:design.sizeFactor());
@@ -112,6 +122,7 @@ final class CityLayer {
       // shape LOD, and do not overpower the close-view particle budget.
       int artCap=distance>1600?24:distance>900?36:show.quality==Quality.LOW?36:64;
       n=design==null?regular:Math.min(design.rgb.length,artCap);
+      int legacyCount=design==null?0:Math.min(design.rgb.length,legacyDistance>1600?24:legacyDistance>900?36:show.quality==Quality.LOW?36:64);
       hazeSource = kind != 0 && rand() < .13f;
       audible = rand() < (distance > bound*.55f ? .065f : .09f)/((factor<=1)?1:(float)Math.sqrt(factor));
       float expiry=life;
@@ -125,10 +136,11 @@ final class CityLayer {
       stars = new float[n*5];
       float[] basis=design==null?null:Show.upright(bearing,Math.atan2(z,range));
       for (int j=0;j<n;j++) {
-        float h=rand()*2-1;
-        double theta=rand()*Math.PI*2;
+        Random rng=design!=null&&j>=legacyCount?show.cityArtExtraRandom:random;
+        float h=rng.nextFloat()*2-1;
+        double theta=rng.nextFloat()*Math.PI*2;
         float r=(float)Math.sqrt(Math.max(0,1-h*h));
-        float scale=.50f+.50f*rand();
+        float scale=.50f+.50f*rng.nextFloat();
         int i=j*5;
         stars[i]=(float)Math.cos(theta)*r*scale;
         stars[i+1]=(float)Math.sin(theta)*r*scale;
@@ -138,9 +150,10 @@ final class CityLayer {
           float u=design.x[src]*(show.opt[10]==1?-1:1),v=design.y[src];
           for(int k=0;k<3;k++)stars[i+k]=basis[k*3]*u+basis[k*3+1]*v;
         }
-        stars[i+3]=design==null?.55f+.45f*rand():.86f+.14f*rand();
-        stars[i+4]=rand();
+        stars[i+3]=design==null?.55f+.45f*rng.nextFloat():.86f+.14f*rng.nextFloat();
+        stars[i+4]=rng.nextFloat();
       }
+      if(design!=null)for(int i=n;i<legacyCount;i++)for(int j=0;j<5;j++)rand();
     }
     float age(float now) { return now-time; }
     boolean rising(float now){return now>=start&&now<time;}

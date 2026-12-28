@@ -5,13 +5,14 @@ src=app/src/main/java/cn/sky/bloom
 mkdir -p out/check
 compiler=(javac)
 if [[ -n "${ECJ_JAR:-}" ]]; then compiler=(java -jar "$ECJ_JAR" -17 -proc:none); fi
-"${compiler[@]}" -encoding UTF-8 -d out/check "$src"/{NewYear,GiantShow,Framing,LaunchNotice,ReleaseHistory,Subject,SparkArt,ArtCollection,ArtMix,ArtHold,MainArt,FieldAudio,GroundPlane,Foreground,Opening,Show,Flowers,Release,Mix,Presets,MicMix,Realism,FlowerInfo,Density,FlowerAudio,SettingHelp,UpdateNetwork,CityLayer,IntensityPreset,ViewControl,ScreenLayout,Quality,AudioTiming,Observation,GroundEffects,NearLayer,GroundShow,HorizonMask,SettingSections}.java tests/*.java
+"${compiler[@]}" -encoding UTF-8 -d out/check "$src"/{NewYear,GiantShow,Framing,LaunchNotice,ReleaseHistory,Subject,ArtDistance,SparkArt,ArtCollection,ArtMix,ArtHold,MainArt,FieldAudio,GroundPlane,Foreground,Opening,Show,Flowers,Release,Mix,Presets,MicMix,Realism,FlowerInfo,Density,FlowerAudio,SettingHelp,UpdateNetwork,CityLayer,IntensityPreset,ViewControl,ScreenLayout,Quality,AudioTiming,Observation,GroundEffects,NearLayer,GroundShow,HorizonMask,SettingSections}.java tests/*.java
 java -cp out/check cn.sky.bloom.RealityCheck
 java -cp out/check cn.sky.bloom.ForegroundCheck
 java -cp out/check cn.sky.bloom.SparkArtCheck
 java -cp out/check cn.sky.bloom.SubjectCheck
 java -cp out/check cn.sky.bloom.ReleaseHistoryCheck
 java -cp out/check cn.sky.bloom.ArtMixCheck
+java -cp out/check cn.sky.bloom.ArtDistanceCheck
 java -cp out/check cn.sky.bloom.ArtHoldCheck
 java -cp out/check cn.sky.bloom.MainArtCheck
 java -cp out/check cn.sky.bloom.FramingCheck

@@ -268,8 +268,8 @@ final class ArtEditor {
       view.setSelected(chosen);view.setBackground(host.bg(chosen?0xffffcb88:0xff141c2c,dp(10)));
       title.setText((chosen?"✓ ":"")+e.label.replace('\n',' '));title.setTextColor(chosen?0xff171729:0xfff1f4fe);
       String state=e.main?(e.art.color?"主图案":"主文字"):"";
-      detail.setText((e.enabled?e.seconds+" 秒":"未混放")+(state.isEmpty()?"":" · "+state+"常驻")+(c.enabled?"":" · 暂停"));detail.setTextColor(chosen?0xff453221:0xffbfcce7);
-      view.setContentDescription(e.label.replace('\n',' ')+"，"+(chosen?"已选":"未选")+(c.enabled?"":"，全局暂停")+"，"+e.seconds+"秒"+(state.isEmpty()?"":"，"+state)+"，短按选择，长按预览");
+      detail.setText((e.enabled?e.seconds+" 秒":"未混放")+(state.isEmpty()?"":" · "+state+"常驻")+(e.azimuth==ArtDistance.INHERIT?"":" · "+ArtDistance.directions[e.azimuth])+(c.enabled?"":" · 暂停"));detail.setTextColor(chosen?0xff453221:0xffbfcce7);
+      view.setContentDescription(e.label.replace('\n',' ')+"，"+(chosen?"已选":"未选")+(c.enabled?"":"，全局暂停")+"，"+e.seconds+"秒"+(state.isEmpty()?"":"，"+state)+"，"+ArtDistance.directions[e.azimuth]+"，短按选择，长按预览");
       // Fixed-height fields can change text without invalidating the parent.
       // Every paint is caused by a library edit, so request this row reflow.
       view.requestLayout();
@@ -318,6 +318,7 @@ final class ArtEditor {
     p.add(duration);
     TextView[] times=new TextView[8];
     TextView main=p.action("",false,()->{});
+    TextView[] azimuth=new TextView[ArtDistance.directions.length];
     Runnable render=()->{
       ArtCollection c=collection(prefs);
       if(index>=c.entries.size()){p.dismiss();return;}
@@ -327,6 +328,7 @@ final class ArtEditor {
       duration.setText("混放显示时长 · "+e.seconds+" 秒");
       main.setText(e.main?"取消"+type:"设为"+type+"（持续显示）");
       for(int i=0;i<times.length;i++)ArtPanel.style(host,times[i],i+3==e.seconds);
+      for(int i=0;i<azimuth.length;i++)ArtPanel.style(host,azimuth[i],i==e.azimuth);
     };
     mix.setOnClickListener(v->{toggle(index);render.run();});
     int cols=host.getResources().getConfiguration().fontScale>1.4f?2:4;
@@ -348,6 +350,22 @@ final class ArtEditor {
     });
     p.add(main);
     p.note(type+"在原地持续闪烁，不受混放时长限制。每类仅保留一个，选择后替换同类主作品。");
+    p.add(p.label("燃放方位",14,ArtPanel.MUTED));
+    LinearLayout directions=new LinearLayout(host);
+    boolean stack=host.getResources().getConfiguration().fontScale>1.3f;
+    if(!stack)p.add(directions);
+    for(int i=0;i<azimuth.length;i++){
+      final int position=i;
+      azimuth[i]=p.action(ArtDistance.directions[i],false,()->{
+        ArtCollection c=collection(prefs);
+        if(index<c.entries.size()){c.azimuth(index,position);if(save(c))render.run();}
+      });
+      if(stack)p.add(azimuth[i]);else{
+        LinearLayout.LayoutParams dp=new LinearLayout.LayoutParams(0,-1,1);
+        if(i>0)dp.leftMargin=host.dp(4);directions.addView(azimuth[i],dp);
+      }
+    }
+    p.note("仅影响此作品。不环绕时沿用整体的前方范围；整体环绕时改为前方半环。主作品第一次优先安排在适合观看的位置。");
     p.danger("删除此作品",()->confirm("删除作品","删除「"+item.label.replace('\n',' ')+"」后无法恢复。","删除",()->{
       ArtCollection c=collection(prefs);
       if(index<c.entries.size()){

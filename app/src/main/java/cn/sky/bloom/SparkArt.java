@@ -8,16 +8,20 @@ final class SparkArt {
   final float[] x,y;
   final int[] rgb;
   final boolean color;
-  final int seconds;
+  final int seconds,azimuth;
   SparkArt(int size,boolean color){
-    x=new float[size];y=new float[size];rgb=new int[size];this.color=color;seconds=5;
+    x=new float[size];y=new float[size];rgb=new int[size];this.color=color;seconds=5;azimuth=ArtDistance.INHERIT;
   }
-  private SparkArt(SparkArt source,int seconds){
-    x=source.x;y=source.y;rgb=source.rgb;color=source.color;this.seconds=seconds;
+  private SparkArt(SparkArt source,int seconds,int azimuth){
+    x=source.x;y=source.y;rgb=source.rgb;color=source.color;this.seconds=seconds;this.azimuth=azimuth;
   }
   SparkArt withDuration(int value){
     int duration=Math.max(3,Math.min(10,value));
-    return duration==seconds?this:new SparkArt(this,duration);
+    return duration==seconds?this:new SparkArt(this,duration,azimuth);
+  }
+  SparkArt withAzimuth(int value){
+    if(value<0||value>ArtDistance.FRONT)throw new IllegalArgumentException("invalid azimuth");
+    return value==azimuth?this:new SparkArt(this,seconds,value);
   }
   static String lines(String raw){
     String s=raw.trim().replace("\r","");

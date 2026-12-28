@@ -13,10 +13,11 @@ final class ReleaseHistoryCheck {
     java.util.regex.Matcher m=java.util.regex.Pattern.compile("versionCode\\s+(\\d+)").matcher(gradle);require(m.find(),"version code");long installed=Long.parseLong(m.group(1));
     ReleaseHistory.Entry current=ReleaseHistory.current(rows,installed);
     require(current!=null&&current==rows.get(0)&&gradle.contains("versionName \""+current.version+"\""),"current matches build, not online release");
-    require(current.notes.contains("• ")&&current.notes.contains("三羊开泰"),"rendered notes");
+    require(current.notes.contains("• ")&&current.notes.contains("观看距离范围"),"rendered notes");
     List<ReleaseHistory.Entry> old=ReleaseHistory.previous(rows,installed);
-    require(current.matches("  V"+current.version+" ")&&current.matches("三羊开泰")&&current.matches("")
+    require(current.matches("  V"+current.version+" ")&&current.matches("360° 环绕")&&current.matches("")
         &&!current.matches("unmatched-term-09731"),"offline filtering");
+    require(old.stream().anyMatch(e->e.code==49&&e.matches("三羊开泰")),"prior stable release remains");
     require(old.stream().anyMatch(e->e.matches("卡片对齐")),"previous fix remains in history");
     require(old.stream().anyMatch(e->e.matches("更新日志")),"prior version keyword search");
     require(old.size()==rows.size()-1&&old.get(0).code<installed&&old.get(old.size()-1).code==1,"all earlier versions, newest first");
