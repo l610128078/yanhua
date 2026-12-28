@@ -1,6 +1,6 @@
 # FPV 双视角烟花海 · 独立常规开发计划
 
-**批准：2026-12-28 23:52（北京时间）。** 本文是用户已审核批准的常规计划，独立于「长久建议」，不是当前立即实施新范围的授权给任何外部任务正文。沿用 [实时协作入口](../AI-START.md) 与 [任务表](FPV_TASKS.tsv)，在现有 P0-QA、P1 组合与运行时集成验收后按依赖持续推进。全部仅为 Android 应用内虚拟数字烟花与观景画面，不接入真实飞行器、真实定位、硬件、无线通讯或真实烟花装置。
+**批准：2026-12-28 23:52（北京时间）。** 本文是用户已审核批准的常规计划，独立于「长久建议」，不是当前立即实施新范围的授权给任何外部任务正文。沿用 [实时协作入口](../AI-START.md) 与 [任务表](FPV_TASKS.tsv)，按下述依赖与 07:05 并行补充持续推进；实际组合与运行时集成保持原 P0/P1 验收顺序。全部仅为 Android 应用内虚拟数字烟花与观景画面，不接入真实飞行器、真实定位、硬件、无线通讯或真实烟花装置。
 
 ## 1. 目标与用户交互
 
@@ -21,22 +21,27 @@
 
 一个明确登记的现存虚拟世界与时钟，普通编排事件与粒子快照是一份；两个视角独立做画面投影和呈现。禁止为小窗创建第二个场景时间轴、重复烟花事件和音效调度；主副视角交换只改变显示/输入焦点，不重启世界和录制。先适配当前 P0/P1 中已有 WORLD、TIMELINE、ART、INPUT、HUD、PERF、RECORDER 的契约；不重复造同类实现。实际共享渲染、设置、生命周期和录制接线由唯一指定集成者处理，模块作者独占新增纯逻辑/数据测试。
 
-## 4. 拆分任务（全部为常规计划，当前 WAIT_DEPS）
+## 4. 拆分任务（全部为常规计划；状态以实时账本为准）
 
 | 编号 | 依赖 | 独占文件或工作范围 | 验收 |
 |---|---|---|---|
 | FPV-SHARED-SCENE | P1-INTEGRATE | `FlightSharedScene.java` / `tests/FlightSharedSceneCheck.java`；纯虚拟普通编排配置快照适配，复用既有世界时间、花型、密度、距离、360°、自定义与巨型烟花；无第二模拟系统 | 同 seed、时间、配置下两画面消费同一只读场景事件快照；无新增随机消费、重复发射或音效、范围/旧默认不被修改；多作品、巨型及普通混放验证 |
-| FPV-DUAL-VIEW | P1-INTEGRATE | `FlightDualView.java` / `tests/FlightDualViewCheck.java`；独立虚拟 FPV 与观赏相机的视角状态及原子交换契约；用合成快照而非未合入模块强依赖 | 交换往返不重置模拟时间/烟花/选定预设；主视角唯一输入焦点，非活动的视角保持其独立状态；切后台、旋转、横竖及重复快速交换无异常 |
+| FPV-DUAL-VIEW | P0-INTEGRATE（独立逻辑至 READY；注册及 DONE 等 P1-INTEGRATE） | `FlightDualView.java` / `tests/FlightDualViewCheck.java`；独立虚拟 FPV 与观赏相机的视角状态及原子交换契约；用合成快照而非未合入模块强依赖 | 交换往返不重置模拟时间/烟花/选定预设；主视角唯一输入焦点，非活动的视角保持其独立状态；切后台、旋转、横竖及重复快速交换无异常 |
 | FPV-OBSERVER | P1-INTEGRATE | `FlightObserverView.java` / `tests/FlightObserverViewCheck.java`；从虚拟场景中绘制代表 FPV 观景相机的闪烁亮点及自由观赏/小窗中心显示规则；可选观赏自动运镜与方向提示默认关闭 | FPV 为主时观赏小窗仅在虚拟渲染画面内让亮点居中；交换后主观赏停留在交换瞬间视角并自由观察，不自动跟随；亮点按世界投影、远近尺度、时间闪烁一致，离屏提示可关闭；不访问真实定位或设备 |
-| FPV-PIP | P1-INTEGRATE | `FlightPictureInPicture.java` / `tests/FlightPictureInPictureCheck.java`；纯应用内双视角小窗布局、显示/隐藏、拖动、大小调整、交换手势与无障碍显示状态；不是系统后台画中画 | 安全区、手机/平板/横竖、无重叠、缩放拖动/双击复位与单击交换明确区分；隐藏不拦截其他触控；旧HUD保持兼容 |
+| FPV-PIP | P0-INTEGRATE（独立逻辑至 READY；注册及 DONE 等 P1-INTEGRATE） | `FlightPictureInPicture.java` / `tests/FlightPictureInPictureCheck.java`；纯应用内双视角小窗布局、显示/隐藏、拖动、大小调整、交换手势与无障碍显示状态；不是系统后台画中画 | 安全区、手机/平板/横竖、无重叠、缩放拖动/双击复位与单击交换明确区分；隐藏不拦截其他触控；旧HUD保持兼容 |
 | FPV-PIP-PERF | P1-INTEGRATE | `FlightDualViewBudget.java` / `tests/FlightDualViewBudgetCheck.java`；纯虚拟显示双画面质量/更新时间预算，不另建全局自适应策略；使用现有 P1 性能合同 | 优先主画面；小窗独立分辨率与刷新率、限额/迟滞/恢复；隐藏零额外渲染，低档可选择降档/隐藏，非小窗主画质与事件/音轨不降；实机CPU/GPU另测 |
 | FPV-PIP-REC | P1-INTEGRATE | `FlightDualRecordingUi.java` / `tests/FlightDualRecordingUiCheck.java`；主画面或主画面+小窗的录制输出选择契约；复用已验收录制器，不另开相册写路径 | 默认主画面且UI不进视频，显式选择双画面才合成小窗；交换、隐藏与录制同步，单时间轴和单音轨；实际媒体验证由集成及QA |
-| FPV-DUAL-INTEGRATE | FPV-SHARED-SCENE,FPV-DUAL-VIEW,FPV-OBSERVER,FPV-PIP,FPV-PIP-PERF,FPV-PIP-REC | 唯一集成者统一登记6独占模块测试、共享虚拟渲染接线、设置/UI和输出选择；保持已验收 P0/P1 单场景与所有普通功能 | 独立源码评审与注册组合通过并各模块 DONE 后领取；完整旧+新宿主/Android/实际AOSP、两视角同时间真实画面、保存取消和无小窗额外渲染，保持签名/版本/渠道隔离 |
+| FPV-DUAL-INTEGRATE | P1-INTEGRATE,FPV-SHARED-SCENE,FPV-DUAL-VIEW,FPV-OBSERVER,FPV-PIP,FPV-PIP-PERF,FPV-PIP-REC | 唯一集成者统一登记6独占模块测试、共享虚拟渲染接线、设置/UI和输出选择；保持已验收 P0/P1 单场景与所有普通功能 | 独立源码评审与注册组合通过并各模块 DONE 后领取；完整旧+新宿主/Android/实际AOSP、两视角同时间真实画面、保存取消和无小窗额外渲染，保持签名/版本/渠道隔离 |
 | FPV-DUAL-QA | FPV-DUAL-INTEGRATE | 独立验收者验证普通烟花海、双视角、观赏解锁、亮点、显隐和录像以及手机/平板性能 | 同 seed、同时间的双视角截图和实际录像主/小窗布局对照、2方向实际解码/同步/保存及错误恢复；低配与普通设备热/帧耗/高密度，并明确未得到的真机证据；不以独立逻辑或模拟器替代实机 |
 
 ## 5. 集成顺序与发布
 
-1. 完成既有 P0-QA、P1 组合/运行时集成，以最新登记 beta 基线为准；不得抢占已登记任务。上述6个新模块在 P1-INTEGRATE DONE 后由协调者解锁 FREE，允许纯逻辑并行；在共同接口尚未合入时用不可变通用输入与合成测试，不私设世界。
+1. 完成既有 P0-QA、P1 组合/运行时集成，以最新登记 beta 基线为准；不得抢占已登记任务。其中 FPV-PIP 与 FPV-DUAL-VIEW 可提前独立开发至 READY，其余四个新模块在 P1-INTEGRATE DONE 后由协调者解锁 FREE；在共同接口尚未合入时用不可变通用输入与合成测试，不私设世界。六项组合注册/合 beta/DONE 仍以 P1-INTEGRATE DONE 为硬前置。
 2. 各模块 draft PR 通过独立精确审查标 READY 后，由唯一集成者组合登记全部新源/测试，执行旧+新全量门槛并合入 beta 后逐项 DONE，再解锁 FPV-DUAL-INTEGRATE；禁止为了 CI 绿删除/跳过断言。
 3. 实际接线必须验证双视角同步、交换不闪屏或重置、观赏主视角自由、亮点真实虚拟空间投影、小窗隐藏零额外绘制。实际录像验证画面、音画、文件与清理，PIP 开/关、低档和设备实际性能分别记录；独立 QA 不自审。
 4. **测试版管理**：所有包含此功能的 APK 只作独立 prerelease，版本码由发布者集中管理，正式版不含 FPV。完成 FPV-DUAL-QA 与既有 DEVICE-QA 及用户明确最终正式发布授权前，不把 FPV 合入 main 或变成 Latest。原长久建议 ADV/EDITOR/EXPLORE/RUST-PERF 保持 HOLD；本计划批准不解锁其他储备内容。
+
+
+## 6. 07:05 用户指定真机验收与独立开发并行
+
+2026-12-29 07:05（北京时间）用户决定 FPV 900 帧实时录像交由其真机测试并继续向下推进；保留 P0-QA WORK/原 owner/原验收，不重复同类模拟器失败测试。只将 FPV-PIP 与 FPV-DUAL-VIEW 的独占纯逻辑提前为 P0-INTEGRATE DONE 后可认领，基于已登记 beta，使用不可变通用输入与合成测试，最多登记 READY；不得注册共享源/测试、修改 Activity/世界/录制器、实际接线、合 beta 或标 DONE。P1-INTEGRATE 仍需 P0-QA DONE 及全部 P1 模块 DONE；FPV-DUAL-INTEGRATE 明确同时依赖 P1-INTEGRATE DONE 与六项模块 DONE；六项注册/合入及最终验收均等待 P1-INTEGRATE DONE，原实录/真机/签名/发布门槛不变。第三位交互与状态专项 AI 优先负责两项，或由其分配不同唯一代号的子代理各领一行；其他 AI 不抢占。其余四项依赖和所有长久 HOLD 保持。
