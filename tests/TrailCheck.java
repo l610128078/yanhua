@@ -28,14 +28,19 @@ final class TrailCheck {
       Show legacy=render(1,1,q,true),normal=render(1,1,q,false),thick=render(1,4,q,false),longer=render(4,4,q,false);
       require(normal.points.limit()==legacy.points.limit(),"default same count");
       for(int i=0;i<normal.points.limit();i++)require(normal.points.get(i)==legacy.points.get(i),"default same geometry and energy");
-      require(normal.points.limit()==thick.points.limit(),"width must not add particles");
-      int wider=0,heads=0;double energy=0,more=0;
+      require(normal.shells.get(0).n==thick.shells.get(0).n&&normal.maxTrail==thick.maxTrail,"width changed emission budget");
+      int wider=0,heads=0,at=0;double energy=0,more=0;
+      // A brighter/wider tail can make previously clipped faint fragments visible.
+      // All original emitted centers must still occur, in the same order.
       for(int i=0;i<normal.points.limit();i+=8){
-        require(normal.points.get(i)==thick.points.get(i)&&normal.points.get(i+1)==thick.points.get(i+1),"width moved stars");
-        float a=normal.points.get(i+2),b=thick.points.get(i+2);
+        while(at<thick.points.limit()&&(normal.points.get(i)!=thick.points.get(at)||normal.points.get(i+1)!=thick.points.get(at+1)
+            ||Math.signum(normal.points.get(i+2))!=Math.signum(thick.points.get(at+2))))at+=8;
+        require(at<thick.points.limit(),"original visible center missing");
+        float a=normal.points.get(i+2),b=thick.points.get(at+2);
         if(a>0&&b>=a*2.5f)wider++;
         if(a==b)heads++;
-        for(int j=3;j<6;j++){energy+=normal.points.get(i+j);more+=thick.points.get(i+j);}
+        for(int j=3;j<6;j++){energy+=normal.points.get(i+j);more+=thick.points.get(at+j);}
+        at+=8;
       }
       require(wider>20&&heads>20&&more>energy,"tail width and brightness change, heads remain");
       require(longer.tail>normal.tail*2&&longer.points.limit()>0,"long setting active and visible");
