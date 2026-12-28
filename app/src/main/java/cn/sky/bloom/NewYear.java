@@ -111,7 +111,7 @@ final class NewYear {
   void bloom(int id,float time,float x,float y,float radius,int c,boolean willow){
     float age=now-time,life=willow?4.32f:1.58f;
     if(age<-.68f||age>=life)return;
-    if(radius>.15f)cue(time-.68f,x,.25f,FieldAudio.LIFT);
+    if(radius>.15f||id==80)cue(time-.68f,x,.25f,FieldAudio.LIFT);
     if(age<0){
       for(int k=0;k<24;k++){
         float u=sat(1+age/.68f-.012f*k);
@@ -178,7 +178,7 @@ final class NewYear {
       }
     }
     cue(11.08f,.22f,.82f,FieldAudio.LIFT);
-    cue(13.25f,0,.57f,FieldAudio.ROLL);
+    cue(13.56f,-.15f,.75f,FieldAudio.GIANT_ROLL);
     if(now>=11.08f&&now<13.62f){
       float u=(now-11.08f)/2.54f;
       star(.25f-.4f*(float)Math.sqrt(u),-.53f+1.02f*u,0,42,0xff6832,.65f);

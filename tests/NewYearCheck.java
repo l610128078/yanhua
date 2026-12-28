@@ -27,6 +27,17 @@ class NewYearCheck {
       check(m.events.size()==hits+1,"single loop cue");
       check(s.frame(32.3f,Show.upright(.74+Math.PI,0),fx,fy)==0,"world lock");
       check(s.frame(32.3f,pose,fx,fy)>90,"return to view");
+      if(quality==1){
+        int quiet=0;
+        short[] pcm=new short[2048];
+        for(int pos=m.events.get(0).start;pos<32*Mix.RATE;pos+=1024){
+          m.render(pos,1024,pcm);
+          int peakSample=0;
+          for(short sample:pcm)peakSample=Math.max(peakSample,Math.abs((int)sample));
+          quiet=peakSample<55?quiet+1:0;
+          check(quiet<15,"unintended gap at "+pos/(float)Mix.RATE);
+        }
+      }
       System.out.println("NewYear "+quality+"/"+orientation+" peak="+peak+" audio="+hits);
     }
   }
