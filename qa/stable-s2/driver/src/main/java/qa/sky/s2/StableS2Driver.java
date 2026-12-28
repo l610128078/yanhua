@@ -153,6 +153,39 @@ public final class StableS2Driver extends Instrumentation {
     catch(RuntimeException e){write("baseline-media-error.txt",e.toString());}
   }
   private String stamp(long origin){return Long.toString(SystemClock.uptimeMillis()-origin);}
+  private volatile java.lang.ref.WeakReference<Activity> observedMain;
+  @Override public void callActivityOnCreate(Activity a,Bundle b){
+    super.callActivityOnCreate(a,b);if(a.getClass().getName().equals(APP+".Main"))observedMain=new java.lang.ref.WeakReference<Activity>(a);
+  }
+  private static Object own(Object src,String key)throws Exception{return fld(src.getClass(),key).get(src);}
+  private void observation(String key){
+    StringBuilder out=new StringBuilder("observerUptimeMs=").append(SystemClock.uptimeMillis()).append('\n');
+    try{
+      long hz=android.system.Os.sysconf(android.system.OsConstants._SC_CLK_TCK);
+      try(java.io.BufferedReader rd=new java.io.BufferedReader(new java.io.FileReader("/proc/self/stat"))){
+        String s=rd.readLine();String[] a=s.substring(s.lastIndexOf(')')+2).split(" +");
+        out.append("allThisAppCPU clockHz=").append(hz).append(" userTicks=").append(a[11]).append(" sysTicks=").append(a[12]).append('\n');
+      }
+    }catch(Exception e){out.append("appCPU unavailable ").append(e).append('\n');}
+    try{
+      Activity a=observedMain==null?null:observedMain.get();if(a==null){out.append("no observed Main\n");return;}
+      out.append("uiBusy=").append(own(a,"busy")).append(" uiRecording=").append(own(a,"recording"))
+          .append(" calibrating=").append(own(a,"calibrating")).append(" resumed=").append(own(a,"resumed")).append('\n');
+      Object session=own(a,"session"); if(session==null){out.append("no active Session\n");return;}
+      out.append("ready=").append(own(session,"ready")).append(" closed=").append(own(session,"closed"));
+      for(String k:new String[]{"movie","show","demo","opening"})out.append(' ').append(k).append("Present=").append(own(session,k)!=null);
+      int[] opt=(int[])own(session,"settings"); if(opt!=null&&opt.length>44)
+        out.append(" horizonMode=").append(opt[36]).append(" horizonOffset=").append(opt[37])
+           .append(" groundMode/Mask/Range/Size/Pattern=").append(opt[40]).append('/').append(opt[41]).append('/').append(opt[42]).append('/').append(opt[43]).append('/').append(opt[44]);
+      out.append('\n');Object lens=own(session,"lens");
+      if(lens!=null){
+        for(String k:new String[]{"skyClosed","skyBusy","lastSample","nextMask","retryMaskAt","framingGeneration"})out.append(k).append('=').append(own(lens,k)).append(' ');
+        for(String k:new String[]{"groundView","groundSample","active","uploaded","skyResult"})out.append(k).append("Present=").append(own(lens,k)!=null).append(' ');
+        out.append('\n');
+      }
+    }catch(Exception e){out.append("sampled state unavailable ").append(e);}
+    finally{write("appstate-"+key+".txt",out.toString());}
+  }
   private volatile boolean eventCaptured;
   private static java.lang.reflect.Field fld(Class<?> cls,String name)throws Exception{
     for(Class<?> c=cls;c!=null;c=c.getSuperclass())try{java.lang.reflect.Field f=c.getDeclaredField(name);f.setAccessible(true);return f;}catch(NoSuchFieldException ignored){}
@@ -173,7 +206,7 @@ public final class StableS2Driver extends Instrumentation {
           try(java.io.BufferedReader b=new java.io.BufferedReader(new java.io.FileReader(new File(task,"stat")))){stat=b.readLine();}catch(Exception ignored){continue;}
           if(stat==null)continue;int l=stat.indexOf('('),r=stat.lastIndexOf(')');if(l<0||r<=l)continue;
           String name=stat.substring(l+1,r);boolean caller=task.getName().equals(Integer.toString(saveTid));
-          if(!caller&&!name.contains("MixExport")&&!name.startsWith("SkyBloomMix"))continue;
+          if(!caller&&!name.contains("MixExport")&&!name.startsWith("SkyBloomMix")&&!name.equals("SkyCamera"))continue;
           String[] f=stat.substring(r+2).split(" +");if(f.length>12)out.append("observedThread tid=").append(task.getName()).append(" name=").append(name).append(" clockHz=").append(hz)
              .append(" userTicks=").append(f[11]).append(" sysTicks=").append(f[12]).append('\n');
         }
@@ -194,7 +227,7 @@ public final class StableS2Driver extends Instrumentation {
     finally{if(out.length()>0)write("meter-"+key+".txt",out.toString());}
   }
   private void phase(String key,long origin){
-    exportProfile(key);
+    observation(key);exportProfile(key);
     StringBuilder b=new StringBuilder("probe=").append(key).append(" elapsedMs=").append(stamp(origin)).append('\n');
     b.append("availableProcessors=").append(Runtime.getRuntime().availableProcessors()).append('\n');
     try{
@@ -203,6 +236,7 @@ public final class StableS2Driver extends Instrumentation {
         StackTraceElement[] stk=entry.getValue();boolean save=false;
         for(StackTraceElement f:stk){
           String c=f.getClassName(),m=f.getMethodName();
+          if((entry.getKey().getName().equals("SkyCamera")||c.startsWith(APP+".Lens")||c.startsWith(APP+".GroundPlane")||c.startsWith(APP+".Foreground"))&&c.startsWith(APP+".")){save=true;break;}
           if(entry.getKey().getName().equals("SkyBloomMixExport") && (c.equals(APP+".Mix")||c.startsWith(APP+".Mix$ExportMix"))){save=true;break;}
           if((c.equals(APP+".Movie")&&m.equals("save"))||(c.equals(APP+".Sound")&&m.equals("encode"))||(c.equals(APP+".Mix")&&m.equals("render"))){save=true;break;}
         }
@@ -239,6 +273,7 @@ public final class StableS2Driver extends Instrumentation {
   }
   private void startProbe(final long origin){
     Thread sampler=new Thread(new Runnable(){ @Override public void run(){
+      observation("origin");
       long[] at={2000,15000,40000,70000};
       for(int n=0;n<at.length;n++){
         long wait=origin+at[n]-SystemClock.uptimeMillis();if(wait>0)SystemClock.sleep(wait);

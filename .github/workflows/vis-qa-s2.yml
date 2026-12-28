@@ -1,12 +1,12 @@
-name: S2 diagnostic only - one standard landscape offline mix and codec timing
+name: S2 diagnostics only - final two landscapes, joint codec and stop at first failure
 on:
   push:
-    branches: ["qa/stable/mix-profile-standard-l-67e59a7"]
+    branches: ["qa/stable/diagnostic-final-codec-landscapes-67e59a7"]
     paths: ["qa/stable-s2/**", ".github/workflows/vis-qa-s2.yml"]
 permissions:
   contents: read
 concurrency:
-  group: stable-mixdiag-single-67e59a7
+  group: stable-final-codec-joint-67e59a7
   cancel-in-progress: false
 jobs:
   gallery:
@@ -18,7 +18,7 @@ jobs:
           persist-credentials: false
       - name: Verify exact instrumented tree (NOT a release build)
         run: |
-          test "$(git rev-parse HEAD:app)" = "b6a409d7c162ea24ae935d334823eaf84d240046"
+          test "$(git rev-parse HEAD:app)" = "e95c80357d0935d7f3795b44d48c53d8ad871925"
           python3 -m py_compile qa/stable-s2/gallery.py
       - uses: actions/setup-java@v5
         with:
@@ -83,11 +83,11 @@ jobs:
             sudo apt-get -qq update
             sudo apt-get -qq install ffmpeg
           fi
-          timeout 480s python3 -u qa/stable-s2/gallery.py --one-standard-landscape-profile
+          timeout 650s python3 -u qa/stable-s2/gallery.py --final-landscapes-queue-diagnostic
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: SkyBloom-DIAGNOSTIC-ONLY-standard-landscape-mix
+          name: SkyBloom-DIAGNOSTIC-ONLY-final-landscape-codec
           path: out/s2/
           if-no-files-found: warn
           retention-days: 1

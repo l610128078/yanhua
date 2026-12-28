@@ -126,17 +126,42 @@ class Sound extends Mix {
   static final class QAExportMeter {
     final java.lang.ref.WeakReference<Mix> source;
     final int start,frames,saveTid;
-    final String[] label={"setup","inputDequeue","pcmRenderOrRead","mic","copyQueue","outputDequeue","outputMuxRelease","closeAndMuxStop"};
-    final long[] count=new long[8],wall=new long[8],cpu=new long[8],min=new long[8],max=new long[8];
-    final long[][] hist=new long[8][13]; // wall bin upper limits, microseconds
+    final String[] label={"setup","inputDequeue5000us","pcmRenderOrRead","mic","pcmPut","outputDequeue0us","outputDequeue10000us","closeAndMuxStop","getInBufferClear","queuePCM","queueEOS","formatAddStart","getOutBuffer","muxWrite","releaseOutBuffer","releaseCodec","releaseMux"};
+    final long[] count=new long[label.length],wall=new long[label.length],cpu=new long[label.length],min=new long[label.length],max=new long[label.length];
+    final long[][] hist=new long[label.length][13]; // wall bin upper limits, microseconds
     final long[] us={50,100,250,500,1000,2000,5000,10000,25000,50000,100000,250000,Long.MAX_VALUE};
     volatile long seq,opened,submitted,doneAt; volatile int active=-1; volatile boolean parallel;
+    final String[] inNames={"gotPCM","gotEOS","tryAgain","otherNeg","postEOSSkipped"};
+    final String[] outNames={"tryAgain","format","buffersChanged","otherNeg","empty","emptyEOS","config","configEOS","data","dataEOS"};
+    // One writer. Each joint row saves count, in/out-call wall+thread CPU, cumulative long-call counts.
+    final long[][] cells=new long[5*10*2][11];
+    final int[] capKey=new int[16];final long[] capCount=new long[16];int capUsed,capOther;
+    long lastWall,lastCpu;long inputBytes,outputBytes,outputDataPackets,realIn,skippedIn,actualOut0,actualOut10000,eosIn,eosOut,loopsDone;
+    static int inputState(boolean skip,int index,int frames){return skip?4:index==MediaCodec.INFO_TRY_AGAIN_LATER?2:index<0?3:frames==0?1:0;}
+    static int outputState(int index,int size,int flags){
+      if(index==MediaCodec.INFO_TRY_AGAIN_LATER)return 0;
+      if(index==MediaCodec.INFO_OUTPUT_FORMAT_CHANGED)return 1;
+      if(index==MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED)return 2;
+      if(index<0)return 3;
+      boolean eos=(flags&MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0,config=(flags&MediaCodec.BUFFER_FLAG_CODEC_CONFIG)!=0;
+      return (config?6:size>0?8:4)+(eos?1:0);
+    }
+    void capacity(int bytes,int used){seq++;inputBytes+=used;int k=0;while(k<capUsed&&capKey[k]!=bytes)k++;
+      if(k<capUsed)capCount[k]++;else if(capUsed<capKey.length){capKey[capUsed]=bytes;capCount[capUsed++]=1;}else capOther++;seq++;}
+    void paired(int in,int out,int outWaitUs,long iw,long ic,long ow,long oc,int bytes){
+      seq++;int key=(in*outNames.length+out)*2+(outWaitUs==0?0:1);long[] x=cells[key];x[0]++;x[1]+=iw;x[2]+=ic;x[3]+=ow;x[4]+=oc;
+      if(iw>=5000000L)x[5]++;if(iw>=10000000L)x[6]++;if(iw>=100000000L)x[7]++;
+      if(ow>=5000000L)x[8]++;if(ow>=10000000L)x[9]++;if(ow>=100000000L)x[10]++;
+      loopsDone++;if(in==4)skippedIn++;else realIn++;if(in==1)eosIn++;
+      if(outWaitUs==0)actualOut0++;else actualOut10000++;
+      if(out==8||out==9){outputBytes+=bytes;outputDataPackets++;}if(out==5||out==7||out==9)eosOut++;seq++;
+    }
     long cpuStart;
     QAExportMeter(Mix mix,int start,int frames){this.source=new java.lang.ref.WeakReference<Mix>(mix);this.start=start;this.frames=frames;
       saveTid=android.os.Process.myTid(); java.util.Arrays.fill(min,Long.MAX_VALUE);}
     void on(int s){seq++;active=s;opened=System.nanoTime();cpuStart=android.os.Debug.threadCpuTimeNanos();seq++;}
     void off(){long n=System.nanoTime()-opened,c=android.os.Debug.threadCpuTimeNanos()-cpuStart;int s=active;
-      seq++;count[s]++;wall[s]+=n;cpu[s]+=Math.max(0,c);min[s]=Math.min(min[s],n);max[s]=Math.max(max[s],n);
+      seq++;lastWall=n;lastCpu=Math.max(0,c);count[s]++;wall[s]+=n;cpu[s]+=Math.max(0,c);min[s]=Math.min(min[s],n);max[s]=Math.max(max[s],n);
       int b=0;while(b+1<us.length&&n>us[b]*1000L)b++;hist[s][b]++;active=-1;seq++;}
     String summary(){
       String result="";
@@ -150,6 +175,16 @@ class Sound extends Mix {
         b.append("units=nanoseconds cpu=save-thread-only completed-stages-only binUpperUs=").append(java.util.Arrays.toString(us)).append('\n');
         for(int i=0;i<label.length;i++)b.append(label[i]).append(" count=").append(count[i]).append(" wall=").append(wall[i]).append(" cpu=").append(cpu[i])
          .append(" min=").append(count[i]==0?0:min[i]).append(" max=").append(max[i]).append(" bins=").append(java.util.Arrays.toString(hist[i])).append('\n');
+        b.append("loopPairs=").append(loopsDone).append(" in5000Actual=").append(realIn).append(" postEosInputSkip=").append(skippedIn)
+         .append(" out0Actual=").append(actualOut0).append(" out10000Actual=").append(actualOut10000).append(" inEOS=").append(eosIn).append(" outEOS=").append(eosOut)
+         .append(" inputBytes=").append(inputBytes).append(" outputBytesDataOnly=").append(outputBytes).append(" writablePackets=").append(outputDataPackets).append('\n');
+        for(int i=0;i<capUsed;i++)b.append("inputCapacityBytes=").append(capKey[i]).append(" buffers=").append(capCount[i]).append('\n');
+        b.append("unrepresentedCapacityKindsOccurrences=").append(capOther).append('\n');
+        b.append("jointCols=count,inWallNs,inCpuNs,outWallNs,outCpuNs,inGe5ms,inGe10ms,inGe100ms,outGe5ms,outGe10ms,outGe100ms\n");
+        for(int i=0;i<inNames.length;i++)for(int o=0;o<outNames.length;o++)for(int t=0;t<2;t++){
+          long[] row=cells[(i*outNames.length+o)*2+t];if(row[0]>0)b.append("joint in=").append(inNames[i]).append(" out=").append(outNames[o])
+            .append(" requestedOutUs=").append(t==0?0:10000).append(' ').append(java.util.Arrays.toString(row)).append('\n');
+        }
         result=b.toString();if(seq==before)return result;
       }
       return "snapshot raced, do not use for exact stage totals\n"+result;
@@ -174,14 +209,16 @@ class Sound extends Mix {
       try (ExportMix export=ExportMix.create(this,exportOffset,end,Runtime.getRuntime().availableProcessors())) {
         meter.parallel=export!=null;meter.off();
         while (true) {
-          meter.on(1);
-          int in = done ? -1 : c.dequeueInputBuffer(5000);
-          meter.off();
+          boolean skipped=done;
+          int in=-1,chunks=-1;long iw=0,ic=0;
+          if(!skipped){meter.on(1);in=c.dequeueInputBuffer(5000);meter.off();iw=meter.lastWall;ic=meter.lastCpu;}
           if (in >= 0) {
+            meter.on(8);
             ByteBuffer b = c.getInputBuffer(in);
             b.clear();
             b.order(ByteOrder.nativeOrder());
             int n = Math.min(Math.min(1024, b.remaining() / 4), end - pos);
+            meter.off();meter.capacity(b.capacity(),n*4);chunks=n;
             meter.on(2);
             if(export==null)render(pos+exportOffset, n, block);
             else export.read(pos,n,block);
@@ -189,30 +226,29 @@ class Sound extends Mix {
             MicMix.add(mic,block,n);
             meter.off();meter.on(4);
             b.asShortBuffer().put(block, 0, n * 2);
-            done = n == 0;
+            meter.off();done = n == 0;
+            meter.on(done?10:9);
             c.queueInputBuffer(in, 0, n * 4, pos * 1000000L / RATE, done ? 4 : 0);
-            pos += n;meter.submitted=pos;meter.off();
+            meter.off();pos += n;meter.submitted=pos;
           }
-          meter.on(5);
-          int out = c.dequeueOutputBuffer(info, done ? 10000 : 0);
-          meter.off();meter.on(6);
-          if (out == -2) {
-            track = mux.addTrack(c.getOutputFormat());
-            mux.start();
+          int waitUs=done?10000:0;
+          meter.on(waitUs==0?5:6);int out=c.dequeueOutputBuffer(info, waitUs);meter.off();
+          meter.paired(QAExportMeter.inputState(skipped,in,chunks),QAExportMeter.outputState(out,out<0?0:info.size,out<0?0:info.flags),waitUs,iw,ic,meter.lastWall,meter.lastCpu,out<0?0:info.size);
+          if(out==-2){meter.on(11);track=mux.addTrack(c.getOutputFormat());mux.start();meter.off();}
+          if(out>=0){
+            if((info.flags&2)==0&&info.size>0){
+              meter.on(12);ByteBuffer encoded=c.getOutputBuffer(out);meter.off();
+              meter.on(13);mux.writeSampleData(track,encoded,info);meter.off();
+            }
+            meter.on(14);c.releaseOutputBuffer(out,false);meter.off();
+            if((info.flags&4)!=0){meter.on(7);break;}
           }
-          if (out >= 0) {
-            if ((info.flags & 2) == 0 && info.size > 0)
-              mux.writeSampleData(track, c.getOutputBuffer(out), info);
-            c.releaseOutputBuffer(out, false);
-            if ((info.flags & 4) != 0){meter.off();meter.on(7);break;}
-          }
-          meter.off();
         }
       }
-      mux.stop();meter.off();meter.doneAt=System.nanoTime();
+      mux.stop();meter.off();
     } finally {
-      c.release();
-      mux.release();
+      meter.on(15);c.release();meter.off();
+      meter.on(16);mux.release();meter.off();meter.doneAt=System.nanoTime();
     }
   }
 }

@@ -3,7 +3,7 @@ import array, hashlib, json, math, pathlib, re, statistics, subprocess as sp, sy
 from fractions import Fraction
 import shutil
 import xml.etree.ElementTree as ET
-DIAG_ARG = "--one-standard-landscape-profile"
+DIAG_ARG = "--final-landscapes-queue-diagnostic"
 DIAG = sys.argv[1:]==[DIAG_ARG]
 if sys.argv[1:] not in ([],[DIAG_ARG]): raise SystemExit("unknown QA arguments")
 OUT = pathlib.Path("out/s2")
@@ -64,7 +64,7 @@ def actual_ui(label,folder):
                 (folder/name).write_bytes(raw);observed.append(key)
         except sp.SubprocessError: pass
     # Runtime-only numeric telemetry from target's own synthetic sandbox, never private user assets.
-    for name in ["event-coverage.txt"]+["meter-"+tag+".txt" for tag in ("sample0","sample1","sample2","sample3","terminal")]:
+    for name in ["event-coverage.txt"]+["appstate-"+tag+".txt" for tag in ("origin","sample0","sample1","sample2","sample3","terminal")]+["meter-"+tag+".txt" for tag in ("sample0","sample1","sample2","sample3","terminal")]:
         try:
             raw=adb("exec-out","run-as",APP,"cat","cache/s2-"+label+"/"+name,timeout=10)
             if raw and not raw.startswith(b"cat:") and len(raw)<1024*1024: (folder/name).write_bytes(raw)
@@ -164,11 +164,32 @@ def retain_published(outfile,f,label,row):
     size=outfile.stat().st_size
     with outfile.open("rb") as src: digest=hashlib.file_digest(src,"sha256").hexdigest() if hasattr(hashlib,"file_digest") else hashlib.sha256(src.read()).hexdigest()
     publication={"case":label,"galleryID":row,"uri":"content://media/external/video/media/"+str(row),"isPending":False,
-        "bytes":size,"sha256":digest,"retentionDays":1,"scope":"synthetic disposable AVD; single synthetic diagnostic; altered profiling tree not eligible for release"}
+        "bytes":size,"sha256":digest,"retentionDays":1,"scope":"synthetic disposable AVD; ordered final landscape diagnostics; altered profiling tree not eligible for release"}
     (f/"publication.json").write_text(json.dumps(publication,indent=2))
     if size>8*1024**2: raise RuntimeError("diagnostic MP4 exceeds 8 MiB per case (48 MiB total); do not declare success")
     shutil.copyfile(outfile,f/"actual-gallery.mp4")
 
+def validate_joint(folder):
+    # Only after successful real UI/file gates. Fail closed if the diagnostic has no coherent terminal evidence.
+    txt=(folder/"meter-terminal.txt").read_text()
+    assert "snapshot raced" not in txt and "active=outside " in txt
+    tot={k:int(v) for k,v in re.findall(r"(\w+)=(\d+)",next(l for l in txt.splitlines() if l.startswith("loopPairs=")))}
+    rows=[]
+    for l in txt.splitlines():
+        hit=re.fullmatch(r"joint in=(\w+) out=(\w+) requestedOutUs=(\d+) \[(.*)\]",l)
+        if hit:
+            counts=[int(z.strip()) for z in hit[4].split(",")];assert len(counts)==11
+            rows.append((hit[1],hit[2],int(hit[3]),counts))
+    stage={name:int(v) for name,v in re.findall(r"^(\w+) count=(\d+)",txt,re.M)}
+    assert tot["loopPairs"]==sum(x[3][0] for x in rows)==tot["postEosInputSkip"]+tot["in5000Actual"]
+    assert stage["inputDequeue5000us"]==tot["in5000Actual"] and sum(x[3][0] for x in rows if x[0]=="postEOSSkipped")==tot["postEosInputSkip"]
+    assert stage["outputDequeue0us"]==tot["out0Actual"] and stage["outputDequeue10000us"]==tot["out10000Actual"]
+    assert sum(x[3][0] for x in rows if x[2]==10000)==tot["out10000Actual"] and tot["out0Actual"]+tot["out10000Actual"]==tot["loopPairs"]
+    assert tot["inEOS"]==tot["outEOS"]==1 and stage["queueEOS"]==1
+    frames=int(re.search(r"framesTarget=(\d+)",txt)[1]);assert tot["inputBytes"]==4*frames and f"submitted={frames} " in txt
+    assert stage["getOutBuffer"]==stage["muxWrite"]==tot["writablePackets"] and stage["releaseMux"]==1
+    assert (folder/"event-coverage.txt").stat().st_size>0
+    print("JOINT_TERMINAL_VERIFIED",folder.name,"frames",frames,"checks",tot,flush=True)
 def one(quality,land):
     label=("low","standard","high")[quality]+"-"+("landscape" if land else "portrait")
     f=OUT/label; f.mkdir(exist_ok=True)
@@ -186,23 +207,24 @@ def one(quality,land):
     with outfile.open("wb") as out: sp.run(["adb","exec-out","content","read","--uri","content://media/external/video/media/"+str(row)],stdout=out,check=True,timeout=45)
     if DIAG: retain_published(outfile,f,label,row)
     report=metrics(outfile,f,land,quality); report["galleryID"]=row; report["case"]=label
+    validate_joint(f)
     print("VISIBLE_S2_VIRTUAL_EXPORT",json.dumps(report),flush=True)
     outfile.unlink(missing_ok=True)
     return report
 if __name__=="__main__":
     if shell("getprop ro.kernel.qemu").strip()!=b"1": raise RuntimeError("test allowed only on a disposable AVD")
-    if not DIAG: raise RuntimeError("only one standard-landscape diagnostic is authorized")
+    if not DIAG: raise RuntimeError("only ordered standard landscape then high landscape; stop on first failure")
     rows=[]; failures=[]
     stop=False
-    for quality in (1,):
+    for quality in (1,2):
         for land in (True,):
             try: rows.append(one(quality,land))
             except Exception as e:
                 failures.append([quality,land,repr(e)]); print("S2_UNVERIFIED",failures[-1],flush=True)
-                if isinstance(e,EntryBlocked):
+                if failures:
                     stop=True;break
         if stop: break
-    summary={"singleCaseDiagnosticOnly":True,"candidateFullMatrix":False,"releaseGate":"HOLD","device":"AOSP Android 30 emulator, synthetic camera; NOT PHYSICAL","cases":rows,"failures":failures,
+    summary={"singleCaseDiagnosticOnly":False,"finalLandscapePairOnly":True,"candidateFullMatrix":False,"releaseGate":"HOLD","device":"AOSP Android 30 emulator, synthetic camera; NOT PHYSICAL","cases":rows,"failures":failures,
              "limits":"Decoded gallery/media integrity smoke; measured cadence is not a physical FPS, semantic A/V sync or thermal acceptance."}
     (OUT/"summary.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2))
-    if failures or len(rows)!=1: sys.exit(1)
+    if failures or len(rows)!=2: sys.exit(1)
