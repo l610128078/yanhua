@@ -77,7 +77,8 @@ jobs:
           adb install -g app/build/outputs/apk/debug/app-debug.apk
           adb install -t qa/stable-s2/driver/build/outputs/apk/debug/*.apk
           adb shell pm grant cn.sky.bloom android.permission.CAMERA
-          adb shell pm list instrumentation | grep -F qa.sky.s2.StableS2Driver
+          adb shell pm list instrumentation | tr -d '\r' | tee out/s2/pm-instrumentation.txt
+          grep -Ex 'instrumentation:qa\.sky\.s2/(\.|qa\.sky\.s2\.)StableS2Driver \(target=cn\.sky\.bloom\)' out/s2/pm-instrumentation.txt
           if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
             sudo apt-get -qq update
             sudo apt-get -qq install ffmpeg
