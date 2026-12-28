@@ -54,6 +54,7 @@ final class Presets {
       if(GiantShow.solo(o))o[GiantShow.KEY]=0;
       if(GroundShow.mode(o)==GroundShow.ONLY)o[GroundShow.MODE]=GroundShow.ORIGINAL;
     }
+    if(o.length>NewYear.MASK)o[NewYear.MASK]=0;
     Flowers.save(o,p.mask);
     o[PRESET]=id; o[1]=p.layout; o[2]=p.distance; o[3]=p.color; o[4]=p.pace;
     o[5]=p.tail; o[11]=p.size; o[12]=p.thick; o[13]=p.coverage; o[14]=p.pitch;

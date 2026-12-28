@@ -21,11 +21,12 @@ final class SettingSections {
     {22,25,26,27,28,29,30,31,8,9,10,36,37},
     {23,47,6,24,19},
     {45,46},
-    {},{54,56,55,57,58}
+    {},{54,56,60,55,59,57,58}
   };
   static boolean hasPage(int page){return page>=0&&page<TITLES.length;}
   static boolean visible(int j,int[] a){
     if(j==GiantShow.KEY)return true;
+    if(j==GiantShow.GAP)return GiantShow.active(a)&&GiantShow.mode(a)>=4;
     if(j>=GiantShow.SIZE)return GiantShow.active(a);
     boolean visible=!(j>=Observation.GROUND_HEIGHT&&j<=Observation.CUSTOM_HEIGHT&&j!=Observation.heightKey(a))
         &&(j!=Observation.CUSTOM_RANGE||Observation.mode(a)==Observation.CUSTOM)

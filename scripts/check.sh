@@ -25,6 +25,7 @@ java -cp out/check cn.sky.bloom.FlowersCheck
 java -cp out/check cn.sky.bloom.ReleaseCheck
 java -cp out/check cn.sky.bloom.PresetsCheck
 java -cp out/check cn.sky.bloom.NewYearCheck
+java -cp out/check cn.sky.bloom.SeriesCheck
 java -cp out/check cn.sky.bloom.RealismCheck
 java -cp out/check cn.sky.bloom.FlowerInfoCheck
 java -cp out/check cn.sky.bloom.DensityCheck

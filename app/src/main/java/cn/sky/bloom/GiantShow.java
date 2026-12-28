@@ -3,16 +3,33 @@ package cn.sky.bloom;
 /** Original virtual, single-event visual choreography. No physical devices,
  * materials, or firing instructions. Positions are synthetic scene units. */
 final class GiantShow {
-  static final int KEY=54,SIZE=55,MODE=56,COLOR=57,TAIL=58,PREVIEW_BASE=1000;
+  static final int KEY=54,SIZE=55,MODE=56,COLOR=57,TAIL=58,RANGE=59,GAP=60,MASK=61,PREVIEW_BASE=1000;
   static final double PITCH=Math.toRadians(34);
   static final String[] sizes={"三尺玉风格","四尺玉风格","超巨型 · 虚拟","五尺玉风格","八尺玉 · 幻想"};
-  static final String[] modes={"独放一发","混放 · 只加入一发","混放 · 每 24 秒","混放 · 每 40 秒"};
+  static final String[] modes={"独放一发","混放 · 只加入一发","混放 · 每 24 秒","混放 · 每 40 秒","仅巨型 · 自定义间隔","混放 · 自定义间隔"};
   static final String[] colors={"花型原色","琥珀金","绯红","冰蓝","银白","薰衣草","翡翠","暖白"};
   static final String[] tails={"轻盈","自然","绵长","长瀑"};
   static int mode(int[] o){return Observation.value(o,MODE,0,modes.length);}
-  static boolean solo(int[] o){return active(o)&&mode(o)==0;}
-  static boolean mixed(int[] o){return active(o)&&mode(o)>0;}
-  static float interval(int[] o){return mode(o)==2?24:mode(o)==3?40:Float.POSITIVE_INFINITY;}
+  static boolean solo(int[] o){return active(o)&&(mode(o)==0||mode(o)==4);}
+  static boolean mixed(int[] o){return active(o)&&!solo(o);}
+  static float interval(int[] o){return mode(o)>=4?gap(o):mode(o)==2?24:mode(o)==3?40:Float.POSITIVE_INFINITY;}
+  static int gap(int[] o){return 4+Observation.value(o,GAP,8,117);}
+  static int minStep(int[] o){return new int[]{1,5,11,8,16}[size(o)];}
+  static int meters(int[] o){
+    int step=Observation.value(o,RANGE,0,114);
+    return step==0?0:175+25*Math.max(step,minStep(o));
+  }
+  static String distanceLabel(int[] o){return meters(o)==0?"自动构图":meters(o)+" 米";}
+  static int pool(int[] o){
+    if(!active(o))return 0;
+    int bit=1<<(kind(o)-1);
+    return o.length>MASK && (o[MASK]&bit)!=0?o[MASK]&0x3fffffff:bit;
+  }
+  static String label(int[] o){
+    int n=Integer.bitCount(pool(o));
+    return n>1?"巨型混合 · "+n+" 种":names[kind(o)];
+  }
+  static boolean stopAfterOne(int[] o){return solo(o)&&mode(o)==0;}
   static final String[] names={"关闭 · 普通烟花","金丝大菊","赤金大菊","彩变牡丹","锦冠金柳","银冠垂柳","双重花芯","三重花芯","五重花芯","万华镜彩芯","黄金千轮","缤纷千轮","金柳千轮二段","黄金垂帘紫花","银露闪烁","细浪金穗","彩环覆轮","巨型星环","巨型棕榈",
       "银龙黄金帘","黄金千轮双绽","红芯银冠","蓝芯锦菊","双色半割","交错双环",
       "三重星轨","万花锦伞","金雨蜂群","渐变霓虹菊","十字星裂","八尺幻境"};
@@ -30,6 +47,7 @@ final class GiantShow {
     if(src.length<=Show.ASCENT_LENGTH_KEY)o[Show.ASCENT_LENGTH_KEY]=1;
     if(src.length<=Show.ASCENT_WIDTH_KEY)o[Show.ASCENT_WIDTH_KEY]=1;
     if(src.length<=Show.ASCENT_DENSITY_KEY)o[Show.ASCENT_DENSITY_KEY]=2;
+    if(o.length>MASK)o[MASK]=0;
     o[MODE]=0;o[TAIL]=Observation.value(src,TAIL,1,4);o[KEY]=id-PREVIEW_BASE;o[SIZE]=size(src);o[6]=0;o[10]=0;o[18]=0;o[Opening.KEY]=0;
     return o;
   }
@@ -43,8 +61,8 @@ final class GiantShow {
   final int[] palette={0xffbe67,0xff565b,0x82aeff,0xffefca,0xc69aff,0x55eab1};
   static float noise(int i){return Opening.noise(i);}
   static float clamp(float v){return Math.max(0,Math.min(1,v));}
-  GiantShow(Show s,float start){
-    this.s=s;this.start=start;kind=kind(s.opt);quality=s.quality;
+  GiantShow(Show s,float start,int selected){
+    this.s=s;this.start=start;kind=selected;quality=s.quality;
     willow=kind==4||kind==5||kind==12||kind==13||kind==15||kind==18||kind==19||kind==21||kind==26||kind==30;
     peony=kind==3;strobe=kind==14||kind==15;cluster=kind>=9&&kind<=13||kind==19||kind==20||kind==29;
     layerCount=kind==30?5:kind==24||kind==25?3:kind==21||kind==22?2:kind==6?2:kind==7?3:kind==8?5:kind==16?2:kind==17?2:1;
@@ -52,7 +70,7 @@ final class GiantShow {
     radius=new float[]{170,260,390,330,510}[size(s.opt)]; // virtual scene scale, not physical specifications
     float angular=Math.max(.8f,Math.max(Math.abs(s.fx),Math.abs(s.fy)));
     float fill=new float[]{.62f,.73f,.83f,.79f,.94f}[size(s.opt)];
-    distance=radius*(float)Math.sqrt(1+Math.pow(angular/fill,2));
+    distance=meters(s.opt)>0?meters(s.opt):radius*(float)Math.sqrt(1+Math.pow(angular/fill,2));
     basis=Show.upright(s.heading,mixed(s.opt)?Math.max(Math.toRadians(24),Show.elevation(s.opt)):PITCH);
     x=-basis[2]*distance;y=-basis[5]*distance;z=-basis[8]*distance;
     ground=Math.min(z-radius*.12f,Observation.relativeGround(s.opt,x,y,s.heading));
@@ -172,7 +190,7 @@ final class GiantShow {
     s.dot(x,y,z,radius*.065f,0xffe9cd,2.4f*flash,0);
     if(s.smokeMode>0&&t>0){float opacity=(s.smokeMode==2?.11f:.07f)*(1-t/life);s.cloud(x+(s.wind* t*.40f),y,z-radius*.06f*t/life,radius*(.20f+.45f*t/life),0xb39b91,opacity,.5f);}
     int samples=peony?0:Math.min(28,(quality==Quality.LOW?6:quality==Quality.HIGH?16:11));
-    samples=Math.min(samples,Math.max(1,((mixed(s.opt)?18000:65000)/count)-1));
+    samples=Math.min(samples,Math.max(1,((mode(s.opt)>=4?(mixed(s.opt)?9000:15000):mixed(s.opt)?18000:65000)/count)-1));
     float span=(willow?2.15f:.75f)*Show.lengthFactor(Observation.value(s.opt,TAIL,1,tails.length));
     for(int i=0;i<count;i++){
       int k=i*3;float delay=cluster&&offset[k]*offset[k]+offset[k+1]*offset[k+1]+offset[k+2]*offset[k+2]>.1f?.80f+(i%clusters)*.019f:0;
