@@ -201,7 +201,7 @@ public class Options extends Activity {
       root.addView(preview,new LinearLayout.LayoutParams(0,-1,11));
       root.addView(controls,new LinearLayout.LayoutParams(0,-1,9));
     }else root.addView(preview,new LinearLayout.LayoutParams(-1,0,1));
-    TextView badge=row(id<0?GroundShow.groups[(-id-1)/4]:FlowerInfo.stylized(id)?"创意花型":"实景花型模拟",13,0xffffcb88);
+    TextView badge=row(art!=null?(art.color?"自定义图案":"自定义文字"):id<0?GroundShow.groups[(-id-1)/4]:FlowerInfo.stylized(id)?"创意花型":"实景花型模拟",13,0xffffcb88);
     if(compact)badge.setPadding(dp(8),dp(5),dp(8),dp(5));
     controls.addView(badge);
     ScrollView details=new ScrollView(this);

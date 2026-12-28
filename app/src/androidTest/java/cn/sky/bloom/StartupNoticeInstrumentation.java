@@ -230,12 +230,16 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     require(ArtEditor.collection(p).activeCount()==4,"Preview changed selection");
     // Check manual cropping reaches the actual live preview without auto-saving.
     int[] sample=new int[96*96];for(int y=22;y<74;y++)for(int x=20;x<76;x++)sample[y*96+x]=0xffff3366;
+    runOnMainSync(()->o.editor.imageModes(sample,96,96));
+    await(()->windowText("智能简化")&&windowText("轮廓线条"),8000,"Image modes missing");
+    click("取消");
     runOnMainSync(()->o.editor.crop(sample,96,96));click("智能提取");
     await(()->windowText("动态预览"),8000,"Crop did not open preview");click("取消");
     require(ArtEditor.collection(p).entries.size()==4,"Crop preview must not auto-save");
     actionOnDescription("设置作品 OLD",AccessibilityNodeInfo.ACTION_CLICK);
-    click("显示时长 · 5 秒");
+    await(()->windowText("混放显示时长 · 5 秒"),8000,"Inline duration missing");
     click("8 秒");
+    await(()->windowText("混放显示时长 · 8 秒"),8000,"Duration summary stale");
     await(()->ArtEditor.collection(p).entries.get(0).seconds==8,8000,"Per-work duration did not persist");
     require(ArtEditor.collection(p).entries.get(2).seconds==5,"Duration leaked to other work");
     sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
@@ -258,6 +262,11 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     await(()->ArtEditor.collection(p).activeCount()==3,8000,"Single work disable did not apply");
     sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
     require(ArtEditor.collection(p).entries.size()==4,"Disable must not delete");
+    runOnMainSync(()->o.editor.work(0));
+    click("删除此作品");click("取消");
+    await(()->windowText("作品设置"),8000,"Cancel should return to editor");
+    require(ArtEditor.collection(p).entries.size()==4,"Cancel deleted work");
+    click("完成");
     runOnMainSync(()->o.editor.menu());
     click("暂停全部，保留作品");
     await(()->ArtEditor.load(app)==null,8000,"Global pause not applied");
