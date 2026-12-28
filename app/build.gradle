@@ -6,8 +6,18 @@ android {
   applicationId 'cn.sky.bloom'
   minSdk 29
   targetSdk 35
-  versionCode 36
-  versionName "1.14.3"
+  versionCode 37
+  versionName "1.14.4"
   testInstrumentationRunner "cn.sky.bloom.StartupNoticeInstrumentation"
  }
 }
+
+// Package the canonical repository changelog, rather than maintaining a second copy.
+def changelogAssets = layout.buildDirectory.dir('generated/assets/changelog')
+def generateChangelog = tasks.register('generateChangelog', Copy) {
+ from(rootProject.file('CHANGELOG.md'))
+ into(changelogAssets)
+ rename { 'changelog.md' }
+}
+android.sourceSets.main.assets.srcDir(changelogAssets)
+tasks.configureEach { if (name == 'preBuild' || name.matches('merge.*Assets')) dependsOn(generateChangelog) }
