@@ -25,3 +25,9 @@
 - exact `7602c1f17f5bfce24388f72d24c79053f838acc2` 的 [Android job161812172507](https://github.com/l610128078/yanhua/actions/runs/52320044676/job/161812172507) 完整旧/新 host、SHA、Gradle 和独立 local host/SDK35 均通过。
 - [实际 AOSP job161812172051](https://github.com/l610128078/yanhua/actions/runs/52320044495/job/161812172051) 原套件 7/7 + FPV + 前景 + 全旧 markers 和 -1；独立 recorder gate **实际 PASS + -1**：1920×1080 和 1080×1920 均 900 个真实编码样本/30 秒，实际文件解码、AAC 同步/静音、真实 pending row insert 后取消与失败两个回滚、无残留。AVC OMX.google.h264.encoder, EGLConfig1 recordable/window/ES2, EGLSize 各自准确, maxTex8192, FBO0x8cd5, GL0x0。
 - 这是隔离 synthetic virtual display 文件证据，并非真实 FPV UI 接线或手机帧率。账本 `0817bbba35467985a072b98d03d129da5311e69e` RECORDER 保持 READY，直到总协调者确认最新 beta provider/GL hotfix exact head 后，把其精确源和新 gates 纳入组合、再跑完整 actual CI，不能删除原组合测试，也未合并。
+
+### 最终合并候选（仅组合登记，尚非运行时接线）
+总协调者批准独立复验通过的 [#104](https://github.com/l610128078/yanhua/pull/104) `4ca76a93679e6fd64bff716ed3ed43bba9aa31dc`（Android push+PR 和两个实际 AOSP job 161811747162/161811786375 含原全部标记、provider、worker quiescence、GL vertex array 全部 PASS/-1）。以非强推 CAS 将其与前一已通过 synthetic file gate 的组合 `7602c1f17f5bfce24388f72d24c79053f838acc2` 合并到 #109 独立候选。
+- 最新 exact head `581895a84ebab5f0c60db5a2a30e29f09a4357e7`，tree `f3e0e7f25c9edfc0b5d63899ca5b95ee54c17dc9`。相对已批准 beta 源只新增 8 个精确模块 blobs、3 个共享测试登记；版本50以及 provider/GL 生产代码保持原样，旧测试/新 GL 与 provider markers 全保留和独立 recorder 真文件 1080p gate。
+- [Android job161819541434](https://github.com/l610128078/yanhua/actions/runs/52322201975/job/161819541434) 完整 host/旧+新 WORLD/TIMELINE/RECORDER、安装器文件名校验/SHA/Gradle PASS；独立 local full host + Android35 Java8 生产与全 instrumentation compile PASS。
+- [最终 AOSP run52322201958](https://github.com/l610128078/yanhua/actions/runs/52322201958) 启动+真实录制两个门槛尚在运行。未确认全部 exact gates PASS 前不得快进 integration/fpv-beta，不标 DONE。新 P1 WORLD-MESH/HUD/REC-UX 的认领和记录归他们自身，不可由此组合覆盖。
