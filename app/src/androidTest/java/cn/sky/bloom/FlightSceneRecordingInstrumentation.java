@@ -184,6 +184,7 @@ final class FlightSceneRecordingInstrumentation {
           for(int k:KEYS)if(k==i){shots.add(new Shot(i,readGl(w,h)));ForegroundInstrumented.assertVertexArraysIdle("actual scene FBO");}
           }catch(RuntimeException|AssertionError e){renderFailure.set(e);throw e;}
         });
+        FpvAbTrace.returned();
         check(drew,"actual scene frame "+frame+" "+recorder.snapshot().reason+" "+renderFailure.get());
         check(seen[0]==frame+1,"no duplicate scene ticks");
       }
@@ -213,7 +214,13 @@ final class FlightSceneRecordingInstrumentation {
   static String run(Context app,Consumer<String> stage)throws Exception{
     Set<String> files=FlightRecordingInstrumentation.artifacts(app);Set<Long> rows=FlightRecordingInstrumentation.galleryRows(app);
     stage.accept("scene:fixed world landmark pixels");verifyLandmarkPass();
-    runClip(app,false,stage);runClip(app,true,stage);
+    // One crossed pair per orientation. Any original assertion stops this gate.
+    for(int k=0;k<4;k++){
+      boolean portrait=k>=2,nearest=k==1||k==2;
+      FpvAbTrace.arm(portrait?"SCRIPT_P":"SCRIPT_L",nearest);
+      try{runClip(app,portrait,stage);}finally{FpvAbTrace.report(stage);}
+      check(files.equals(FlightRecordingInstrumentation.artifacts(app))&&rows.equals(FlightRecordingInstrumentation.galleryRows(app)),"arm residual");
+    }
     check(files.equals(FlightRecordingInstrumentation.artifacts(app))&&rows.equals(FlightRecordingInstrumentation.galleryRows(app)),"scene clips no residual cache/gallery");
     return "\nSKYBLOOM_FPV_RUNTIME_SCENE_FILES_PASS actual shared FlightSceneRenderer 1920x1080+1080x1920 900 frames each / 30s; fixed world, actual pixel keyframes/UI-free FBO, decoded SFX sync and cleanup. Scripted scene clock; no handset FPS claim.\n";
   }

@@ -22,6 +22,10 @@ final class FlightTextureCopy {
   /** The caller binds a color target first. Opaque full-viewport quad overwrites every pixel;
    * only actual letterbox bars need the previous black clear. */
   static void draw(int tex,int program,int corner,int uv,int sampler,FloatBuffer v,int w,int h,int sw,int sh,boolean fit)throws IOException{
+    draw(tex,program,corner,uv,sampler,v,w,h,sw,sh,fit,false);
+  }
+  static void draw(int tex,int program,int corner,int uv,int sampler,FloatBuffer v,int w,int h,int sw,int sh,boolean fit,boolean encoderB)throws IOException{
+    boolean nearest=encoderB&&!fit&&w==sw&&h==sh;
     glViewport(0,0,sw,sh);glDisable(GL_SCISSOR_TEST);glDisable(GL_DEPTH_TEST);glDisable(GL_CULL_FACE);
     glColorMask(true,true,true,true);glDisable(GL_BLEND);glClearColor(0,0,0,1);
     int ww=sw,hh=sh;
@@ -34,10 +38,21 @@ final class FlightTextureCopy {
     glUniform1i(sampler,0);glBindBuffer(GL_ARRAY_BUFFER,0);
     // Enter cleanup scope before any enable/pointer setup can fail. Caller owns idle arrays.
     try{
+      if(nearest){
+        FpvAbTrace.applied();
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+      }
       v.position(0);glEnableVertexAttribArray(corner);glVertexAttribPointer(corner,2,GL_FLOAT,false,16,v);
       v.position(2);glEnableVertexAttribArray(uv);glVertexAttribPointer(uv,2,GL_FLOAT,false,16,v);
       glDrawArrays(GL_TRIANGLE_STRIP,0,4);
-    }finally{glDisableVertexAttribArray(corner);glDisableVertexAttribArray(uv);}
+    }finally{
+      if(nearest){
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+      }
+      glDisableVertexAttribArray(corner);glDisableVertexAttribArray(uv);
+    }
     glBindTexture(GL_TEXTURE_2D,0);glViewport(0,0,sw,sh);
     glEnable(GL_BLEND);glBlendFunc(GL_ONE,GL_ONE);check();
   }

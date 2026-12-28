@@ -171,7 +171,9 @@ final class FlightRecorder {
       stage=EGL_CURRENT;target=new Target(video.surface,snap.width,snap.height,startEvidence);
       stage=STATE_READY;
       active=new Active(token,video,target,previewSound,audioOrigin);
+      FpvAbTrace.prepare(startEvidence.toString(),displayWidth,displayHeight);
       if(!state.ready(token,clock.nowNs()))throw new StartFailure(STATE_READY,1,null);
+      FpvAbTrace.ready();
       notice(null);
       return token;
     }catch(Exception failure){
@@ -199,18 +201,30 @@ final class FlightRecorder {
     boolean painted=false;
     try{
       if(screenWidth<=0||screenHeight<=0||scene==null)throw new IOException("invalid render target");
+      long probe=FpvAbTrace.now();
       int due=state.due(a.token,clock.nowNs());
+      FpvAbTrace.due(probe,due);
       if(due<0){abortActive(a);return false;}
       for(int i=0;i<due;i++){
         if(!state.is(a.token,FlightRecorderState.Phase.RECORDING)){abortActive(a);return false;}
         int frame=state.snapshot().frames;
+        FpvAbTrace.beginFrame(frame);
+        probe=FpvAbTrace.now();
         a.target.draw(scene,frame==0?0f:1f/FlightRecorderState.FPS);
+        FpvAbTrace.add(FpvAbTrace.FBO,probe);
         a.target.submit(1_000_000_000L+FlightRecorderState.presentationNs(frame));
         if(!state.submitted(a.token,frame)){abortActive(a);return false;}
+        probe=FpvAbTrace.now();
         a.video.drain(false,()->!state.is(a.token,FlightRecorderState.Phase.RECORDING));
+        FpvAbTrace.add(FpvAbTrace.DRAIN,probe);
+        FpvAbTrace.endFrame();
         a.hasFrame=true;
       }
-      if(a.hasFrame){a.target.preview(screenWidth,screenHeight);painted=true;}
+      if(a.hasFrame){
+        probe=FpvAbTrace.now();
+        a.target.preview(screenWidth,screenHeight);painted=true;
+        FpvAbTrace.add(FpvAbTrace.PREVIEW,probe);
+      }
       FlightRecorderState.Snapshot snap=state.snapshot();
       if(snap.frames==snap.limitFrames)stop();
       return painted;
@@ -487,11 +501,16 @@ final class FlightRecorder {
         ensure(cancel);
         if(!end&&iterations++>=256)return;
         if(end&&SystemClock.elapsedRealtimeNanos()>deadline)throw new IOException("video drain timeout");
+        long probe=FpvAbTrace.now();
         int id=codec.dequeueOutputBuffer(info,end?10000:0);
+        if(!end){FpvAbTrace.add(FpvAbTrace.DEQUEUE,probe);FpvAbTrace.output(id,id>=0?info.size:0);}
         if(id==MediaCodec.INFO_TRY_AGAIN_LATER){if(!end)return;continue;}
         if(id==MediaCodec.INFO_OUTPUT_FORMAT_CHANGED){
           if(started)throw new IOException("video format changed twice");
-          track=mux.addTrack(codec.getOutputFormat());mux.start();started=true;continue;
+          probe=FpvAbTrace.now();
+          track=mux.addTrack(codec.getOutputFormat());mux.start();started=true;
+          if(!end)FpvAbTrace.add(FpvAbTrace.FORMAT,probe);
+          continue;
         }
         if(id<0)continue;
         boolean eos=(info.flags&MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0;
@@ -502,13 +521,20 @@ final class FlightRecorder {
             long pts=info.presentationTimeUs-base;
             long expected=(long)samples*1_000_000L/FlightRecorderState.FPS;
             if(pts<=last||Math.abs(pts-expected)>2000)throw new IOException("video PTS mismatch");
+            probe=FpvAbTrace.now();
             ByteBuffer buf=codec.getOutputBuffer(id);
+            if(!end)FpvAbTrace.add(FpvAbTrace.GET,probe);
             if(buf==null)throw new IOException("video sample missing");
             buf.position(info.offset);buf.limit(info.offset+info.size);
             info.presentationTimeUs=pts;
+            probe=FpvAbTrace.now();
             mux.writeSampleData(track,buf,info);last=pts;samples++;
+            if(!end)FpvAbTrace.add(FpvAbTrace.WRITE,probe);
           }
-        }finally{codec.releaseOutputBuffer(id,false);}
+        }finally{
+          probe=FpvAbTrace.now();codec.releaseOutputBuffer(id,false);
+          if(!end)FpvAbTrace.add(FpvAbTrace.RELEASE,probe);
+        }
         if(eos){if(!end)throw new IOException("unexpected video EOS");return;}
       }
     }
@@ -674,23 +700,32 @@ final class FlightRecorder {
     }
     private void blit(int sw,int sh,boolean fit)throws IOException{
       glBindFramebuffer(GL_FRAMEBUFFER,0);
-      FlightTextureCopy.draw(texture,program,corner,uv,sampler,vertices,w,h,sw,sh,fit);
+      FlightTextureCopy.draw(texture,program,corner,uv,sampler,vertices,w,h,sw,sh,fit,!fit&&FpvAbTrace.useNearest());
     }
     void submit(long ptsNs)throws IOException{
       checkContext();
       EGLSurface draw=EGL14.eglGetCurrentSurface(EGL14.EGL_DRAW),read=EGL14.eglGetCurrentSurface(EGL14.EGL_READ);
       if(draw.equals(EGL14.EGL_NO_SURFACE)||read.equals(EGL14.EGL_NO_SURFACE))throw new IOException("preview surface lost");
       try{
+        long probe=FpvAbTrace.now();
         if(!EGL14.eglMakeCurrent(display,record,record,ctx))throw new IOException("cannot attach encoder");
+        FpvAbTrace.add(FpvAbTrace.ATTACH,probe);probe=FpvAbTrace.now();
         blit(w,h,false);
-        if(!EGLExt.eglPresentationTimeANDROID(display,record,ptsNs)||!EGL14.eglSwapBuffers(display,record))
+        FpvAbTrace.add(FpvAbTrace.COPY,probe);probe=FpvAbTrace.now();
+        boolean stamp=EGLExt.eglPresentationTimeANDROID(display,record,ptsNs);
+        FpvAbTrace.add(FpvAbTrace.PTS,probe);probe=FpvAbTrace.now();
+        boolean accepted=stamp&&EGL14.eglSwapBuffers(display,record);
+        FpvAbTrace.add(FpvAbTrace.SWAP,probe);
+        if(!accepted)
           throw new IOException("encoder surface rejected frame");
       }finally{
+        long restoreStart=FpvAbTrace.now();
         if(!EGL14.eglMakeCurrent(display,draw,read,ctx)){
           // Do not leave the codec surface current on the render thread.
           EGL14.eglMakeCurrent(display,EGL14.EGL_NO_SURFACE,EGL14.EGL_NO_SURFACE,EGL14.EGL_NO_CONTEXT);
           throw new IOException("cannot restore preview surface");
         }
+        FpvAbTrace.add(FpvAbTrace.RESTORE,restoreStart);
       }
     }
     void preview(int sw,int sh)throws IOException{checkContext();blit(sw,sh,true);}

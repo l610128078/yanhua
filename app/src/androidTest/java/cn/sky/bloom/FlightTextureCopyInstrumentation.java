@@ -122,11 +122,53 @@ final class FlightTextureCopyInstrumentation {
     Lens.drawQuad(corner,q,2,8);ForegroundInstrumented.assertVertexArraysIdle("reflection RGBA");
     return pixels(128,128);
   }
+  // Readback exists only in this isolated instrumentation gate, never in the recorder.
+  private static void filterPair(int program,int w,int h)throws IOException{
+    int src=texture(w,h),dest=0;int[] fb={0};
+    try{
+      int[] id={0};glGenTextures(1,id,0);dest=id[0];glBindTexture(GL_TEXTURE_2D,dest);
+      glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+      glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+      glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+      glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+      glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,null);
+      glGenFramebuffers(1,fb,0);glBindFramebuffer(GL_FRAMEBUFFER,fb[0]);
+      glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,dest,0);
+      check(fb[0]!=0&&glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE,"filter probe FBO");
+      int p=glGetAttribLocation(program,"p"),u=glGetAttribLocation(program,"u"),sampler=glGetUniformLocation(program,"tex");
+      FloatBuffer quad=FlightTextureCopy.vertices();
+      ByteBuffer reference=ByteBuffer.allocateDirect(w*h*4),candidate=ByteBuffer.allocateDirect(w*h*4);
+      for(int i=0;i<2;i++){
+        fill(i,0,1-i,1);
+        FlightTextureCopy.draw(src,program,p,u,sampler,quad,w,h,w,h,false,i==1);
+        glReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,i==0?reference:candidate);
+        glBindTexture(GL_TEXTURE_2D,src);
+        for(int key:new int[]{GL_TEXTURE_MIN_FILTER,GL_TEXTURE_MAG_FILTER}){
+          glGetTexParameteriv(GL_TEXTURE_2D,key,id,0);
+          check(id[0]==GL_LINEAR,"filter state not restored");
+        }
+        glBindTexture(GL_TEXTURE_2D,0);
+        check(glGetError()==GL_NO_ERROR,"filter probe GL");
+        ForegroundInstrumented.assertVertexArraysIdle("filter probe");
+      }
+      reference.rewind();candidate.rewind();
+      check(reference.get(0)!=reference.get(4),"missing high frequency texture");
+      if(!reference.equals(candidate)){
+        for(int j=0;j<w*h*4;j++)if(reference.get(j)!=candidate.get(j))
+          throw new AssertionError("P0AB RGBA mismatch "+w+"x"+h+" byte="+j+" A="+(reference.get(j)&255)+" B="+(candidate.get(j)&255));
+        throw new AssertionError("P0AB RGBA mismatch");
+      }
+    }finally{
+      glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,fb,0);
+      glDeleteTextures(2,new int[]{src,dest},0);
+    }
+  }
   static String run()throws Exception{
     try(FlightRecordingInstrumentation.Gl gl=new FlightRecordingInstrumentation.Gl()){
       int copy=Lens.program(FlightTextureCopy.VERTEX,FlightTextureCopy.FRAGMENT);
       int old=Lens.program(BaySky.VERTEX,OLD_FRAGMENT),now=Lens.program(BaySky.VERTEX,BaySky.FRAGMENT);
       try{
+        filterPair(copy,1920,1080);filterPair(copy,1080,1920);
         FloatBuffer v=FlightTextureCopy.vertices();
         compareCopy(copy,v,32,24,128,128,false);compareCopy(copy,v,32,24,128,128,true);
         compareCopy(copy,v,24,32,128,128,true);compareCopy(copy,v,32,32,128,128,true);
@@ -136,6 +178,6 @@ final class FlightTextureCopyInstrumentation {
           check(Arrays.equals(sky(old,n,q,true,vary),sky(now,n,q,false,vary)),"old/new BaySky exact RGBA lights="+n+" variation="+vary);
       }finally{glDeleteProgram(copy);glDeleteProgram(old);glDeleteProgram(now);}
     }
-    return "\nSKYBLOOM_FPV_COPY_PIXEL_EQUIVALENCE_PASS 5 full-cover/letterbox variants exact RGBA, actual 1x1 warm readback+GL state restoration and deterministic optional setup rollback/deletion-pending program skip, 15 exact old/new reflection RGBA variants 0-4 active lights. No encoder presentation or frame in warmup.\n";
+    return "\nSKYBLOOM_FPV_COPY_PIXEL_EQUIVALENCE_PASS 5 full-cover/letterbox variants exact RGBA, actual 1x1 warm readback+GL state restoration and deterministic optional setup rollback/deletion-pending program skip, 15 exact old/new reflection RGBA variants 0-4 active lights. No encoder presentation or frame in warmup. P0AB full 1080p L/P LINEAR vs NEAREST RGBA exact and restored.\n";
   }
 }
