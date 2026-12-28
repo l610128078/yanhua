@@ -22,7 +22,7 @@ public final class FlightActivity extends Activity {
   private long uiGeneration;
   private int selected=Flight.BAY;
   // Read-only render progress, also used by the isolated emulator smoke check.
-  volatile int renderedFrames,particleFrames,landmarkFrames,successfulRecordingStarts;
+  volatile int renderedFrames,particleFrames,landmarkFrames,successfulRecordingStarts,replayCount;
   volatile long sceneTimeUs;
   volatile int sceneCueCount;
 
@@ -209,7 +209,7 @@ public final class FlightActivity extends Activity {
     Pilot(int[] options){flight=new Flight(options);recorder=new FlightRecorder(FlightActivity.this,FlightActivity.this::recordChanged);}
     void closeAudio(){if(flight.show.sound!=null)flight.show.sound.close();flight.show.sound=null;last=0;nsRemainder=0;}
     void pauseOnGl(){if(recorder.rendering())recorder.surfaceLost();last=0;nsRemainder=0;}
-    void replayOnGl(){if(recorder.snapshot().busy())return;closeAudio();flight.restart();last=0;nsRemainder=0;}
+    void replayOnGl(){if(recorder.snapshot().busy())return;closeAudio();flight.restart();replayCount++;last=0;nsRemainder=0;}
     private void ensureAudio(){
       Show show=flight.show;
       if(last==0&&show.volume>0&&show.sound==null){

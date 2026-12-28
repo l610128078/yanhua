@@ -36,7 +36,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
   private volatile Probe probe;
   private int checks;
   private Context app;
-  private boolean recorderSyntheticOnly;
+  private boolean recorderSyntheticOnly,sceneRecordingOnly;
 
   static final class Probe implements Updates.Reader {
     final AtomicInteger calls=new AtomicInteger(), manifests=new AtomicInteger(), assets=new AtomicInteger();
@@ -76,6 +76,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
   @Override public void onCreate(Bundle args){
     super.onCreate(args);
     recorderSyntheticOnly=args!=null&&"recorder".equals(args.getString("sky_gate"));
+    sceneRecordingOnly=args!=null&&"scene".equals(args.getString("sky_gate"));
     start();
   }
   @Override public Activity newActivity(ClassLoader loader,String className,Intent intent)
@@ -463,7 +464,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     runOnMainSync(()->require(m.flightLabel.performClick(),"FPV entry click failed"));
     await(()->flight!=null&&ui(()->flight.hasWindowFocus()),20000,"Flight Activity not focused");
     FlightActivity f=flight;
-    await(()->f.renderedFrames>=3&&f.particleFrames>0,25000,"No real GLES virtual flight particle frames");
+    await(()->f.renderedFrames>=3&&f.particleFrames>0&&f.landmarkFrames>0&&f.sceneCueCount>0,25000,"No real GLES virtual world/particle frames");
     click("海湾穿越  ▾");click("环绕巡航");
     await(()->windowText("环绕巡航"),8000,"Route selection unavailable");
     runOnMainSync(()->{
@@ -478,7 +479,19 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
       try{stick.dispatchTouchEvent(event);}finally{event.recycle();}
     });
     await(()->windowText("手动飞行"),8000,"Stick did not take over auto route");
+    long before=f.sceneTimeUs;
+    click("手动飞行  ▾");click("海湾穿越");
+    await(()->f.sceneTimeUs>=before&&windowText("海湾穿越"),8000,"Resume must keep scene time");
+    click("海湾穿越  ▾");click("重播30秒");
+    await(()->f.replayCount>0&&f.sceneCueCount>0,8000,"Explicit scenic replay absent");
+    java.util.Set<String> files=FlightRecordingInstrumentation.artifacts(app);
+    java.util.Set<Long> rows=FlightRecordingInstrumentation.galleryRows(app);
+    stage("virtualFlight:real Activity recorder prepare");
+    click("录制");await(()->f.successfulRecordingStarts>0,15000,"Actual Activity encoder never prepared");
+    // Exit immediately rather than demand emulator real-time sustained FPS.
     click("退出");await(()->focused(m),20000,"FPV exit did not restore camera UI");
+    await(()->!f.recordingSnapshot().busy()&&files.equals(FlightRecordingInstrumentation.artifacts(app))&&
+        rows.equals(FlightRecordingInstrumentation.galleryRows(app)),20000,"Active exit left recorder resources or gallery rows");
     noDownload(fixture,"FPV entry/exit");finishMain(m);
     require(app.getSharedPreferences("updates",0).edit().putBoolean(LaunchNotice.KEY,true).commit(),"Restore startup preference");
   }
@@ -569,8 +582,22 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     }
   }
 
+  private void sceneRecording(){
+    Bundle report=new Bundle();
+    try{
+      Context target=getTargetContext().getApplicationContext();
+      require("cn.sky.bloom".equals(target.getPackageName()),"Expected normal app ID");
+      report.putString("stream",FlightSceneRecordingInstrumentation.run(target,this::stage));
+      finish(Activity.RESULT_OK,report);
+    }catch(Throwable error){
+      report.putString("stream","\nSKYBLOOM_FPV_RUNTIME_SCENE_FILES_FAIL "+android.util.Log.getStackTraceString(error)+"\n");
+      finish(Activity.RESULT_CANCELED,report);
+    }
+  }
+
   @Override public void onStart(){
     if(recorderSyntheticOnly){recorderSynthetic();return;}
+    if(sceneRecordingOnly){sceneRecording();return;}
     Bundle report=new Bundle();
     try{
       app=getTargetContext().getApplicationContext();
@@ -687,7 +714,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
       awaitCameraWorkers();
       stage("ForegroundInstrumented.run"); ForegroundInstrumented.run(this::stage);
       stage("virtualFlight"); virtualFlight();
-      report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_PASS "+checks+"/7\nSKYBLOOM_FPV_INSTRUMENTED_PASS actual entry, GLES particle frames, preset selection, manual takeover and return\nSKYBLOOM_BETA_CHANNEL_INSTRUMENTED_PASS default off, switch persistence, discarded signed beta after opt-out\nSKYBLOOM_UPDATE_PROVIDER_INSTRUMENTED_PASS stable/beta query and read, malformed/traversal/partial/write denied, fixtures removed\nSKYBLOOM_ART_LIBRARY_INSTRUMENTED_PASS legacy migration, append text/image, per-entry duration, unique main roles, coexistence, disable/pause/enable and reopen\nSKYBLOOM_FOREGROUND_INSTRUMENTED_PASS synthetic camera, actual GLES screen and second EGL output, day/night, holes, OFF and framing invalidation\nSKYBLOOM_HISTORY_GRID_INSTRUMENTED_PASS offline current/previous logs, grid tap/long press/settings, manual crop preview\nSKYBLOOM_ART_GRID_ALIGNMENT_PASS two widths, 1.5x text, main/pause/unselected, title/status/buttons\nSKYBLOOM_ASCENT_GLES_PASS distant precursor drawn on screen and second EGL target\nSKYBLOOM_TRAIL_SETTINGS_PASS five independently selectable/persisted controls\nSKYBLOOM_GIANT_SETTINGS_PASS long press preview, choose single mode, scale, return ordinary settings\nSKYBLOOM_GIANT_GLES_PASS single giant bloom in screen and second EGL target\nSKYBLOOM_CAMERA_WORKERS_QUIESCENT_PASS closed camera workers before each independent fixture\nSKYBLOOM_VERTEX_ARRAY_STATE_PASS balanced camera, smoke, lights, restore, screen and second EGL target arrays\n");
+      report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_PASS "+checks+"/7\nSKYBLOOM_FPV_INSTRUMENTED_PASS actual entry, GLES particle frames, preset selection, manual takeover and return\nSKYBLOOM_FPV_RUNTIME_ACTIVITY_PASS fixed scene, resume/replay, actual Activity recorder prepared, exit cleanup\nSKYBLOOM_BETA_CHANNEL_INSTRUMENTED_PASS default off, switch persistence, discarded signed beta after opt-out\nSKYBLOOM_UPDATE_PROVIDER_INSTRUMENTED_PASS stable/beta query and read, malformed/traversal/partial/write denied, fixtures removed\nSKYBLOOM_ART_LIBRARY_INSTRUMENTED_PASS legacy migration, append text/image, per-entry duration, unique main roles, coexistence, disable/pause/enable and reopen\nSKYBLOOM_FOREGROUND_INSTRUMENTED_PASS synthetic camera, actual GLES screen and second EGL output, day/night, holes, OFF and framing invalidation\nSKYBLOOM_HISTORY_GRID_INSTRUMENTED_PASS offline current/previous logs, grid tap/long press/settings, manual crop preview\nSKYBLOOM_ART_GRID_ALIGNMENT_PASS two widths, 1.5x text, main/pause/unselected, title/status/buttons\nSKYBLOOM_ASCENT_GLES_PASS distant precursor drawn on screen and second EGL target\nSKYBLOOM_TRAIL_SETTINGS_PASS five independently selectable/persisted controls\nSKYBLOOM_GIANT_SETTINGS_PASS long press preview, choose single mode, scale, return ordinary settings\nSKYBLOOM_GIANT_GLES_PASS single giant bloom in screen and second EGL target\nSKYBLOOM_CAMERA_WORKERS_QUIESCENT_PASS closed camera workers before each independent fixture\nSKYBLOOM_VERTEX_ARRAY_STATE_PASS balanced camera, smoke, lights, restore, screen and second EGL target arrays\n");
       finish(Activity.RESULT_OK,report);
     }catch(Throwable error){
       report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_FAIL "+android.util.Log.getStackTraceString(error)+"\n");

@@ -46,7 +46,7 @@ public final class FlightRecordingInstrumentation extends Instrumentation {
   }
   private static void check(boolean b,String why){if(!b)throw new AssertionError(why);}
 
-  private static final class Gl implements AutoCloseable {
+  static final class Gl implements AutoCloseable {
     final EGLDisplay display;
     EGLContext context=EGL14.EGL_NO_CONTEXT;
     EGLSurface surface=EGL14.EGL_NO_SURFACE;
@@ -151,7 +151,7 @@ public final class FlightRecordingInstrumentation extends Instrumentation {
     result.startEvidence=evidence;
     return result;
   }
-  private static int findTrack(MediaExtractor ex,String prefix)throws IOException{
+  static int findTrack(MediaExtractor ex,String prefix)throws IOException{
     for(int i=0;i<ex.getTrackCount();i++){
       String mime=ex.getTrackFormat(i).getString(MediaFormat.KEY_MIME);
       if(mime!=null&&mime.startsWith(prefix))return i;
@@ -251,14 +251,14 @@ public final class FlightRecordingInstrumentation extends Instrumentation {
       ex.release();
     }
   }
-  private static Set<String> artifacts(Context app){
+  static Set<String> artifacts(Context app){
     Set<String> names=new HashSet<>();
     File[] files=app.getCacheDir().listFiles();
     if(files!=null)for(File f:files)if(f.getName().startsWith("fpv-video-")||f.getName().startsWith("fpv-sfx-"))
       names.add(f.getName());
     return names;
   }
-  private static Set<Long> galleryRows(Context app){
+  static Set<Long> galleryRows(Context app){
     Set<Long> ids=new HashSet<>();
     try(Cursor c=app.getContentResolver().query(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
         new String[]{MediaStore.Video.Media._ID},MediaStore.Video.Media.DISPLAY_NAME+" LIKE ? AND "+

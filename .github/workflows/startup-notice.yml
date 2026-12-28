@@ -53,7 +53,7 @@ permissions:
 jobs:
   startup-notice:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v5
         with:
@@ -118,6 +118,7 @@ jobs:
           grep -F 'SKYBLOOM_BETA_CHANNEL_INSTRUMENTED_PASS' out/startup-ci/result.txt
           grep -F 'SKYBLOOM_UPDATE_PROVIDER_INSTRUMENTED_PASS' out/startup-ci/result.txt
           grep -F 'SKYBLOOM_FPV_INSTRUMENTED_PASS' out/startup-ci/result.txt
+          grep -F 'SKYBLOOM_FPV_RUNTIME_ACTIVITY_PASS' out/startup-ci/result.txt
           grep -F 'SKYBLOOM_ART_LIBRARY_INSTRUMENTED_PASS' out/startup-ci/result.txt
           grep -F 'SKYBLOOM_FOREGROUND_INSTRUMENTED_PASS' out/startup-ci/result.txt
           grep -F 'SKYBLOOM_HISTORY_GRID_INSTRUMENTED_PASS' out/startup-ci/result.txt
@@ -136,6 +137,11 @@ jobs:
           grep -F 'including both cancel and failure after an actual pending-row insert' out/startup-ci/fpv-recorder-result.txt
           grep -F 'INSTRUMENTATION_CODE: -1' out/startup-ci/fpv-recorder-result.txt
           ! grep -F 'SKYBLOOM_FPV_RECORDER_SYNTHETIC_FILES_FAIL' out/startup-ci/fpv-recorder-result.txt
+          # Actual shared virtual renderer/media gate; retain both earlier independent suites.
+          timeout 900s adb shell am instrument -w -r -e sky_gate scene cn.sky.bloom.test/cn.sky.bloom.StartupNoticeInstrumentation | tee out/startup-ci/fpv-scene-result.txt
+          grep -F 'SKYBLOOM_FPV_RUNTIME_SCENE_FILES_PASS actual shared FlightSceneRenderer 1920x1080+1080x1920 900 frames each / 30s' out/startup-ci/fpv-scene-result.txt
+          grep -F 'INSTRUMENTATION_CODE: -1' out/startup-ci/fpv-scene-result.txt
+          ! grep -F 'SKYBLOOM_FPV_RUNTIME_SCENE_FILES_FAIL' out/startup-ci/fpv-scene-result.txt
       - uses: actions/upload-artifact@v6
         if: always()
         with:
