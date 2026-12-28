@@ -165,14 +165,18 @@ final class CityLayer {
     int sparkColor(int i){
       return design!=null&&design.color&&show.opt[3]==0?design.rgb[ArtMix.sourceIndex(design,i,n)]:col;
     }
-    int drawBudget(){return design==null?45:n+2;}
+    int tailStride(){
+      int standard=show.quality==Quality.LOW?3:2;
+      return show.trailDensity==0?standard+2:show.trailDensity==1?standard+1:show.trailDensity==2?standard:show.trailDensity==3?Math.max(1,standard-1):1;
+    }
+    int drawBudget(){int stride=tailStride();return design==null?Math.max(45,n+(n+stride-1)/stride+2):n+2;}
     // A cheap world-space coloured streak for every rising event, including
     // artworks, rather than a sampled fraction of distant bursts.
     void renderLaunch(float now,int remaining){
       if(!rising(now))return;
       float fade=Math.min(1,(time-now)/.23f);
-      int samples=show.quality==Quality.LOW?4:show.quality==Quality.HIGH?8:6;
-      float span=Math.min(ascent*.75f,.24f*show.tail);
+      int samples=show.ascentSamples(show.quality==Quality.LOW?4:show.quality==Quality.HIGH?8:6);
+      float span=Math.min(ascent*.75f,.24f*show.ascentTail);
       float step=span/samples;
       float depthScale=Math.min(3.4f,1.1f+distance/1150f);
       for(int i=0;i<Math.min(samples,remaining);i++){
@@ -182,8 +186,8 @@ final class CityLayer {
         if(h-groundZ<6 && !show.supported(x,y,groundZ))break;
         float older=launchZ(Math.max(start,at-step));
         float strength=1-i/(float)samples;
-        float size=depthScale*(i==0?1.15f:.72f)*show.trailWidth;
-        show.stroke(x,y,h,size,0xffad58,fade*transmission*show.trailBrightness*(i==0?1.05f:.86f*strength*strength),0,0,0,h-older);
+        float size=depthScale*(i==0?1.15f:.72f)*show.ascentWidth;
+        show.stroke(x,y,h,size,0xffad58,fade*transmission*show.ascentBrightness*(i==0?1.05f:.86f*strength*strength),0,0,0,h-older);
       }
     }
     // lights() already checked lifetime and visibility in this same frame.
@@ -202,6 +206,7 @@ final class CityLayer {
       int step=design==null?Quality.cityStep(show.quality,distance,bound):1;
       if(design==null&&factor>1&&distance>550&&show.loadPressure>.40f)step=Math.max(step,show.loadPressure>.72f?3:2);
       float df=.052f*2.65f*(1-f);
+      int stride=tailStride();
       boolean hasTail=design==null&&t>.10f&&(show.quality==Quality.HIGH?n>5:show.quality==Quality.LOW?n>19:n>(show.tail>1.5f?5:13));
       float previous=hasTail?1-(float)Math.exp(-2.65f*Math.max(0,t-.11f*show.tail)):0;
       for(int j=0;j<n;j+=step) {
@@ -216,7 +221,7 @@ final class CityLayer {
         int color = sparkColor(j);
         float spark=kind==0?1.45f:1.38f;
         show.stroke(px,py,pz,spark,color,1.65f*v,0,vx*df,vy*df,vz*df-.12f*t);
-        if(hasTail&&j%(show.quality==Quality.LOW?3:2)==0) {
+        if(hasTail&&j%stride==0) {
           show.stroke(x+vx*previous+drift*show.origin[0],y+vy*previous+drift*show.origin[3],
               z+vz*previous-fall, .82f*show.trailWidth, Realism.tailColor(color,.4f), .52f*v*show.trailBrightness,0,vx*df,vy*df,vz*df);
         }
