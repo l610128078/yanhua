@@ -69,4 +69,12 @@ for w,h in [(240,480),(640,320)]:
     result=draw(data,mask,w,h)
     assert np.all(result[:h//2-4,:,1]==170)
     assert np.all(result[h//2+4:,:,1]==0)
+    mask[:80,:,3]=180
+    G.glUniform1f(loc("restore"),F(2))
+    floor=draw(data,mask,w,h)
+    assert np.all(floor[:h//2-4,:,1]==0)
+    mask[:80,:,3]=255
+    wall=draw(data,mask,w,h)
+    assert np.all(wall[:h//2-4,:,1]==170)
+    G.glUniform1f(loc("restore"),F(1))
 print("PASS GLES shader linkage + two target aspects + lit facade")

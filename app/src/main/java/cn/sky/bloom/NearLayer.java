@@ -37,6 +37,7 @@ final class NearLayer {
       next=t+interval+phase*1.05f+pattern;
     }
     void draw(float now,int budgetStart){
+      if(!s.supported(x,y,z))return;
       if(now>=next){fire(now);epoch++;}
       float age=now-start;
       if(age<0||age>3.3f)return;

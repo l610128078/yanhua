@@ -500,6 +500,8 @@ class Session implements SensorEventListener {
           start=now;
           audio.startAt(start);
         }
+        show.liveCamera=true;
+        show.groundView=sensed==null||opening!=null&&opening.reveal<1?null:lens.groundView;
         show.horizon=currentMask;
         show.foreground=lens.foreground();
         show.zoomDetail=resolvedDetail;

@@ -135,6 +135,7 @@ final class GroundShow {
     void draw(float now){
       float age=now-start;
       if(age<0||age>4.1f)return;
+      if(!s.supported(x,y,z))return;
       if(s.volume>0&&s.sound!=null)sound(now,age);
       float fade=Math.min(1,(4.1f-age)*1.35f);
       if(GroundEffects.light(s.opt))s.dot(x,y,z+.28f*scale,3.8f*scale,tint,.19f*fade,1);
