@@ -108,7 +108,7 @@ final class CityLayer {
       int flower = kind == 2 ? 2 : kind == 3 ? 4 : 1;
       if (show.opt[0] > 0 && show.opt[0] < Flowers.names.length) flower=show.opt[0];
       FlowerAudio.Cue cue = FlowerAudio.get(flower).burst[0];
-      audioId = cue.id; audioGain = cue.gain; speed = cue.speed * (.9f + .17f*rand());
+      audioId = Mix.field(show.opt)?FieldAudio.report(flower,false,distance):cue.id; audioGain = cue.gain; speed = cue.speed * (.9f + .17f*rand());
       stars = new float[n*5];
       for (int j=0;j<n;j++) {
         float h=rand()*2-1;
@@ -216,7 +216,7 @@ final class CityLayer {
       // the visual or stacking all simultaneous transients on one sample.
       float offset=(frameSpan-Math.min(frameSpan,now-time))*Math.min(1,.018f/Math.max(.001f,frameSpan));
       int id=show.opt[0]==0 && audioId<=5 ? 1+(int)(phase*5) : audioId;
-      show.audioCue(at+offset,Mix.ATTACK+id,show.volume*audioGain*emphasis*gain,pan(),speed);
+      show.audioCue(at+offset,Mix.field(show.opt)?audioId:Mix.ATTACK+id,show.volume*audioGain*emphasis*gain,pan(),speed);
     }
     void smoke(float now) {
       float t=age(now),life=show.smokeMode==2?10f:6.5f;

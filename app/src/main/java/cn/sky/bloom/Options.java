@@ -10,8 +10,8 @@ import android.widget.*;
 
 public class Options extends Activity {
   static String[] labels = {
-    "花型", "编排", "主花距离", "配色", "燃放节奏", "拖尾", "音效", "风向", "取景", "方向校正", "镜像", "绽放直径", "火星粗细", "方位",
-    "主花仰角", "燃放半径", "", "", "真实烟雾", "麦克风录音", "烟花秀", "烟花密集度", "视角控制", "画质", "声画同步", "观景位置", "地面相对高度", "楼顶相对高度", "山顶相对高度", "江畔相对高度", "自定义相对高度", "自定义主花距离", "地面发射效果", "近景燃放密度", "发射烟雾", "发射光照", "天际线遮挡", "手动水平校准", "全城密集度", "城市远景", "燃放类型", "地面花型", "地面距离", "地面规模", "地面编排","点火动画","视频保留片头"
+    "花型", "编排", "主花距离", "配色", "燃放节奏", "拖尾", "烟花音量", "风向", "取景", "方向校正", "镜像", "绽放直径", "火星粗细", "方位",
+    "主花仰角", "燃放半径", "", "", "真实烟雾", "麦克风录音", "烟花秀", "烟花密集度", "视角控制", "画质", "声画同步", "观景位置", "地面相对高度", "楼顶相对高度", "山顶相对高度", "江畔相对高度", "自定义相对高度", "自定义主花距离", "地面发射效果", "近景燃放密度", "发射烟雾", "发射光照", "前景遮挡", "手动水平校准", "全城密集度", "城市远景", "燃放类型", "地面花型", "地面距离", "地面规模", "地面编排","点火动画","视频保留片头","烟花声音"
   };
   static String[][] choices = {
     Flowers.names,
@@ -29,9 +29,9 @@ public class Options extends Activity {
     {"纤细 · 0.90×", "原版 · 1.00×", "自然 · 1.35×", "丰厚 · 1.60×", "浓烈 · 1.85×"},
     {"正前方", "90° 扇形", "180° 半环", "360° 环绕", "360° 环绕＋头顶"},
     {"随距离自动", "60° 高空", "75° 近顶", "90° 正上方"},
-    {"关闭 · 仅主花编排", "方圆 300 米", "方圆 500 米", "方圆 800 米", "方圆 1200 米", "方圆 1600 米"}, {}, {}, {"关闭", "自然", "浓郁"}, {"关闭（仅烟花声）", "开启（录像混入环境声）"}, {}, Density.names, {"跟随手机", "手指拖动"}, Quality.names, AudioTiming.names, Observation.names, Observation.heights(0), Observation.heights(1), Observation.heights(2), Observation.heights(3), Observation.heights(4), Observation.ranges(), GroundEffects.switching, GroundEffects.densityNames, GroundEffects.switching, GroundEffects.switching, HorizonMask.names, HorizonMask.offsets, Density.factors(), {"限于燃放半径","延伸到远处"}, GroundShow.modes, {}, GroundShow.ranges, GroundShow.sizes, GroundShow.patterns, {"直接燃放","跟随引信和首发烟花"}, {"不保留","保留"}
+    {"关闭 · 仅主花编排", "方圆 300 米", "方圆 500 米", "方圆 800 米", "方圆 1200 米", "方圆 1600 米"}, {}, {}, {"关闭", "自然", "浓郁"}, {"关闭（仅烟花声）", "开启（录像混入环境声）"}, {}, Density.names, {"跟随手机", "手指拖动"}, Quality.names, AudioTiming.names, Observation.names, Observation.heights(0), Observation.heights(1), Observation.heights(2), Observation.heights(3), Observation.heights(4), Observation.ranges(), GroundEffects.switching, GroundEffects.densityNames, GroundEffects.switching, GroundEffects.switching, HorizonMask.names, HorizonMask.offsets, Density.factors(), {"限于燃放半径","延伸到远处"}, GroundShow.modes, {}, GroundShow.ranges, GroundShow.sizes, GroundShow.patterns, {"直接燃放","跟随引信和首发烟花"}, {"不保留","保留"}, {"原有音效","真实声音 · 现场录音"}
   };
-  static int[] def = {0, 1, 1, 0, 1, 1, 2, 0, 0, 0, 0, 2, 2, 4, 0, 4, 0, 0, 0, 0, 0, Density.DEFAULT, ViewControl.PHONE, Quality.STANDARD, AudioTiming.SYNC, Observation.GROUND,0,1,2,0,1,2,1,1,1,1,HorizonMask.AUTO,3,Density.DEFAULT_FACTOR,1,0,-1,1,1,0,0,0};
+  static int[] def = {0, 1, 1, 0, 1, 1, 2, 0, 0, 0, 0, 2, 2, 4, 0, 4, 0, 0, 0, 0, 0, Density.DEFAULT, ViewControl.PHONE, Quality.STANDARD, AudioTiming.SYNC, Observation.GROUND,0,1,2,0,1,2,1,1,1,1,HorizonMask.AUTO,3,Density.DEFAULT_FACTOR,1,0,-1,1,1,0,0,0,0};
 
   static int[] load(Context c) {
     int[] a = def.clone();
@@ -199,7 +199,7 @@ public class Options extends Activity {
     controls.addView(badge);
     ScrollView details=new ScrollView(this);
     details.setFillViewport(true);
-    TextView desc=row(id<0?GroundShow.notes[-id-1]+"\n\n轻点试听音效，跟着画面听一遍。":FlowerInfo.describe(id)+"\n\n声音："+FlowerAudio.get(id).description+"。\n预览默认没有声音，想听可以点试听。试听会跟着当前画面演示；选了真实声速时，远处烟花会晚一些响。预览不会改变你的选择。",15,0xffe0e5f1);
+    TextView desc=row(id<0?GroundShow.notes[-id-1]+"\n\n轻点试听音效，跟着画面听一遍。":FlowerInfo.describe(id)+"\n\n声音："+(Mix.field(a)?"现场原声，同类燃放动作共用录音":FlowerAudio.get(id).description)+"。\n预览默认没有声音，想听可以点试听。试听会跟着当前画面演示；选了真实声速时，远处烟花会晚一些响。预览不会改变你的选择。",15,0xffe0e5f1);
     if(compact)desc.setPadding(dp(8),dp(5),dp(8),dp(5));
     details.addView(desc);
     controls.addView(details,split?new LinearLayout.LayoutParams(-1,0,1):
@@ -666,6 +666,11 @@ public class Options extends Activity {
     check.setFocusable(true);
     check.setOnClickListener(v -> Updates.check(this, true));
     settingsPages[SettingSections.ABOUT].addView(check,spaced(7));
+    try(java.util.Scanner credits=new java.util.Scanner(getAssets().open("recordings.txt"),"UTF-8")){
+      TextView sources=row(credits.useDelimiter("\\A").next(),13,0xffbfcce2);
+      sources.setTextIsSelectable(true);
+      settingsPages[SettingSections.ABOUT].addView(sources,spaced(7));
+    }catch(java.io.IOException ignored){}
     for (int category=0;category<SettingSections.KEYS.length;category++) {
     for (int i : SettingSections.KEYS[category]) {
       final int j = i;

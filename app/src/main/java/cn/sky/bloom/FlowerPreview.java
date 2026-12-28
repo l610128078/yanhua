@@ -48,7 +48,7 @@ final class FlowerPreview extends GLSurfaceView {
       if(!playing||!attached||!enabled)return;
       Sound audio=null;
       try{
-        audio=new Sound(app);
+        audio=new Sound(app,renderer.options);
         if(!playing||!attached||!enabled){audio.close();return;}
         audio.prepare();audio.awaitReady(250);
         if(!playing||!attached||!enabled){audio.close();return;}

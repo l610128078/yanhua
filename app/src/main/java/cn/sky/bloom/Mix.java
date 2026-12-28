@@ -11,8 +11,11 @@ class Mix {
   static final int ATTACK=22;
   final short[][] samples = new short[ATTACK*2][];
 
+  static final int SOURCE=47;
+  static boolean field(int[] o){return o.length>SOURCE&&o[SOURCE]==1;}
+  boolean recorded;
   static class Hit {
-    int start, id, end;
+    int start, id, end, leftDelay, rightDelay;
     float speed, left, right;
   }
 
@@ -20,6 +23,42 @@ class Mix {
   final float[] stereo = new float[2048];
   int first;
 
+  final int[] take=new int[FieldAudio.clips.length];
+  final int[] occupied=new int[27];
+
+  void readField(InputStream main,InputStream extra)throws IOException{
+    try(InputStream a=main;InputStream b=extra){
+      loadBank(a,0,12);
+      loadBank(b,12,27);
+      recorded=true;
+    }
+  }
+  private void loadBank(InputStream input,int firstClip,int limit)throws IOException{
+    DataInputStream in=new DataInputStream(input);
+    for(int i=firstClip;i<limit;i++){
+      int count=Integer.reverseBytes(in.readInt());
+      if(count<1000||count>RATE*2)throw new IOException("Invalid recording");
+      byte[] b=new byte[count*2];
+      in.readFully(b);
+      short[] clip=samples[i]=new short[count];
+      ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(clip);
+    }
+    if(in.read()!=-1)throw new IOException("Unexpected recording data");
+  }
+  private void fieldHit(float t,int request,float gain,float pan){
+    int group=request-FieldAudio.BOOM;
+    if(group<0||group>=take.length)return; // No fallback to legacy effects.
+    int[] ids=FieldAudio.clips[group];
+    int when=Math.round(t*RATE)+1;
+    for(int i=0;i<ids.length;i++){
+      int id=ids[take[group]++%ids.length];
+      if(occupied[id]==0||Math.abs(when-occupied[id])>=RATE/12){
+        occupied[id]=when;
+        add(t,id,gain*FieldAudio.levels[group],pan,1);
+        return;
+      }
+    }
+  }
   void read(int id, InputStream input) throws IOException {
     try (DataInputStream in = new DataInputStream(input)) {
       byte[] buf = new byte[in.available()];
@@ -78,6 +117,7 @@ class Mix {
   void play(float t, int id, float gain, float pan, float speed) {
     if (gain <= 0) return;
     pan = Math.max(-.93f, Math.min(.93f, pan));
+    if(recorded){fieldHit(t,id,gain,pan);return;}
     add(t, id, gain, pan, speed);
     if (id >= 1 && id <= 5) {
       // Diffuse the return and let it cross toward the opposite side.
@@ -96,7 +136,12 @@ class Mix {
     h.speed = speed;
     h.left = gain * (float) Math.sqrt(1 - pan);
     h.right = gain * (float) Math.sqrt(1 + pan);
-    h.end = h.start + (int) ((samples[id].length - 1) / speed);
+    // Interaural path difference (up to ~22 cm), no extra voices.
+    if(recorded){
+      int delta=Math.round(pan*.00064f*RATE);
+      h.leftDelay=Math.max(0,delta);h.rightDelay=Math.max(0,-delta);
+    }
+    h.end = h.start + h.leftDelay + h.rightDelay + (recorded?samples[id].length:(int) ((samples[id].length - 1) / speed));
     int i = events.size();
     while (i > 0 && events.get(i - 1).start > h.start) i--;
     events.add(i, h);
@@ -112,6 +157,12 @@ class Mix {
       short[] a = samples[h.id];
       int end = Math.min(n, h.end - pos);
       for (int j = Math.max(0, h.start - pos); j < end; j++) {
+        if(recorded){
+          int k=pos+j-h.start,l=k-h.leftDelay,r=k-h.rightDelay;
+          if(l>=0&&l<a.length)stereo[2*j]+=h.left*a[l];
+          if(r>=0&&r<a.length)stereo[2*j+1]+=h.right*a[r];
+          continue;
+        }
         float u = (pos + j - h.start) * h.speed;
         int k = (int) u;
         if (k + 1 >= a.length) break;

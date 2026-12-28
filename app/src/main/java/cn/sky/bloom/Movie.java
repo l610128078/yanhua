@@ -23,11 +23,11 @@ class Movie {
   boolean micStarted;
   long audioWaitUntil;
 
-  Movie(Context ctx, int w, int h, boolean ambient) throws Exception {
-    context=ctx.getApplicationContext(); micRequested=ambient;
+  Movie(Context ctx, int w, int h, int[] options) throws Exception {
+    context=ctx.getApplicationContext(); micRequested=options[Presets.MIC]==1;
     file = File.createTempFile("sky", ".mp4", ctx.getCacheDir());
     try {
-      audio = new Sound(ctx);
+      audio = new Sound(ctx,options);
       MediaFormat f = MediaFormat.createVideoFormat("video/avc", w, h);
       f.setInteger(
           MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);

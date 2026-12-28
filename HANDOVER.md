@@ -1,6 +1,12 @@
 # 天幕烟花 Android 开发交接
 
-基线为 [l610128078/yanhua](https://github.com/l610128078/yanhua) 的 [v1.2 源码导入提交](https://github.com/l610128078/yanhua/commit/5880a6c32c199e9bf775ad2171304bc330e02bdc)。后续工程配置和交接文档以 main 为准。应用包名 cn.sky.bloom，当前源码版本 v1.12.4，versionCode 31（当前正式发布以 Releases 和 update.properties 为准），最低 API 29，目标 API 35。项目无服务器、无账号体系，不依赖其他项目。
+基线为 [l610128078/yanhua](https://github.com/l610128078/yanhua) 的 [v1.2 源码导入提交](https://github.com/l610128078/yanhua/commit/5880a6c32c199e9bf775ad2171304bc330e02bdc)。后续工程配置和交接文档以 main 为准。应用包名 cn.sky.bloom，当前源码版本 v1.13.0，versionCode 32（当前正式发布以 Releases 和 update.properties 为准），最低 API 29，目标 API 35。项目无服务器、无账号体系，不依赖其他项目。
+
+## v1.13.0 原声与遮挡交接
+
+- 保留 k36 三档，新增 k47 声源，0 为原有，1 为实拍。FieldAudio 按动作分组，Mix.readField 只读独立音库。按 THIRD_PARTY_NOTICES.md 的顺序下载三段原视频，执行 python scripts/field_audio.py 镰仓.webm --check 及 python scripts/field_extra.py EEIM.webm Almanta.webm --check。脚本核对视频 SHA-256 和逐字节 PCM。片段本身不适用仓库非商业限制。
+- Lens 的取景采样只读相机，Foreground 根据上部天空色差估计遮挡，失败回退 HorizonMask。自动模式并未测量真实深度。建议真机录制楼顶、树枝、夜间灯窗和黑天空，测试横竖屏、变焦、镜像、快速摇摄、前景穿透和性能。检查蓝牙及有线耳机、录音权限、片头开关、放弃保存和导出同步。
+- 执行 bash scripts/check.sh（含 RealityCheck）、SDK 构建和 CI。正式签名、更新清单与 Release 仍由发布流程处理。
 
 ## v1.12.4 一键燃放交接
 

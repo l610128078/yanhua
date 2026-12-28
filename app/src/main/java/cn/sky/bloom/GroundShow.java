@@ -127,8 +127,9 @@ final class GroundShow {
       float gain=s.volume*(family==5?.32f:family==4?.39f:.23f)
           *Math.min(1,(float)Math.sqrt(35/distance))/(pattern==0?1:1.75f);
       float t=AudioTiming.at(s.opt,now,distance);
+      if(Mix.field(s.opt))id=FieldAudio.ground[kind];
       s.audioCue(t,id,gain,s.fx<0?-pan:pan,.84f+.037f*((kind+index+cue*3)%10));
-      if(kind==19)s.audioCue(t+.36f,Mix.ATTACK+2,gain*.8f,s.fx<0?-pan:pan,1.12f);
+      if(kind==19)s.audioCue(t+.36f,Mix.field(s.opt)?FieldAudio.BOOM:Mix.ATTACK+2,gain*.8f,s.fx<0?-pan:pan,1.12f);
     }
     void draw(float now){
       float age=now-start;

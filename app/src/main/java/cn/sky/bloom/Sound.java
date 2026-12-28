@@ -20,7 +20,8 @@ class Sound extends Mix {
   // before its samples are mixed. This is not distance-dependent delay.
   static final int GUARD=RATE/100;
 
-  Sound(Context c) throws IOException {
+  Sound(Context c,int[] options) throws IOException {
+    if(field(options)){readField(c.getAssets().open("kamakura.bin"),c.getAssets().open("field-extra.bin"));return;}
     for(int i:SOURCE_IDS)read(i,c.getAssets().open(i+".pcm"));
   }
 

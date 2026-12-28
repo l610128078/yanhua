@@ -28,7 +28,10 @@ class Lens {
   float detail,reveal=1,brightness=1;
   final int cameraWidth,cameraHeight;
   float cameraFocal;
-  static final int MASK_SIZE=64;
+  static final int MASK_SIZE=160;
+  int matte,restore,transform;
+  final float[] warp=new float[9];
+  SkyResult active,uploaded;
   int skyFbo,skyTexture;
   boolean maskDisabled,maskPending;
   long nextMask,lastSample;
@@ -36,7 +39,8 @@ class Lens {
   final java.util.concurrent.ExecutorService skyWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
   static final class SkyResult {
     final HorizonMask mask;final float[] pose;final float fx,fy;final long time;
-    SkyResult(HorizonMask mask,float[] pose,float fx,float fy,long time){this.mask=mask;this.pose=pose;this.fx=fx;this.fy=fy;this.time=time;}
+    final ByteBuffer pixels;
+    SkyResult(HorizonMask mask,ByteBuffer pixels,float[] pose,float fx,float fy,long time){this.pixels=pixels;this.mask=mask;this.pose=pose;this.fx=fx;this.fy=fy;this.time=time;}
     HorizonMask aligned(float[] r,float x,float y,long now){
       return matches(r,x,y,now)?mask.project(pose,fx,fy,r,x,y):null;
     }
@@ -142,8 +146,16 @@ class Lens {
             "attribute vec4 a;uniform mat4 m;varying vec2 uv;varying mediump vec2 screenXY;void"
                 + " main(){screenXY=a.xy;gl_Position=vec4(a.xy,0.,1.);uv=(m*vec4(a.zw,0.,1.)).xy;}",
             "#extension GL_OES_EGL_image_external : require\n"
-                + "precision mediump float;varying vec2 uv;uniform samplerExternalOES tex;uniform vec3 detail;uniform float opening;varying mediump vec2 screenXY;void"
-                + " main(){vec4 p=texture2D(tex,uv);if(detail.z>0.){"
+                + "precision mediump float;varying vec2 uv;uniform samplerExternalOES tex;uniform vec3 detail;uniform float opening,restore;uniform sampler2D matte;uniform mat3 warp;varying mediump vec2 screenXY;void"
+                + " main(){vec4 p=texture2D(tex,uv);float opacity=1.;"
+                + " if(restore>0.){vec3 q=warp*vec3(screenXY,1.);vec2 st=q.xy/max(.001,q.z);"
+                + " if(q.z<=0.||max(abs(st.x),abs(st.y))>1.)discard;"
+                + " vec4 ref=texture2D(matte,.5+.5*st);"
+                + " float dark=smoothstep(max(.02,.16*ref.g),max(.038,.28*ref.g),ref.g-p.g);"
+                + " float leaf=smoothstep(.018,.05,p.g-max(p.r,p.b));"
+                + " float same=length(p.rgb-ref.rgb);float conf=smoothstep(.018,.06,same);"
+                + " opacity=restore*max(max(dark,leaf),conf*smoothstep(.19,.67,ref.a));"
+                + " if(opacity<.002)discard;}if(detail.z>0.){"
                 + " vec2 x=vec2(detail.x,0.),y=vec2(0.,detail.y);"
                 + " vec3 avg=.25*(texture2D(tex,uv+x).rgb+texture2D(tex,uv-x).rgb"
                 + " +texture2D(tex,uv+y).rgb+texture2D(tex,uv-y).rgb);"
@@ -151,7 +163,7 @@ class Lens {
                 + " float gain=smoothstep(.018,.07,abs(edge))*smoothstep(.04,.22,dot(p.rgb,vec3(.299,.587,.114)));"
                 + " p.rgb=clamp(p.rgb+clamp(.32*edge,-.026,.026)*gain*detail.z,0.,1.);}"
                 + " if(opening<1.){float radial=length(screenXY)*.34;"
-                + " p.rgb*=smoothstep(radial,radial+.52,opening);}gl_FragColor=p;}");
+                + " p.rgb*=smoothstep(radial,radial+.52,opening);}gl_FragColor=vec4(p.rgb,opacity);}");
     lights=lightProgram();
     clouds=program(
       "attribute vec3 a;attribute vec3 rgb;attribute vec2 delta;uniform float w;varying vec3 c;varying vec2 v;void main(){gl_Position=vec4(a.xy,0.,1.);gl_PointSize=clamp(a.z*w,2.,400.);c=rgb;v=delta;}",
@@ -167,6 +179,17 @@ class Lens {
     glTexParameteri(ext, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(ext, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(ext, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glUseProgram(camera);
+    restore=glGetUniformLocation(camera,"restore");transform=glGetUniformLocation(camera,"warp");
+    glUniform1i(glGetUniformLocation(camera,"matte"),1);
+    glActiveTexture(GL_TEXTURE1);
+    glGenTextures(1,tmp,0);matte=tmp[0];glBindTexture(GL_TEXTURE_2D,matte);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,MASK_SIZE,MASK_SIZE,0,GL_RGBA,GL_UNSIGNED_BYTE,null);
+    glActiveTexture(GL_TEXTURE0);
     image = new SurfaceTexture(texture);
     image.setDefaultBufferSize(cw, ch);
     input = new Surface(image);
@@ -189,13 +212,14 @@ class Lens {
   }
 
   HorizonMask horizon(int[] options,float[] physical,float horizontal,float vertical,long now){
+    active=null;
     int mode=HorizonMask.mode(options);
     if(mode==HorizonMask.OFF)return null;
     if(mode==HorizonMask.MANUAL)return HorizonMask.manual(physical,horizontal,vertical,HorizonMask.offset(options));
     SkyResult old=skyResult;
     if(!maskDisabled&&!skyClosed&&!skyBusy&&(now>=nextMask || old!=null&&!old.matches(physical,horizontal,vertical,now)&&now>=lastSample+100000000L)){
       lastSample=now;
-      nextMask=now+new long[]{600000000L,400000000L,250000000L}[Quality.level(options)];
+      nextMask=now+new long[]{170000000L,110000000L,80000000L}[Quality.level(options)];
       try{
         current(screen);
         if(skyFbo==0){
@@ -220,7 +244,7 @@ class Lens {
         skyWorker.execute(()->{
           try{
             HorizonMask result=HorizonMask.analyze(tiny,MASK_SIZE,MASK_SIZE,sampled,horizontal,vertical,prior);
-            if(!skyClosed)skyResult=new SkyResult(result,sampled,horizontal,vertical,now);
+            if(!skyClosed)skyResult=new SkyResult(result,Foreground.estimate(tiny,MASK_SIZE),sampled,horizontal,vertical,now);
           }catch(RuntimeException e){android.util.Log.w("Sky","Skyline estimate skipped",e);}
           finally{skyBusy=false;}
         });
@@ -228,6 +252,11 @@ class Lens {
       finally{glBindFramebuffer(GL_FRAMEBUFFER,0);}
     }
     SkyResult latest=skyResult;
+    if(latest!=null&&latest.pixels!=null&&now-latest.time<320000000L&&latest.matches(physical,horizontal,vertical,now)){
+      active=latest;
+      Foreground.warp(warp,latest.pose,latest.fx,latest.fy,physical,horizontal,vertical);
+      return null;
+    }
     return latest==null?null:latest.aligned(physical,horizontal,vertical,now);
   }
 
@@ -288,6 +317,20 @@ class Lens {
       attr(lightLocations.rgb, show.points, 3, 3, 32);
       attr(lightLocations.delta, show.points, 6, 2, 32);
       glDrawArrays(GL_POINTS, 0, n);
+    }
+    // Composite the same camera frame back over all smoke, trails and glows.
+    // Both EGL targets use one frozen estimate for this frame.
+    if(active!=null&&show!=null&&reveal>0&&(n>0||show.smokeCount>0)){
+      glUseProgram(camera);
+      if(active!=uploaded){
+        glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,matte);
+        glTexSubImage2D(GL_TEXTURE_2D,0,0,0,MASK_SIZE,MASK_SIZE,GL_RGBA,GL_UNSIGNED_BYTE,active.pixels);
+        glActiveTexture(GL_TEXTURE0);uploaded=active;
+      }
+      glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+      glUniformMatrix3fv(transform,1,false,warp,0);glUniform1f(restore,reveal);
+      attr(cameraA,quad,0,4,16);glDrawArrays(GL_TRIANGLE_STRIP,0,4);
+      glUniform1f(restore,0);
     }
     if (video) EGLExt.eglPresentationTimeANDROID(display, target, ns);
     if (!eglSwapBuffers(display, target)) throw new RuntimeException("显示中断");
