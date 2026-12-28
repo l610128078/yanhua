@@ -1,0 +1,2 @@
+status	beta_branch	beta_head	stable_ref_at_creation	stable_sha_at_creation	candidate_pr	candidate_sha	evidence
+WAIT_BASE	integration/fpv-beta (拟定，未创建)	-	v1.14.13	24cc2ffb0195af1306d104db110c98bc64ce5b96	https://github.com/l610128078/yanhua/pull/91	e127e38d89d81b24e904653d5a48c3a848b18139	尚待总协调者登记验收后的独立 beta 集成起点；原 PR 不是新开发基线
