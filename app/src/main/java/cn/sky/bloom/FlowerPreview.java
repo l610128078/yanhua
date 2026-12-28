@@ -132,8 +132,7 @@ final class FlowerPreview extends GLSurfaceView {
         if(!composited){glUseProgram(program);glUniform1f(locations.w,width*.5f);Lens.drawPointBuffer(locations,show.points,0,count);}
       }
       if(show.cinema.enabled){
-        if(delta<4_000_000L||delta>100_000_000L)show.cinema.reset(show.quality);
-        else show.reportCinematicCost(SystemClock.elapsedRealtimeNanos()-frameStart,delta);
+        show.reportCinematicCost(SystemClock.elapsedRealtimeNanos()-frameStart,delta);
       }
       Sound audio=audition;if(audio!=null)audio.commitFrame(time);
     }

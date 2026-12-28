@@ -552,8 +552,7 @@ class Session implements SensorEventListener {
       }
       if(show!=null&&show.cinema.enabled){
         long frameCost=SystemClock.elapsedRealtimeNanos()-now;
-        if(frameTarget<4_000_000L||frameTarget>100_000_000L)show.cinema.reset(show.quality);
-        else show.reportCinematicCost(frameCost,frameTarget);
+        show.reportCinematicCost(frameCost,frameTarget);
       }
     }catch(Exception e){
       fail(e);

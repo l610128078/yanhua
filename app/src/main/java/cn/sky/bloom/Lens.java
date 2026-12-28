@@ -458,6 +458,10 @@ class Lens {
     CinematicGlowLayer layer=video?cinemaGlowVideo:cinemaGlow;
     return layer!=null&&layer.used;
   }
+  String cinematicGlowMode(boolean video){
+    CinematicGlowLayer layer=video?cinemaGlowVideo:cinemaGlow;
+    return layer==null?"direct:not-requested":layer.mode();
+  }
   void detach() {
     current(screen);
     if (record != null) {

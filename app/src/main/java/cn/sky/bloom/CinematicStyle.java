@@ -28,21 +28,14 @@ final class CinematicStyle {
     budget=CinematicBudget.reset(enabled,Quality.level(opt));
   }
   void reset(int quality){budget=CinematicBudget.reset(enabled,quality);}
-  void cost(int quality,long frameNs,long targetNs){
-    if(enabled)budget=CinematicBudget.sample(budget,true,quality,frameNs,nominalTarget(targetNs));
-  }
-  // Camera/preview timestamps fluctuate around a completed frame cadence.
-  // Quantize the measured cadence to a nearby actual display interval so
-  // nanosecond jitter does not erase every sustained-load observation.
-  private static final int[] FPS={10,15,20,24,25,30,50,60,90,120};
-  static long nominalTarget(long measured){
-    if(measured<4_000_000L||measured>100_000_000L)return 0;
-    long best=0,error=Long.MAX_VALUE;
-    for(int fps:FPS){
-      long interval=1_000_000_000L/fps,delta=Math.abs(measured-interval);
-      if(delta<error){best=interval;error=delta;}
-    }
-    return best;
+  // Both the 30fps recorder and requested 33ms preview cadence define a
+  // fixed mode budget. Achieved callbacks are observations, never targets:
+  // a slow 55ms callback must not redefine its own allowable work as 55ms.
+  static final long REQUESTED_FRAME_NS=1_000_000_000L/30;
+  void cost(int quality,long frameNs,long callbackGapNs){
+    if(!enabled)return;
+    if(callbackGapNs<=0||callbackGapNs>500_000_000L){reset(quality);return;}
+    budget=CinematicBudget.sample(budget,true,quality,frameNs,REQUESTED_FRAME_NS);
   }
   boolean ordinary(SparkArt art){return enabled&&art==null;}
   int color(int rgb,float age,boolean explicit){
@@ -96,7 +89,9 @@ final class CinematicStyle {
       int p=i*8;float x=buffer.get(p),y=buffer.get(p+1),r=Math.abs(buffer.get(p+2));
       int x0=tile(x-r),x1=tile(x+r),y0=tile(y-r*ratio),y1=tile(y+r*ratio),max=1;
       for(int v=y0;v<=y1;v++)for(int u=x0;u<=x1;u++)max=Math.max(max,overlap[v*16+u]);
-      buffer.put(p+6,Math.min(buffer.get(p+6),CinematicSmoke.opacityCap(max)));
+      // Cloud fragment noise is at most .71+.16+.11+.08=1.06.
+      // Bound effective source alpha, not just the vertex attribute.
+      buffer.put(p+6,Math.min(buffer.get(p+6),CinematicSmoke.opacityCap(max)/1.06f));
     }
     buffer.position(kept*8);
     return kept;

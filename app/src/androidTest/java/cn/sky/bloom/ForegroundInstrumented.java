@@ -223,7 +223,9 @@ final class ForegroundInstrumented {
               Picture pic=sampleImage(recording?video:screen,new java.io.File(dir,name+".png"));
               require(pic.lit>30,"actual virtual display empty "+name);
               stage.accept("cinema sample "+name+" points="+count+" lit="+pic.lit+" peak="+pic.peak+
-                  " mean="+String.format(java.util.Locale.ROOT,"%.3f",pic.luminance)+" glow="+(film&&lens.cinematicGlowUsed(recording)));
+                  " mean="+String.format(java.util.Locale.ROOT,"%.3f",pic.luminance)+" glow="+(film&&lens.cinematicGlowUsed(recording))+
+                  " path="+(film?lens.cinematicGlowMode(recording):"direct"));
+              if(film)require(lens.cinematicGlowUsed(recording),"Actual style sample did not exercise glow layer: "+name);
               if(!film)original[i][k]=pic;
               else {int diff=differing(original[i][k],pic);stage.accept("cinema pair "+name+" changed="+diff);if(diff>20)changed++;}
             }
@@ -235,13 +237,25 @@ final class ForegroundInstrumented {
       // with alpha below the legacy cutoff must still visibly contribute.
       int[] dense=basis.clone();dense[CinematicStyle.MODE]=1;
       Show smoke=new Show(dense,Show.upright(0,0),null);
-      for(int i=0;i<300;i++)smoke.smokePoints.put(0).put(0).put(.16f).put(.7f).put(.5f).put(.4f).put(.1f).put(0);
+      for(int i=0;i<300;i++)smoke.smokePoints.put(0).put(0).put(.16f).put(1).put(1).put(1).put(.1f).put(0);
       smoke.smokeCount=smoke.cinema.capSmoke(smoke.smokePoints,300,0,1);smoke.smokePoints.flip();smoke.points.flip();
       require(smoke.smokeCount==CinematicStyle.MAX_LOCAL_SMOKE&&smoke.smokePoints.get(6)>.003f,
           "dense smoke thinned locally, retains visible alpha without raising cap");
-      checkedDraw(lens,false,smoke,0,0);Picture densePic=sampleImage(screen,new java.io.File(dir,"dense-smoke-screen.png"));
-      require(densePic.lit>0,"dense cinematic smoke visible in actual EGL");
-      stage.accept("cinema sample dense smoke peak="+densePic.peak+" lit="+densePic.lit);
+      for(boolean recording:new boolean[]{false,true}){
+        ImageReader reader=recording?video:screen;String target=recording?"second":"screen";
+        checkedDraw(lens,recording,null,0,0);Picture background=sampleImage(reader,new java.io.File(dir,"dense-smoke-background-"+target+".png"));
+        checkedDraw(lens,recording,smoke,0,0);Picture densePic=sampleImage(reader,new java.io.File(dir,"dense-smoke-"+target+".png"));
+        require(densePic.lit>0&&densePic.pixels.length==background.pixels.length,"dense cinematic smoke visible on "+target);
+        float maxAlpha=0;
+        for(int i=0;i<densePic.pixels.length;i++)for(int shift:new int[]{0,8,16}){
+          int base=background.pixels[i]>>shift&255,value=densePic.pixels[i]>>shift&255;
+          if(base<250)maxAlpha=Math.max(maxAlpha,(value-base)/(float)(255-base));
+        }
+        // Allow a narrow 8-bit blend/readback tolerance, but not cumulative
+        // over-exposure of the original source-over 0.55 bound.
+        require(maxAlpha>.10f&&maxAlpha<=.575f,"actual white smoke opacity cap "+target+" "+maxAlpha);
+        stage.accept("cinema sample dense smoke "+target+" peak="+densePic.peak+" lit="+densePic.lit+" measuredAlpha="+maxAlpha);
+      }
     }finally{if(lens!=null)lens.close();if(video!=null)video.close();screen.close();}
   }
   static void run(java.util.function.Consumer<String> stage){
@@ -280,6 +294,23 @@ final class ForegroundInstrumented {
         stage.accept("foreground:screen and second EGL AUTO");
         checkedDraw(lens,false,show,COORDS.length,0);compare(base,read(screen),true,"screen AUTO");
         checkedDraw(lens,true,show,COORDS.length,SystemClock.elapsedRealtimeNanos());compare(baseVideo,read(video),true,"second EGL target AUTO");
+        stage.accept("cinema glow layer AUTO camera/matte regression");
+        int[] filmOpts=opts.clone();filmOpts[CinematicStyle.MODE]=1;filmOpts[Quality.KEY]=Quality.STANDARD;
+        Show film=new Show(filmOpts,pose,null);
+        java.nio.FloatBuffer sourceLights=show.points.duplicate();sourceLights.position(0);
+        java.nio.FloatBuffer sourceSmoke=show.smokePoints.duplicate();sourceSmoke.position(0);
+        film.points.put(sourceLights).flip();film.smokePoints.put(sourceSmoke).flip();film.smokeCount=show.smokeCount;
+        checkedDraw(lens,false,film,COORDS.length,0);
+        require(lens.cinematicGlowUsed(false),"Expected actual isolated screen glow: "+lens.cinematicGlowMode(false));
+        compare(base,read(screen),true,"cinematic screen AUTO");
+        checkedDraw(lens,true,film,COORDS.length,SystemClock.elapsedRealtimeNanos());
+        require(lens.cinematicGlowUsed(true),"Expected actual isolated second-target glow: "+lens.cinematicGlowMode(true));
+        compare(baseVideo,read(video),true,"cinematic second EGL target AUTO");
+        stage.accept("cinema glow verified screen="+lens.cinematicGlowMode(false)+" second="+lens.cinematicGlowMode(true));
+        checkedDraw(lens,false,null,0,0);int[] clean=read(screen);
+        checkedDraw(lens,true,null,0,SystemClock.elapsedRealtimeNanos());int[] cleanVideo=read(video);
+        for(int k=0;k<base.length;k++)
+          require(delta(base[k],clean[k])<=3&&delta(baseVideo[k],cleanVideo[k])<=3,"camera-only pixels after glow are unchanged");
         stage.accept("foreground:mixed ground and air");
         // Simulate a verified patch only under the first particle. Aerial
         // particles still cannot draw through that patch or the adjacent wall.

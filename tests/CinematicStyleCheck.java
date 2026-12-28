@@ -53,12 +53,17 @@ final class CinematicStyleCheck {
     int kept=style.capSmoke(f,301,20,1.5f);
     float a=f.get(6),b=f.get((kept-1)*8+6);
     ok(kept==CinematicStyle.MAX_LOCAL_SMOKE+1&&style.keptGround==20&&a>.003f&&
-       1-Math.pow(1-a,kept-1)<=.55001&&b>.1f,"local dense smoke thinned without vanishing or overbright overlap");
+       1-Math.pow(1-1.06*a,kept-1)<=.55001&&b>.1f,"local dense smoke thinned without vanishing or overbright overlap");
     FloatBuffer faint=FloatBuffer.allocate(8);faint.put(0).put(0).put(.1f).put(1).put(1).put(1).put(.002f).put(0);
     ok(style.capSmoke(faint,1,0,1)==1&&faint.get(6)==.002f,"positive faint smoke is preserved, never artificially raised");
-    for(int i=0;i<60;i++)style.cost(Quality.HIGH,55_000_000L,33_100_000L+i*3000);
-    ok(style.budget.stage>0,"sustained measured pressure despite timestamp jitter");
-    style.reset(Quality.HIGH);ok(style.budget.stage==0,"pause/reset");
+    for(int i=0;i<60;i++)style.cost(Quality.HIGH,55_000_000L,55_000_000L+i*3000);
+    ok(style.budget.stage>0&&style.budget.targetNs==CinematicStyle.REQUESTED_FRAME_NS,
+        "a sustained 55ms callback cannot normalize its 55ms actual render cost");
+    style.cost(Quality.HIGH,9_000_000L,1_000_000_000L);
+    ok(style.budget.stage==0&&style.budget.streakNs==0,"pause/reset by idle gap");
+    for(int i=0;i<60;i++)style.cost(Quality.HIGH,55_000_000L,55_000_000L);
+    ok(style.budget.stage>0,"pressure reappears after resume");
+    style.reset(Quality.HIGH);ok(style.budget.stage==0,"explicit reset");
   }
   static void giant(){
     int[] a=opts(false,0),b=opts(true,0);
