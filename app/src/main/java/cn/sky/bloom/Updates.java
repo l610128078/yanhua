@@ -16,7 +16,9 @@ import java.security.cert.CertificateFactory;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 final class Updates {
-  static final AtomicBoolean checking = new AtomicBoolean();
+  static boolean autoEnabled(Activity a){
+    return a.getSharedPreferences("updates",0).getBoolean(LaunchNotice.KEY,LaunchNotice.DEFAULT);
+  }
   static final AtomicBoolean manualCheck = new AtomicBoolean();
   static final String AUTHOR = "繁星所爱之人";
   static final String ACCOUNT = "l610128078";
@@ -187,12 +189,9 @@ final class Updates {
 
   static void check(Activity a, boolean manual) {
     if(!"cn.sky.bloom".equals(a.getPackageName())){if(manual)toast(a,"验收版不检查正式更新。");return;}
-    SharedPreferences prefs = a.getSharedPreferences("updates", 0);
-    long elapsed = System.currentTimeMillis() - prefs.getLong("checked", 0);
-    if (!manual && elapsed >= 0 && elapsed < 21600000L) return;
-    AtomicBoolean lock = manual ? manualCheck : checking;
-    if (!lock.compareAndSet(false, true)) {
-      if (manual) toast(a, "正在检查，请稍后再试");
+    if(!manual&&!autoEnabled(a))return;
+    if (manual && !manualCheck.compareAndSet(false, true)) {
+      toast(a, "正在检查，请稍后再试");
       return;
     }
     if (manual) toast(a, "正在检查更新…");
@@ -207,7 +206,7 @@ final class Updates {
               final Release r = result;
               a.runOnUiThread(
                   () -> {
-                    lock.set(false);
+                    if(manual)manualCheck.set(false);
                     if (a.isFinishing() || a.isDestroyed()) return;
                     if (r == null) {
                       if (manual && available(a))
@@ -221,37 +220,40 @@ final class Updates {
                             .show();
                       return;
                     }
-                    PackageInfo local = installed(a);
-                    boolean newer = r.newer(local.getLongVersionCode());
-                    if (!available(a) && newer) return;
-                    prefs.edit().putLong("checked", System.currentTimeMillis()).apply();
-                    if (!available(a) || (!newer && !manual)) return;
-                    AlertDialog.Builder box = new AlertDialog.Builder(a);
-                    if (newer) {
-                      box.setTitle("发现新版本 v" + r.name)
-                          .setMessage(
-                              "当前 v"
-                                  + local.versionName
-                                  + "　→　v"
-                                  + r.name
-                                  + "\n\n本次更新\n"
-                                  + r.notes
-                                  + "\n\n点击直接下载即可自动选择可用线路，验证安装包后由系统提示安装。")
-                          .setPositiveButton("直接下载", (d, w) -> download(a, r))
-                          .setNeutralButton("浏览器下载", (d, w) -> browserDownload(a, r))
-                          .setNegativeButton("稍后", null);
-                    } else {
-                      box.setTitle("已是最新版本 v" + local.versionName)
-                          .setMessage(
-                              r.code == local.getLongVersionCode()
-                                  ? "本次更新\n" + r.notes
-                                  : "查到的版本号比你手机上的低，可能是备用线路还没同步。")
-                          .setPositiveButton("知道了", null);
-                    }
-                    box.show();
+                    if(!manual){
+                      if(a instanceof Main)((Main)a).offerUpdate(r);
+                    }else if(available(a))details(a,r);
                   });
             },
             "SkyBloomUpdates")
         .start();
+  }
+
+  static void details(Activity a,Release r){
+    PackageInfo local=installed(a);
+    boolean newer=r.newer(local.getLongVersionCode());
+    AlertDialog.Builder box = new AlertDialog.Builder(a);
+    if (newer) {
+      box.setTitle("发现新版本 v" + r.name)
+          .setMessage(
+              "当前 v"
+                  + local.versionName
+                  + "　→　v"
+                  + r.name
+                  + "\n\n本次更新\n"
+                  + r.notes
+                  + "\n\n点击直接下载即可自动选择可用线路，验证安装包后由系统提示安装。")
+          .setPositiveButton("直接下载", (d, w) -> download(a, r))
+          .setNeutralButton("浏览器下载", (d, w) -> browserDownload(a, r))
+          .setNegativeButton("稍后", null);
+    } else {
+      box.setTitle("已是最新版本 v" + local.versionName)
+          .setMessage(
+              r.code == local.getLongVersionCode()
+                  ? "本次更新\n" + r.notes
+                  : "查到的版本号比你手机上的低，可能是备用线路还没同步。")
+          .setPositiveButton("知道了", null);
+    }
+    box.show();
   }
 }
