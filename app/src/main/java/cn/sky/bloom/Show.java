@@ -847,7 +847,7 @@ class Show {
             boolean oldGlow=quality!=Quality.LOW||distance<500;
             boolean oldCore=(design==null||!design.color)&&(quality!=Quality.LOW||distance<650||(i/starStep)%2==0);
             float speed = drag * (1 - f) * .022f;
-            if(style&&!explicit&&(!goldSample||quality!=Quality.LOW)){
+            if(style&&!explicit){
               cinemaHead(a,b,c,2.02f,color,1.95f*bright,
                   star[j]*speed+curlDX,star[j+1]*speed+curlDY,star[j+2]*speed+.022f*vertical+curlDZ,
                   oldGlow,oldCore,willow?CinematicSpark.GOLD_WILLOW:CinematicSpark.GENERIC,age,styleId,goldSample);

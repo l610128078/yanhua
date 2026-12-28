@@ -94,6 +94,28 @@ final class CinematicStyleCheck {
       }
     }
   }
+  static void primarySlots(){
+    // Close view would have both old glow and core. They must not be
+    // reintroduced on low/adaptively reduced cinematic quality.
+    int[] lo=opts(true,0);lo[Quality.KEY]=Quality.LOW;
+    Show low=new Show(lo,Show.upright(0,0),null);
+    low.m=Show.upright(0,0);low.fx=low.fy=1.8f;
+    low.cinemaHead(0,250,0,2.02f,0xffbe67,1.95f,0,0,0,true,true,
+        CinematicSpark.GOLD_WILLOW,.31f,1,true);
+    ok(low.points.position()/8==1,"close LOW gold willow keeps previous one-slot cinematic head");
+    Show high=new Show(opts(true,0),Show.upright(0,0),null);
+    high.m=Show.upright(0,0);high.fx=high.fy=1.8f;
+    high.cinemaHead(0,250,0,2.02f,0xffbe67,1.95f,0,0,0,true,true,
+        CinematicSpark.GOLD_WILLOW,.31f,1,true);
+    int full=high.points.position()/8;
+    ok(full==3,"close HIGH full stage uses original three head slots at most");
+    for(int i=0;i<100;i++)high.cinema.cost(Quality.HIGH,60_000_000L,60_000_000L);
+    ok(high.cinema.budget.stage==CinematicBudget.MINIMAL,"sustained cost reduces decorations");
+    high.points.clear();
+    high.cinemaHead(0,250,0,2.02f,0xffbe67,1.95f,0,0,0,true,true,
+        CinematicSpark.GOLD_WILLOW,.31f,1,true);
+    ok(high.points.position()/8==1,"close HIGH adaptive stage keeps only mandatory point");
+  }
   static void fidelity(){
     ok(CinematicStyle.willowWeight(.10f,.69f)>.60f&&CinematicStyle.willowWeight(1,.31f)==1,
         "willow material cannot multiply away the already-fading old spark");
@@ -133,5 +155,5 @@ final class CinematicStyleCheck {
     }
     ok(different>50,"giant actual CPU display changes");
   }
-  public static void main(String[] args){comparison();smokeAndBudget();nonTargetRegression();fidelity();giant();System.out.println("PASS CinematicStyleCheck "+checks+" runtime assertions; legacy/palette/image/scene/giant/smoke/caps/pressure (CPU samples)");}
+  public static void main(String[] args){comparison();smokeAndBudget();nonTargetRegression();primarySlots();fidelity();giant();System.out.println("PASS CinematicStyleCheck "+checks+" runtime assertions; legacy/palette/image/scene/giant/smoke/caps/pressure (CPU samples)");}
 }
