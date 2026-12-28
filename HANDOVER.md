@@ -1,6 +1,13 @@
 # 天幕烟花 Android 开发交接
 
-## 最新发布 · v1.14.3（2026-12-28）
+## 最新发布 · v1.14.4（2026-12-28）
+
+- 正式 [Release v1.14.4](https://github.com/l610128078/yanhua/releases/tag/v1.14.4)，`cn.sky.bloom` versionCode 37、Android 10+；APK 3,368,849 字节，SHA256 `5a08039d2d5d5329f1d90b264e603722ace1813f5f38273cba24af04502b4908`；原发布证书 SHA256 `45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211`。原签名及递增版本核验，原密钥口令仅用户私有备份。
+- [PR #62](https://github.com/l610128078/yanhua/pull/62) 最终 head `ecd4bcaaa88d92df8977c0a702ea0d8aa9fc2dbb`，merge `1f16f6a01a3d90a2617ad76b2092d2e56f3d83fe`，准确源码树 `2a91e006541d5c483f4d3ad1879b743b54a66fe2`。43 组回归、Android CI 52226921146/52226915628、两轮 AOSP 52226921162/52226915594（启动7/7、作品库、实际 GLES 双输出、历史日志及卡片交互均通过）；正式 SDK 构建及 APK 内置 CHANGELOG.md 逐字节一致验证。
+- 主作品是普通的真实虚拟空间升空与爆开，成形后持续动态闪烁，保留世界坐标，转向、变焦、临时遮挡正确；不贴屏、不循环重复发射/声音，仅地面不额外发射主作品。自定义库卡片布局与单独设置、短按/长按预览，智能提取优化主体轮廓、孔洞和干扰、手动框选；已存作品须重新导入原图才应用新算法。关于与更新提供本次及历史版本离线日志。详见 `docs/art-hold.md`、`docs/history-grid-subject.md`。CHANGELOG.md 是生产构建输入，发布后不能在不提高版本的情况下重新构建覆盖原 APK。
+- 发布 PR #63 的 Android CI 52231612451/52231608487，发布 tag `3ac48f07a5b0c69e37520d383cb1f0037370a354`，发布任务 [52231809814](https://github.com/l610128078/yanhua/actions/runs/52231809814) 成功。GitHub、jsDelivr cdn/Fastly/Gcore 实际下载四份 APK 均匹配签名包哈希和大小。此 PR 独立激活签名清单 blob `54d0dc90a0fe058bcda7fcb84528600ee7f2b1ea`。真实 Camera2、手机 FPS/录像编码、复杂真实图片与大陆设备的网络表现仍待真机验证。
+
+## 上一正式发布 · v1.14.3（2026-12-28）
 
 - 正式 [Release v1.14.3](https://github.com/l610128078/yanhua/releases/tag/v1.14.3)，`cn.sky.bloom` versionCode 36、Android 10+；APK 3,352,400 字节、SHA256 `c212806007315f16f122f31c827d105b1134b41468ea573fcdb1aff5a08844aa`；原发布证书 SHA256 `45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211`。包名、签名、递增版号核验，可覆盖旧版；原密钥和口令保留用户私有备份，不提交。
 - 组合 PR [#59](https://github.com/l610128078/yanhua/pull/59) 保留 #58，最终 head `55b7e98da9306fe40ed02e519216e8e452fc209f`、merge `b0094181321a2635c795c4ce33006808d50444f7`、tree `97be8f3fd0061f3b81c0993ec1c99e5dae3ff8be`。76 个正式构建输入与 Git blob 一致、41 组 JVM 回归与 SDK 正式构建通过。初轮 AOSP 52222875949 因测试接收 EGL RGBX 误用 RGBA 失败（artifact 18022000048），修正接收格式，不改生产行为或放宽断言；最终两轮 [52223285439](https://github.com/l610128078/yanhua/actions/runs/52223285439)、[52223291560](https://github.com/l610128078/yanhua/actions/runs/52223291560) 实际 GLES 两输出、日夜房屋树枝、孔洞、关闭/转向失效、启动7/7以及作品库交互全部通过；Android CI [52223285441](https://github.com/l610128078/yanhua/actions/runs/52223285441)、[52223291420](https://github.com/l610128078/yanhua/actions/runs/52223291420) 通过。前景估算宿主 160×160 200 帧 median 1.471ms、p95 3.065ms，非手机性能。
@@ -24,7 +31,7 @@
 - 真机待验：实际 Camera2、建筑/植物遮挡、耳机声像和音画同步、相册选择器、多机型性能、录像与原签名覆盖安装（签名包名版本已核验，未在真机实施）。若需回退，应从可靠源码修复并提高 versionCode，勿要求用户降级。
 
 
-基线为 [l610128078/yanhua](https://github.com/l610128078/yanhua) 的 [v1.2 源码导入提交](https://github.com/l610128078/yanhua/commit/5880a6c32c199e9bf775ad2171304bc330e02bdc)。后续工程配置和交接文档以 main 为准。应用包名 cn.sky.bloom，当前源码版本 v1.14.3，versionCode 36（当前正式发布以 Releases 和 update.properties 为准），最低 API 29，目标 API 35。项目无服务器、无账号体系，不依赖其他项目。
+基线为 [l610128078/yanhua](https://github.com/l610128078/yanhua) 的 [v1.2 源码导入提交](https://github.com/l610128078/yanhua/commit/5880a6c32c199e9bf775ad2171304bc330e02bdc)。后续工程配置和交接文档以 main 为准。应用包名 cn.sky.bloom，当前源码版本 v1.14.4，versionCode 37（当前正式发布以 Releases 和 update.properties 为准），最低 API 29，目标 API 35。项目无服务器、无账号体系，不依赖其他项目。
 
 ## 1.14.2 混合自定义烟花
 
