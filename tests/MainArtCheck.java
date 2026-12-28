@@ -14,30 +14,36 @@ final class MainArtCheck {
     }
     return bytes.toByteArray();
   }
-  static int testPersistent(float fx,float fy,boolean groundOnly){
-    int[] o=ArtMixCheck.settings(2,5,4,5);
-    if(groundOnly)o[GroundShow.MODE]=GroundShow.ONLY;
-    Show s=new Show(o,Show.upright(0,.25),null);
+  static float[] positions(Show s){float[] xy=new float[s.mainArtPoints*2];for(int i=0;i<s.mainArtPoints;i++){xy[i*2]=s.points.get(i*8);xy[i*2+1]=s.points.get(i*8+1);}return xy;}
+  static int testPersistent(float fx,float fy)throws Exception{
+    int[] o=ArtMixCheck.settings(2,2,0,0);o[GroundShow.MODE]=GroundShow.ORIGINAL;o[10]=fx<0?1:0;o[6]=2;o[47]=1;
+    float pitch=(float)Show.elevation(o);float[] m=Show.upright(0,pitch);
+    RealityCheck.Track track=new RealityCheck.Track();Show s=new Show(o,m,track);s.next=Float.MAX_VALUE;s.random.setSeed(721);
     s.setMainArt(ArtMixCheck.art(false,0).withDuration(8),ArtMixCheck.art(true,0).withDuration(3));
-    s.designs=new SparkArt[]{ArtMixCheck.art(true,0).withDuration(10)};
-    float[] m=Show.upright(.5,.25);
-    int n=s.frame(0,m,fx,fy);
-    int first=s.mainArtPoints;
-    require(n>=first&&first>800&&first<=MainArt.MAX_POINTS,"initial two main works");
-    float prev=s.points.get(0);
-    for(int i=0;i<first*8;i+=8){
-      float x=s.points.get(i),y=s.points.get(i+1);
-      require(Math.abs(x)<.97&&y>=-.04&&y<.97,"upper safe region "+x+","+y);
-    }
-    MainArt.Work t=s.mainArt.text,p=s.mainArt.picture;
-    if(Math.abs(fy/fx)<.88)require(t.cy>p.cy+.25f,"portrait vertical slots");
-    else require(p.cx>t.cx+.5f,"landscape side by side");
-    for(int i=1;i<=8;i++){
-      int total=s.frame(i*9.8f,Show.upright(.5+i*.52,.25),fx,fy);
-      require(s.mainArtPoints>800&&s.mainArtPoints<=MainArt.MAX_POINTS,"persistent beyond any set duration");
-      require(total>=s.mainArtPoints&&total<=70000,"global hard cap");
-    }
-    require(s.points.get(0)!=prev,"main work is animated");
+    s.frame(0,m,fx,fy);
+    Show.Shell t=s.mainArt.textShell,p=s.mainArt.pictureShell;
+    require(t!=null&&p!=null&&t.persistent&&p.persistent&&s.shells.size()==2,"two independent ordinary world shells scheduled once");
+    require(t.time>0&&p.time>0&&t.delay>0&&p.delay>0,"normal flight before explosion "+t.time+"/"+p.time);
+    require(s.mainArtPoints<=170,"no already-formed screen art before explosion");
+    require(Math.hypot(t.x-p.x,t.y-p.y)>1||Math.abs(t.z-p.z)>1,"distinct real-space firing sites");
+    Show.Shell early=t.time<p.time?t:p,late=early==t?p:t;
+    s.frame(early.time-.20f,m,fx,fy);require(!early.mainAudio&&!late.mainAudio,"no premature burst sound");
+    s.frame(early.time+.04f,m,fx,fy);require(early.mainAudio,"burst cue from ordinary shell");
+    s.frame(late.time+.04f,m,fx,fy);require(late.mainAudio,"second burst cue");
+    float a=Math.max(t.time,p.time)+MainArt.HOLD+.6f;
+    int count=s.frame(a,m,fx,fy),first=s.mainArtPoints;
+    require(first>200&&first<=MainArt.MAX_HELD_POINTS&&count>=first,"formed visible persistent work within budget "+first);
+    float[] original=positions(s);float color=s.points.get(3);int sounds=track.mixer.events.size();
+    float[] away=Show.upright(Math.PI,-pitch);
+    s.frame(a+20,away,fx,fy);require(s.mainArtPoints==0,"turning away must not follow screen");
+    s.frame(a+40,m,fx,fy);require(s.mainArtPoints==first&&Arrays.equals(original,positions(s)),"return to exactly same world projection");
+    require(s.points.get(3)!=color,"held sparks still twinkle");
+    require(s.shells.size()==2&&s.mainArt.textShell==t&&s.mainArt.pictureShell==p&&track.mixer.events.size()==sounds,"no new shells or repeated audio after hold");
+    float[] e=new float[HorizonMask.COLS],c=new float[HorizonMask.COLS],g=new float[HorizonMask.COLS];Arrays.fill(e,2);Arrays.fill(c,1);
+    s.horizon=new HorizonMask(e,c,g,false);s.frame(a+45,m,fx,fy);require(s.mainArtPoints==0,"held work respects temporary foreground");
+    s.horizon=null;s.frame(a+50,m,fx,fy);require(Arrays.equals(original,positions(s)),"occlusion did not relocate or destroy persistent work");
+    s.frame(a+52,m,fx*1.15f,fy*1.15f);require(s.mainArtPoints>0,"zoom projects the same world positions");
+    s.frame(a+54,m,fx,fy);require(Arrays.equals(original,positions(s)),"zoom return restores exact projection");
     return first;
   }
   public static void main(String[] args)throws Exception{
@@ -64,16 +70,10 @@ final class MainArtCheck {
       require(s.frame(shell.time+seconds*.73f,s.origin,1.8f,2.7f)>150,"late frame beyond old cutoff if long");
       require(s.frame(shell.time+seconds*1.04f+.3f,s.origin,1.8f,2.7f)==0,"finite burnout");
     }
-    int portrait=testPersistent(2.0f,1.2f,false),landscape=testPersistent(2.0f,3.2f,false);
-    int mirror=testPersistent(-2.0f,1.2f,true);
-    // Placement never bypasses horizon occlusion, even for continuous works.
-    int[] o=ArtMixCheck.settings(1,2,0,0);
-    Show hidden=new Show(o,Show.upright(0,.25),null);hidden.setMainArt(text,image);
-    float[] edges=new float[HorizonMask.COLS],confidence=new float[HorizonMask.COLS],geometry=new float[HorizonMask.COLS];
-    Arrays.fill(edges,1.5f);Arrays.fill(confidence,1f);
-    hidden.horizon=new HorizonMask(edges,confidence,geometry,false);
-    hidden.frame(0,hidden.origin,2,1.2f);
-    require(hidden.mainArtPoints==0,"main works cannot bypass occluder");
-    System.out.println("PASS v2 migration, independent 3–10 second durations, main roles, pause, finite burnout, continuous animated portrait/landscape/mirror main works, mask and budget; points "+portrait+"/"+landscape+"/"+mirror);
+    int portrait=testPersistent(2.0f,1.2f),landscape=testPersistent(1.8f,3.0f),mirror=testPersistent(-2.0f,1.2f);
+    int[] groundOptions=ArtMixCheck.settings(1,2,0,0);groundOptions[GroundShow.MODE]=GroundShow.ONLY;
+    Show ground=new Show(groundOptions,Show.upright(0,.25),null);ground.setMainArt(text,image);
+    ground.frame(10,ground.origin,2,1.2f);require(ground.mainArtPoints==0&&!ground.mainArt.launched&&ground.shells.isEmpty(),"only-ground mode still does not launch aerial art");
+    System.out.println("PASS v2 migration, independent 3–10 second finite durations, main roles and pause; normal lift/burst, world anchor, away/back, mirror/zoom, temporary occlusion, twinkle and no repeat audio; held points "+portrait+"/"+landscape+"/"+mirror);
   }
 }

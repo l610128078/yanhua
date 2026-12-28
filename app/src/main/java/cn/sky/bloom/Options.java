@@ -206,7 +206,7 @@ public class Options extends Activity {
     controls.addView(badge);
     ScrollView details=new ScrollView(this);
     details.setFillViewport(true);
-    TextView desc=row(art!=null?"作品将与普通烟花混合，在不同方位和远近自然绽放。缤纷配色下，文字随机颜色、图片保留原色。管理作品时可以分别设置 3–10 秒显示时长，也可选一份主文字和一份主图案持续显示。":id<0?GroundShow.notes[-id-1]+"\n\n轻点试听音效，跟着画面听一遍。":FlowerInfo.describe(id)+"\n\n声音："+(Mix.field(a)?"现场原声，同类燃放动作共用录音":FlowerAudio.get(id).description)+"。\n预览默认没有声音，想听可以点试听。试听会跟着当前画面演示；选了真实声速时，远处烟花会晚一些响。预览不会改变你的选择。",15,0xffe0e5f1);
+    TextView desc=row(art!=null?"作品将与普通烟花混合，在不同方位和远近自然绽放。缤纷配色下，文字随机颜色、图片保留原色。管理作品时可以分别设置 3–10 秒显示时长，也可选一份主文字和一份主图案，正常升空爆开后在原位置持续闪烁。":id<0?GroundShow.notes[-id-1]+"\n\n轻点试听音效，跟着画面听一遍。":FlowerInfo.describe(id)+"\n\n声音："+(Mix.field(a)?"现场原声，同类燃放动作共用录音":FlowerAudio.get(id).description)+"。\n预览默认没有声音，想听可以点试听。试听会跟着当前画面演示；选了真实声速时，远处烟花会晚一些响。预览不会改变你的选择。",15,0xffe0e5f1);
     if(compact)desc.setPadding(dp(8),dp(5),dp(8),dp(5));
     details.addView(desc);
     controls.addView(details,split?new LinearLayout.LayoutParams(-1,0,1):
@@ -639,7 +639,7 @@ public class Options extends Activity {
       categoryDetails[SettingSections.SHOW].setText(GroundShow.modes[GroundShow.mode(a)]+" · "+SettingSections.DESCRIPTIONS[SettingSections.SHOW]);
       categoryDetails[SettingSections.CAMERA].setText(choices[ViewControl.KEY][a[ViewControl.KEY]]+" · "+SettingSections.DESCRIPTIONS[SettingSections.CAMERA]);
       categoryDetails[SettingSections.MEDIA].setText(Quality.names[a[Quality.KEY]]+" · "+SettingSections.DESCRIPTIONS[SettingSections.MEDIA]);
-      categoryDetails[SettingSections.ABOUT].setText("v"+Updates.installed(this).versionName+" · 作者与检查更新");
+      categoryDetails[SettingSections.ABOUT].setText("v"+Updates.installed(this).versionName+" · 作者、检查更新与日志");
       for(int page=0;page<categoryDetails.length;page++){
         View card=(View)categoryDetails[page].getParent();
         card.setContentDescription(SettingSections.TITLES[page]+"，"+categoryDetails[page].getText());
@@ -717,6 +717,13 @@ public class Options extends Activity {
     check.setFocusable(true);
     check.setOnClickListener(v -> Updates.check(this, true));
     settingsPages[SettingSections.ABOUT].addView(check,spaced(7));
+    LinearLayout logs=new LinearLayout(this);logs.setOrientation(1);logs.setBackground(bg(0xff202b42,dp(16)));
+    TextView latestLog=row("本次更新日志",16,-1),pastLog=row("历史版本更新日志",16,-1);
+    latestLog.setMinHeight(dp(48));pastLog.setMinHeight(dp(48));latestLog.setFocusable(true);pastLog.setFocusable(true);
+    latestLog.setOnClickListener(v->HistoryDialog.open(this,false));pastLog.setOnClickListener(v->HistoryDialog.open(this,true));
+    logs.addView(latestLog);View divider=new View(this);divider.setBackgroundColor(0xff354466);
+    LinearLayout.LayoutParams line=new LinearLayout.LayoutParams(-1,dp(1));line.leftMargin=dp(16);line.rightMargin=dp(16);logs.addView(divider,line);
+    logs.addView(pastLog);settingsPages[SettingSections.ABOUT].addView(logs,spaced(8));
     try(java.util.Scanner credits=new java.util.Scanner(getAssets().open("recordings.txt"),"UTF-8")){
       TextView sources=row(credits.useDelimiter("\\A").next(),13,0xffbfcce2);
       sources.setTextIsSelectable(true);

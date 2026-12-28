@@ -212,6 +212,7 @@ class Show {
 
   class Shell {
     final SparkArt design;
+    final boolean persistent;
     float x, y, z, time, radius, life;
     int type, col, n;
     float[] star, child;
@@ -242,6 +243,10 @@ class Show {
       this(start,side,level,bearing,range,scale,fixed,null);
     }
     Shell(float start,float side,float level,double bearing,float range,float scale,int fixed,SparkArt art){
+      this(start,side,level,bearing,range,scale,fixed,art,false);
+    }
+    Shell(float start,float side,float level,double bearing,float range,float scale,int fixed,SparkArt art,boolean persistent){
+      this.persistent=persistent;
       design=art!=null?art:mixing?artMix.next(designs):null;
       this.scale = scale;
       bearing=Observation.bearing(opt,heading,bearing);
@@ -283,6 +288,7 @@ class Show {
       if(design!=null){
         n=previewDesign==design?design.rgb.length:ArtMix.pointCount(design,quality,distance,scale);
         life=design.seconds;
+        if(persistent)n=Math.min(n,quality==Quality.LOW?320:quality==Quality.HIGH?1000:650);
         double facing=Math.hypot(x,y)<.01?bearing:Math.atan2(x,y);
         basis=upright(facing,Math.atan2(z,Math.hypot(x,y)));
       }
@@ -450,6 +456,24 @@ class Show {
       }
     }
 
+    // Match exactly the formed ordinary artwork at HOLD, then use its same
+    // world-space spark positions with a time-varying brightness. No screen
+    // anchors, repeated bursts, audio replays or ongoing smoke generation.
+    void drawHeld(float elapsed){
+      if(!visible())return;
+      float q=MainArt.HOLD,drag=2.46f,f=Math.min(1,(1-(float)Math.exp(-drag*q))/.96f),fall=ArtHold.shellFall(life),rise=ArtHold.shellRise(life);
+      for(int i=0;i<n;i++){
+        int j=i*5;float seed=star[j+4],breeze=wind*(.68f+.24f*seed+.18f*star[j+2]/radius);
+        float drift=breeze*q*(1-.78f/(1+q)),wobble=.2f*sin(q*(3+seed*2)+seed*63)*q*.32f;
+        float a=x+star[j]*f+origin[0]*(drift+wobble),b=y+star[j+1]*f+origin[3]*(drift+wobble),c=z+star[j+2]*f+origin[6]*(drift+wobble)-fall*q*q+q*rise;
+        if(c<groundZ)continue;
+        float bright=transmission*ArtHold.persistentBrightness(elapsed,star[j+3],seed);int color=sparkColor(i);
+        if(quality!=Quality.LOW||distance<500)dot(a,b,c,8.6f*thickness,color,.17f*bright,1);
+        // Use the same core size/color and continuous twinkle as a normal formed shell.
+        dot(a,b,c,2.02f,color,1.95f*bright,0);
+      }
+    }
+
     void draw(float now) {
       float t = now - time;
 
@@ -496,6 +520,7 @@ class Show {
           scheduleCues(Math.max(now,mainAudioAnchor+splitTime(type)),secondary,audioProfile.burst.length,gain,pan);
         }
       }
+      if(persistent&&t>=MainArt.HOLD){drawHeld(t);return;}
       if (t > (design==null?5.8f:life*1.04f+.05f)) return;
       groundFlash(t+delay);
       if (t < 0) {
@@ -525,7 +550,7 @@ class Show {
       int ideal = (int) ((willow ? 39 : 23) * tail);
       int count = Quality.trailCap(quality,distance,ideal,maxTrail);
       int starStep=design==null?Quality.starStep(quality,distance):1;
-      if(design!=null)count=Math.min(4,count);
+      if(design!=null)count=Math.min(persistent?1:4,count);
       boolean spinner=Realism.spinner(type);
       boolean usesStrobe=type==4||type==12||type==20||type==28;
       for (int i = 0; i < n; i+=starStep) {
@@ -992,12 +1017,13 @@ class Show {
     m = rotation;
     fx = horizontal;
     fy = vertical;
-    mainArtPoints=mainArt==null?0:mainArt.frame(this,t);
+    mainArtPoints=0;
     if(GroundShow.active(opt)){
       if(ground==null)ground=new GroundShow(this);
       ground.frame(t);
       if(GroundShow.mode(opt)==GroundShow.ONLY)return finishFrame();
     }
+    if(mainArt!=null)mainArt.launch(this,t);
     if (t >= next) {
       int n = new int[] {1, 3, 6}[opt[1]];
       if(density==1)n=Math.max(1,(n+1)/2);
@@ -1088,10 +1114,11 @@ class Show {
       for(Shell s:shells) drawSmoke(s,t);
       colorMist(t);
     }
+    if(mainArt!=null)mainArtPoints=mainArt.draw(this,t);
     if(city!=null)city.lights(t);
     if(GroundShow.mode(opt)==GroundShow.ORIGINAL&&GroundEffects.enabled(opt)){if(near==null)near=new NearLayer(this);near.frame(t);}
     for (Shell s : shells)
-      if (t >= s.time && t - s.time < s.life * 1.13f && s.visible()) {
+      if (!s.persistent && t >= s.time && t - s.time < s.life * 1.13f && s.visible()) {
         int step=s.design==null?Quality.starStep(quality,s.distance):1;
         active+=(s.n+step-1)/step;
       }
@@ -1099,10 +1126,10 @@ class Show {
     int kept=0,oldCount=shells.size();
     for(int i=0;i<oldCount;i++){
       Shell s=shells.get(i);
-      if(t-s.time>Math.max(Math.max(smokeMode==0?5.8:smokeLife(),s.design==null?0:s.life*1.04+.05), AudioTiming.travel(opt,s.distance)+s.audioProfile.lastDelay+.25))continue;
+      if(!s.persistent&&t-s.time>Math.max(Math.max(smokeMode==0?5.8:smokeLife(),s.design==null?0:s.life*1.04+.05), AudioTiming.travel(opt,s.distance)+s.audioProfile.lastDelay+.25))continue;
       if(kept!=i)shells.set(kept,s);
       kept++;
-      s.draw(t);
+      if(!s.persistent)s.draw(t);
     }
     if(kept<oldCount)shells.subList(kept,oldCount).clear();
     return finishFrame();

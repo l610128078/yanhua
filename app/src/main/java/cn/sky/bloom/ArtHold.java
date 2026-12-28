@@ -21,5 +21,12 @@ final class ArtHold {
     float twinkle=.90f+.10f*(float)Math.sin(time*(12+seed*17)+seed*91);
     return rise*fade*twinkle*(.82f+.18f*seed);
   }
+  static float persistentBrightness(float time,float life,float seed){
+    float formed=Math.min(time,MainArt.HOLD);
+    float rise=.60f+.40f*smooth((formed+.08f)/.85f);
+    float fade=smooth((life-formed)/(life*.39f));
+    float twinkle=.90f+.10f*(float)Math.sin(time*(12+seed*17)+seed*91);
+    return rise*fade*twinkle*(.82f+.18f*seed);
+  }
   private ArtHold(){}
 }

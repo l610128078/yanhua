@@ -47,7 +47,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
       KeyPairGenerator generator=KeyPairGenerator.getInstance("RSA");
       generator.initialize(2048);key=generator.generateKeyPair();
       String sha=Release.digest("fixture only, no APK".getBytes(StandardCharsets.UTF_8));
-      String properties="versionCode=37\nversionName=1.14.4\nnotes=仅限隔离验收\nsha256="+sha+"\n";
+      String properties="versionCode=38\nversionName=1.14.5\nnotes=仅限隔离验收\nsha256="+sha+"\n";
       Release unsigned=new Release(properties);
       Signature signer=Signature.getInstance("SHA256withRSA");
       signer.initSign(key.getPrivate());signer.update(unsigned.signingBytes());
@@ -143,6 +143,32 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
   private void click(String expected){
     await(()->clickText(getUiAutomation().getRootInActiveWindow(),expected),8000,"Cannot click "+expected);
   }
+  private boolean descriptionAction(AccessibilityNodeInfo n,String prefix,int action){
+    if(n==null)return false;
+    try{
+      if(n.getContentDescription()!=null&&n.getContentDescription().toString().startsWith(prefix)&&n.performAction(action))return true;
+      for(int i=0;i<n.getChildCount();i++)if(descriptionAction(n.getChild(i),prefix,action))return true;
+      return false;
+    }finally{n.recycle();}
+  }
+  private void actionOnDescription(String prefix,int action){
+    await(()->descriptionAction(getUiAutomation().getRootInActiveWindow(),prefix,action),8000,"Cannot act on "+prefix);
+  }
+  private void history(Options o)throws Exception{
+    runOnMainSync(()->o.openSettingsPage(SettingSections.ABOUT,0));
+    click("本次更新日志");
+    await(()->windowText("当前安装版本 v1.14.4")&&windowText("关于与更新新增本次更新日志"),8000,"Current actual version notes absent");
+    click("‹ 返回");
+    click("历史版本更新日志");
+    await(()->windowText("v1.14.3"),8000,"Prior version is not first visible");
+    actionOnDescription("v1.14.3，展开更新内容",AccessibilityNodeInfo.ACTION_CLICK);
+    await(()->windowText("每份自定义作品独立设置"),8000,"Expanded previous notes absent");
+    click("‹ 返回");
+    try(java.io.InputStreamReader reader=new java.io.InputStreamReader(app.getAssets().open(ReleaseHistory.ASSET),StandardCharsets.UTF_8)){
+      java.util.List<ReleaseHistory.Entry> records=ReleaseHistory.read(reader);
+      require(ReleaseHistory.current(records,37)!=null&&ReleaseHistory.previous(records,37).get(0).code==36&&records.get(records.size()-1).code==1,"Packaged full history through 1.0");
+    }
+  }
   private boolean enterText(AccessibilityNodeInfo n,String value){
     if(n==null)return false;
     try{
@@ -188,8 +214,22 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     int images=0,texts=0;
     for(ArtCollection.Entry e:c.entries)if(e.art.color)images++;else texts++;
     require(texts==2&&images==2&&c.activeCount()==4,"two texts and two pictures coexist");
-    // Actual management dialogs set a single entry's life and independent main roles.
-    runOnMainSync(()->o.editor.work(0));
+    // Real grid tile actions: tap toggles only one work; long press previews
+    // without changing selection; direct per-work settings are accessible.
+    actionOnDescription("OLD，已选",AccessibilityNodeInfo.ACTION_CLICK);
+    await(()->ArtEditor.collection(p).activeCount()==3,8000,"Grid tap did not toggle one work");
+    actionOnDescription("OLD，未选",AccessibilityNodeInfo.ACTION_CLICK);
+    await(()->ArtEditor.collection(p).activeCount()==4,8000,"Grid re-enable missing");
+    actionOnDescription("OLD，已选",AccessibilityNodeInfo.ACTION_LONG_CLICK);
+    await(()->windowText("动态预览"),8000,"Grid long press did not open preview");
+    click("返回选择");
+    require(ArtEditor.collection(p).activeCount()==4,"Preview changed selection");
+    // Check manual cropping reaches the actual live preview without auto-saving.
+    int[] sample=new int[96*96];for(int y=22;y<74;y++)for(int x=20;x<76;x++)sample[y*96+x]=0xffff3366;
+    runOnMainSync(()->o.editor.crop(sample,96,96));click("智能提取");
+    await(()->windowText("动态预览"),8000,"Crop did not open preview");click("取消");
+    require(ArtEditor.collection(p).entries.size()==4,"Crop preview must not auto-save");
+    actionOnDescription("设置作品 OLD",AccessibilityNodeInfo.ACTION_CLICK);
     click("显示时长 · 5 秒");
     click("8 秒");
     await(()->ArtEditor.collection(p).entries.get(0).seconds==8,8000,"Per-work duration did not persist");
@@ -229,6 +269,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     ArtCollection saved=ArtEditor.collection(p);
     require(saved.entries.get(0).seconds==8&&saved.entries.get(2).main&&saved.entries.get(1).main,
         "Duration or persistent main roles do not survive reopening");
+    history(reopened);
     runOnMainSync(reopened::finish);
     require(p.contains(ArtEditor.CATALOG),"New storage was not persisted");
   }
@@ -238,7 +279,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     try{
       app=getTargetContext().getApplicationContext();
       require("cn.sky.bloom".equals(app.getPackageName()),"Expected normal application id, not review APK");
-      require(Updates.installed(app).getLongVersionCode()==36,"Expected candidate version 36");
+      require(Updates.installed(app).getLongVersionCode()==37,"Expected candidate version 37");
       // Isolate the update flow from the separate first-run show. This is
       // an existing local preference in a disposable emulator install.
       require(app.getSharedPreferences("show",0).edit().putBoolean(Opening.SEEN,true)
@@ -326,7 +367,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
       require(checks==7,"Expected seven independent checks");
       artLibrary();
       ForegroundInstrumented.run();
-      report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_PASS "+checks+"/7\nSKYBLOOM_ART_LIBRARY_INSTRUMENTED_PASS legacy migration, append text/image, per-entry duration, unique main roles, coexistence, disable/pause/enable and reopen\nSKYBLOOM_FOREGROUND_INSTRUMENTED_PASS synthetic camera, actual GLES screen and second EGL output, day/night, holes, OFF and framing invalidation\n");
+      report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_PASS "+checks+"/7\nSKYBLOOM_ART_LIBRARY_INSTRUMENTED_PASS legacy migration, append text/image, per-entry duration, unique main roles, coexistence, disable/pause/enable and reopen\nSKYBLOOM_FOREGROUND_INSTRUMENTED_PASS synthetic camera, actual GLES screen and second EGL output, day/night, holes, OFF and framing invalidation\nSKYBLOOM_HISTORY_GRID_INSTRUMENTED_PASS offline current/previous logs, grid tap/long press/settings, manual crop preview\n");
       finish(Activity.RESULT_OK,report);
     }catch(Throwable error){
       report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_FAIL "+android.util.Log.getStackTraceString(error)+"\n");

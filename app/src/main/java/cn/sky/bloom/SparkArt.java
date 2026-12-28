@@ -38,7 +38,9 @@ final class SparkArt {
     return d;
   }
   // Text, image silhouette or image contrast edges. Transparent pixels never emit.
-  static SparkArt sample(int[] p,int w,int h,boolean image,boolean outline){
+  static SparkArt sample(int[] p,int w,int h,boolean image,boolean outline){return sample(p,w,h,image,outline,true);}
+  static SparkArt sampleMasked(int[] p,int w,int h){return sample(p,w,h,true,false,false);}
+  private static SparkArt sample(int[] p,int w,int h,boolean image,boolean outline,boolean backgroundCheck){
     int[] selected=new int[p.length];
     int count=0,left=w,right=-1,top=h,bottom=-1;
     int bg=p[0];boolean flat=true;
@@ -46,7 +48,7 @@ final class SparkArt {
     for(int j=0;j<h;j++)for(int i=0;i<w;i++){
       int k=j*w+i,c=p[k];
       if((c>>>24)<100)continue;
-      if(image&&flat&&diff(c,bg)<36)continue;
+      if(image&&backgroundCheck&&flat&&diff(c,bg)<36)continue;
       if(outline){
         int e=Math.max(diff(c,i>0?p[k-1]:c),diff(c,i+1<w?p[k+1]:c));
         e=Math.max(e,Math.max(diff(c,j>0?p[k-w]:c),diff(c,j+1<h?p[k+w]:c)));

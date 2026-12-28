@@ -24,7 +24,9 @@ jobs:
           bash scripts/check.sh
           sha256sum -c SHA256SUMS
       - name: Build Android APK
-        run: ./gradlew --no-daemon :app:assembleDebug
+        run: |
+          ./gradlew --no-daemon :app:assembleDebug
+          unzip -p app/build/outputs/apk/debug/app-debug.apk assets/changelog.md | cmp - CHANGELOG.md
       - uses: actions/upload-artifact@v6
         with:
           name: SkyBloom-debug
