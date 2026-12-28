@@ -162,6 +162,9 @@ class Mix {
     private final short[] output, evenTmp, oddTmp;
     private final int start,end; // read positions are relative to the exported start.
     private int pairStart=-1, pairLength, next;
+    private volatile boolean stopping;
+    private volatile Thread worker;
+    private volatile Throwable workerFailure;
 
     static ExportMix create(Mix src,int start,int end,int cpus){
       // Preserve the old direct render path, with no work buffers or worker for these exports.
@@ -179,7 +182,7 @@ class Mix {
       odd=new Mix(src.samples,src.events,false);
       output=new short[2*WINDOW];evenTmp=new short[2048];oddTmp=new short[2048];
       helper=java.util.concurrent.Executors.newSingleThreadExecutor(new java.util.concurrent.ThreadFactory(){
-        public Thread newThread(Runnable r){Thread t=new Thread(r,"SkyBloomMixExport");t.setDaemon(true);t.setPriority(Thread.NORM_PRIORITY-1);return t;}
+        public Thread newThread(Runnable r){Thread t=new Thread(r,"SkyBloomMixExport");t.setDaemon(true);t.setPriority(Thread.NORM_PRIORITY-1);worker=t;return t;}
       });
     }
 
@@ -193,33 +196,47 @@ class Mix {
       return false;
     }
 
+    private void checkpoint(){
+      if(stopping||Thread.currentThread().isInterrupted())throw new java.util.concurrent.CancellationException("Mix cancelled");
+    }
     private void fill(Mix mix,short[] tmp,int pos,int count,int lane){
       for(int i=lane*1024;i<count;i+=2048){
-        if(lane!=0&&Thread.currentThread().isInterrupted())throw new java.util.concurrent.CancellationException("Mix cancelled");
+        checkpoint();
         int n=Math.min(1024,count-i);
-        mix.render(start+pos+i,n,tmp);
+        mix.renderSamples(start+pos+i,n,tmp,this);
         System.arraycopy(tmp,0,output,2*i,n*2);
       }
     }
     private void prepare(final int pos)throws IOException{
       final int length=Math.min(end-pos,WINDOW);
       java.util.concurrent.Future<?> future=null;
-      if(length>1024)future=helper.submit(new Runnable(){
-        public void run(){fill(odd,oddTmp,pos,length,1);}
-      });
+      boolean complete=false;
       try{
+        if(length>1024)future=helper.submit(new Runnable(){
+          public void run(){
+            try{fill(odd,oddTmp,pos,length,1);}
+            catch(RuntimeException|Error e){if(!stopping)workerFailure=e;stopping=true;throw e;}
+          }
+        });
         fill(even,evenTmp,pos,length,0);
         if(future!=null)future.get();
+        complete=true;
       }catch(InterruptedException e){
-        if(future!=null)future.cancel(true);Thread.currentThread().interrupt();throw new IOException("Mix interrupted",e);
+        Thread.currentThread().interrupt();throw new InterruptedIOException("Mix interrupted");
+      }catch(java.util.concurrent.CancellationException e){
+        if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Mix interrupted");
+        throw new IOException("Mix cancelled",workerFailure!=null?workerFailure:e);
       }catch(java.util.concurrent.ExecutionException e){
         throw new IOException("Mix failed",e.getCause());
+      }finally{
+        if(!complete){stopping=true;if(future!=null)future.cancel(true);}
       }
       pairStart=pos;pairLength=length;
     }
     void read(int pos,int n,short[] dst)throws IOException{
       if(pos!=next||n<0||n>1024||pos>end-n)throw new IllegalArgumentException("non-contiguous export");
       if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Mix interrupted");
+      if(stopping)throw new IOException("Mix closed");
       int consumed=0;
       while(consumed<n){
         int at=pos+consumed;
@@ -229,10 +246,20 @@ class Mix {
       }
       next+=n;
     }
-    public void close(){
-      helper.shutdownNow();
-      try{helper.awaitTermination(300,java.util.concurrent.TimeUnit.MILLISECONDS);}
-      catch(InterruptedException e){Thread.currentThread().interrupt();}
+    public void close()throws IOException{
+      stopping=true;
+      long until=System.nanoTime()+300000000L; // Fixed ceiling; another interrupt cannot extend it.
+      boolean interrupted=Thread.interrupted();
+      try{
+        helper.shutdownNow();
+        Thread w=worker;
+        while(w!=null&&w.isAlive()){
+          long left=until-System.nanoTime();
+          if(left<=0)throw new IOException("Mix worker did not stop within 300 ms");
+          try{w.join(left/1000000L,(int)(left%1000000L));}
+          catch(InterruptedException e){interrupted=true;}
+        }
+      }finally{if(interrupted)Thread.currentThread().interrupt();}
     }
   }
 
@@ -242,9 +269,19 @@ class Mix {
   }
 
   synchronized void render(int pos, int n, short[] output) {
+    renderSamples(pos,n,output,null); // Playback stays serialized and never sees export cancellation.
+  }
+
+  // Export cursors are lane-local. One checkpoint per voice bounds outstanding dense work to
+  // at most one 1024-frame voice before cancellation, rather than an entire multi-voice block.
+  private void renderSamples(int pos,int n,short[] output,ExportMix cancellation) {
     Arrays.fill(stereo, 0, n * 2, 0f);
-    while (first < events.size() && events.get(first).end <= pos) first++;
+    while (first < events.size() && events.get(first).end <= pos) {
+      if(cancellation!=null&&(first&15)==0)cancellation.checkpoint();
+      first++;
+    }
     for (int i = first; i < events.size(); i++) {
+      if(cancellation!=null)cancellation.checkpoint();
       Hit h = events.get(i);
       if (h.start >= pos + n) break;
       short[] a = samples[h.id];

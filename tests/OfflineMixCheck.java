@@ -120,7 +120,7 @@ public final class OfflineMixCheck {
     long[] a=new long[rounds],b=new long[rounds];
     for(int i=0;i<rounds;i++){
       if((i&1)==0){a[i]=run(pair[0],frames);b[i]=export(pair[1],frames,2);}
-      else {b[i]=run(pair[1],frames);a[i]=run(pair[0],frames);}
+      else {b[i]=export(pair[1],frames,2);a[i]=run(pair[0],frames);}
     }
     System.out.println("raw_ns baseline="+Arrays.toString(a)+" candidate="+Arrays.toString(b));
     Arrays.sort(a);Arrays.sort(b);int m=rounds/2;
@@ -171,8 +171,106 @@ public final class OfflineMixCheck {
   for(int i=0;i<rounds;i++){if((i&1)==0){old[i]=OfflineMixCheck.run(now,frames);next[i]=OfflineMixCheck.export(now,frames,cpus);}else{next[i]=OfflineMixCheck.export(now,frames,cpus);old[i]=OfflineMixCheck.run(now,frames);}}
   System.out.println("old="+Arrays.toString(old)+" new="+Arrays.toString(next));Arrays.sort(old);Arrays.sort(next);System.out.printf(Locale.ROOT,"median %.3f ms -> %.3f ms\n",old[4]/1e6,next[4]/1e6);
  }
+  private static boolean insideRender(Thread t){
+    if(t==null)return false;
+    for(StackTraceElement f:t.getStackTrace())
+      if(f.getClassName().equals("cn.sky.bloom.Mix")&&(f.getMethodName().equals("renderSamples")||f.getMethodName().equals("render")))return true;
+    return false;
+  }
+  private static boolean waitingForHelper(Thread t){
+    for(StackTraceElement f:t.getStackTrace())if(f.getClassName().equals("java.util.concurrent.FutureTask")&&f.getMethodName().equals("get"))return true;
+    return false;
+  }
+  // Deliberately interrupt a real computation, not a reader whose current batch already joined.
+  private static void cancelInFlight(boolean waitCase)throws Exception{
+    final Mix m=new Mix();
+    int end=32768;
+    m.samples[0]=new short[waitCase?1025:end+2];
+    for(int i=0;i<m.samples[0].length;i++)m.samples[0][i]=(short)(i*177+31);
+    for(int i=0;i<55000;i++)m.add((waitCase?1024:0)/(float)Mix.RATE,0,.81f,0,1);
+    final java.util.concurrent.atomic.AtomicReference<Thread> seen=new java.util.concurrent.atomic.AtomicReference<>();
+    final java.util.concurrent.atomic.AtomicReference<Throwable> result=new java.util.concurrent.atomic.AtomicReference<>();
+    final long[] exit=new long[1];final boolean[] flags=new boolean[2];final short[] resultBuffer=new short[]{-1234,4321};
+    Thread caller=new Thread(()->{
+      try(Mix.ExportMix ex=Mix.ExportMix.create(m,0,end,2)){
+        require(ex!=null,"parallel test prerequisite");ex.read(0,1,resultBuffer);
+        throw new AssertionError("cancelled read returned normally");
+      }catch(Throwable e){result.set(e);}
+      finally{
+        exit[0]=System.nanoTime();
+        Thread w=seen.get();
+        flags[0]=Thread.currentThread().isInterrupted();flags[1]=w!=null&&w.isAlive();
+        Thread.interrupted(); // after recording caller status, not before closing the export
+      }
+    },"PCM-export-caller");
+    caller.setDaemon(true);caller.start();
+    Thread actual=null;boolean runningBoth=false;long until=System.nanoTime()+5000000000L;
+    while(caller.isAlive()&&System.nanoTime()<until){
+      if(actual==null){for(Thread th:Thread.getAllStackTraces().keySet())if(th.getName().equals("SkyBloomMixExport")&&th.isAlive())actual=th;}
+      if(insideRender(actual)&&(waitCase?waitingForHelper(caller):insideRender(caller))){runningBoth=true;break;}
+      Thread.sleep(1);
+    }
+    seen.set(actual);long when=System.nanoTime();caller.interrupt();caller.join(3000);
+    require(runningBoth,"did not actually observe both required in-flight stacks: "+waitCase);
+    require(!caller.isAlive(),"caller stalled");require(result.get() instanceof IOException,"expected IOException, got "+result.get());
+    require(flags[0],"interrupt was lost across close");require(!flags[1]&&!actual.isAlive(),"helper still running when close returned");
+    require(exit[0]>=when&&exit[0]-when<=300000000L,"cancellation exceeded original 300ms ceiling");
+    require(resultBuffer[0]==-1234&&resultBuffer[1]==4321,"partial PCM unexpectedly returned");
+    System.out.printf(Locale.ROOT,"Real in-flight cancellation %s %.3f ms; worker dead at close, interrupt retained%n",waitCase?"waiting caller":"computing caller",(exit[0]-when)/1e6);
+  }
+  // Simulate one worker descheduled inside a single event fetch. Without running Java it cannot
+  // cooperate. The 300ms deadline must report a cleanup failure, not success or a fresh batch.
+  private static void unavailableWorkerFailsClosed()throws Exception{
+    final Mix values=controlled();
+    final java.util.concurrent.CountDownLatch entered=new java.util.concurrent.CountDownLatch(1), release=new java.util.concurrent.CountDownLatch(1);
+    final java.util.concurrent.atomic.AtomicReference<Thread> captured=new java.util.concurrent.atomic.AtomicReference<>();
+    ArrayList<Mix.Hit> frozen=new ArrayList<Mix.Hit>(values.events){
+      @Override public Mix.Hit get(int n){
+        Thread self=Thread.currentThread();
+        if(self.getName().equals("SkyBloomMixExport")&&captured.compareAndSet(null,self)){
+          entered.countDown();boolean restore=false;long until=System.nanoTime()+4000000000L;
+          while(release.getCount()!=0&&System.nanoTime()<until){
+            try{release.await(Math.max(1L,until-System.nanoTime()),java.util.concurrent.TimeUnit.NANOSECONDS);}
+            catch(InterruptedException e){restore=true;}
+          }
+          if(restore)self.interrupt();
+        }
+        return super.get(n);
+      }
+    };
+    java.lang.reflect.Constructor<Mix> ctor=Mix.class.getDeclaredConstructor(short[][].class,ArrayList.class,boolean.class);
+    ctor.setAccessible(true);
+    final Mix.ExportMix ex=Mix.ExportMix.create(ctor.newInstance(values.samples,frozen,false),0,30000,2);
+    require(ex!=null,"fault-injection prerequisite");
+    final Throwable[] result={null};final boolean[] flag={false};final short[] dst={-1234,4321};
+    Thread caller=new Thread(()->{
+      try(Mix.ExportMix e=ex){e.read(0,1,dst);}
+      catch(Throwable t){result[0]=t;}
+      finally{flag[0]=Thread.currentThread().isInterrupted();Thread.interrupted();}
+    },"PCM-timeout-caller");
+    caller.setDaemon(true);caller.start();
+    try{
+      require(entered.await(2,java.util.concurrent.TimeUnit.SECONDS),"could not observe stalled helper");
+      caller.interrupt();caller.join(1500); // outer test watchdog only; product budget stays 300ms
+      require(!caller.isAlive(),"close waited without a deadline");
+      require(result[0] instanceof IOException&&flag[0],"interruption lost on cleanup timeout");
+      boolean explicit=false;
+      for(Throwable suppressed:result[0].getSuppressed())
+        if(suppressed instanceof IOException&&String.valueOf(suppressed.getMessage()).contains("within 300 ms"))explicit=true;
+      require(explicit,"cleanup reported success for a still-alive helper");
+      require(dst[0]==-1234&&dst[1]==4321,"failed batch was delivered");
+      boolean refused=false;
+      try{ex.read(0,1,dst);}catch(IOException expected){refused=true;}
+      require(refused,"failed exporter silently accepted a retry");
+    }finally{
+      release.countDown();Thread w=captured.get();
+      if(w!=null){w.join(1000);require(!w.isAlive(),"helper resumed work after stop");}
+    }
+  }
   public static void main(String[] args)throws Exception{
     if(args.length==2&&args[0].equals("--scene-bench")){sceneBench(args);return;}
+    cancelInFlight(true);cancelInFlight(false);unavailableWorkerFailsClosed();
+    if(args.length==1&&args[0].equals("--cancel-only"))return;
     fallbacksAndCleanup();
     for(boolean field:new boolean[]{false,true})for(int seed=0;seed<12;seed++){
       Mix[] pair=setup(field,seed+63,213,9128,false);
