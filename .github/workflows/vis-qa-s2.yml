@@ -1,12 +1,12 @@
-name: Stable S2 missing gallery matrix (QA only)
+name: Stable S2 single high-portrait save-stage diagnosis
 on:
   push:
-    branches: ["ai/stable/VIS-QA/vis-qa-a830b869"]
+    branches: ["qa/stable/s2-high-p-93788660a4"]
     paths: ["qa/stable-s2/**", ".github/workflows/vis-qa-s2.yml"]
 permissions:
   contents: read
 concurrency:
-  group: stable-s2-vis-qa-a830b869
+  group: stable-s2-high-p-93788660a4
   cancel-in-progress: false
 jobs:
   gallery:
@@ -83,11 +83,11 @@ jobs:
             sudo apt-get -qq update
             sudo apt-get -qq install ffmpeg
           fi
-          timeout 480s python3 -u qa/stable-s2/gallery.py --only-standard-landscape-endpoints
+          timeout 480s python3 -u qa/stable-s2/gallery.py --only-high-portrait-save-stages
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: SkyBloom-S2-emulated-gallery
+          name: SkyBloom-S2-high-portrait-save-phases
           path: out/s2/
           if-no-files-found: warn
           retention-days: 1

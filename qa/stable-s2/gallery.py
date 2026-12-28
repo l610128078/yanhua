@@ -3,7 +3,7 @@ import array, hashlib, json, math, pathlib, re, statistics, subprocess as sp, sy
 from fractions import Fraction
 import shutil
 import xml.etree.ElementTree as ET
-DIAG_ARG = "--only-standard-landscape-endpoints"
+DIAG_ARG = "--only-high-portrait-save-stages"
 DIAG = sys.argv[1:]==[DIAG_ARG]
 if sys.argv[1:] not in ([],[DIAG_ARG]): raise SystemExit("unknown QA arguments")
 OUT = pathlib.Path("out/s2")
@@ -54,6 +54,16 @@ def actual_ui(label,folder):
     (folder/"driver-output.txt").write_bytes(stdout); (folder/"command-stderr.txt").write_bytes(stderr)
     msg=stdout.decode(errors="replace")
     print(msg[-2400:],flush=True)
+    # Pull only the diagnostic observer's bounded synthetic-app records; an early save can end before later samples.
+    observed=[]
+    for key in ("sample0","sample1","sample2","sample3","terminal"):
+        name="phase-"+key+".txt"
+        try:
+            raw=adb("exec-out","run-as",APP,"cat","cache/s2-"+label+"/"+name,timeout=10)
+            if raw.startswith(("probe="+key+" ").encode()) and len(raw)<192*1024:
+                (folder/name).write_bytes(raw);observed.append(key)
+        except sp.SubprocessError: pass
+    (folder/"phase-index.json").write_text(json.dumps({"observed":observed,"unit":"uptime milliseconds","expected_ms":[2000,15000,40000,70000],"terminal":"observed only after the original published-row gate decided; cannot turn late success into pass"},indent=2))
     if "S2_REAL_UI_GALLERY_OK "+label+" row=" not in msg or "INSTRUMENTATION_CODE: -1" not in msg:
         collect(folder,label)
         if "S2_STAGE real tap 点火 " not in msg: raise EntryBlocked("observer did not establish a real enabled shutter tap; stop matrix")
@@ -178,10 +188,11 @@ def one(quality,land):
     return report
 if __name__=="__main__":
     if shell("getprop ro.kernel.qemu").strip()!=b"1": raise RuntimeError("test allowed only on a disposable AVD")
+    if not DIAG: raise RuntimeError("only synthetic high-portrait save-stage diagnostic authorized")
     rows=[]; failures=[]
     stop=False
-    for quality in ((1,) if DIAG else (0,1,2)):
-        for land in ((True,) if DIAG else (False,True)):
+    for quality in (2,):
+        for land in (False,):
             try: rows.append(one(quality,land))
             except Exception as e:
                 failures.append([quality,land,repr(e)]); print("S2_UNVERIFIED",failures[-1],flush=True)

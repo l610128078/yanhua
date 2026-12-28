@@ -19,6 +19,8 @@ import android.view.accessibility.AccessibilityWindowInfo;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.PrintWriter;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -118,6 +120,90 @@ public final class StableS2Driver extends Instrumentation {
     }
     return ids;
   }
+  // Observers only: synthetic AVD target cache and its own Movies/SkyBloom records.
+  // Nothing here creates audio, touches a codec or calls the production exporter.
+  private final Set<String> cacheBefore=new HashSet<>();
+  private final Set<Long> mediaBefore=new HashSet<>();
+  private boolean mediaBaselineKnown=false;
+  private static boolean ownedTemp(String n){return n.matches("(sky|snd)[A-Za-z0-9_-]+[.]mp4");}
+  private Map<Long,String> ownMedia(){
+    Bundle args=new Bundle();
+    args.putInt(MediaStore.QUERY_ARG_MATCH_PENDING,MediaStore.MATCH_INCLUDE);
+    args.putString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION,"owner_package_name=?");
+    args.putStringArray(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS,new String[]{APP});
+    Map<Long,String> result=new HashMap<>();
+    String[] proj={"_id","_display_name","relative_path","is_pending","_size","date_modified","owner_package_name"};
+    try(Cursor c=getTargetContext().getContentResolver().query(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,proj,args,null)){
+      if(c==null)throw new IllegalStateException("unavailable MediaStore cursor");
+      while(c.moveToNext()){
+        String p=c.getString(2);
+        if(!APP.equals(c.getString(6))||!("Movies/SkyBloom/".equals(p)||"Movies/SkyBloom".equals(p)))continue;
+        int pending=c.getInt(3);
+        String name=c.getString(1);
+        if(pending==0&&(name==null||!name.matches("Sky_[0-9]+[.]mp4")))continue;
+        result.put(c.getLong(0),"pending="+pending+" bytes="+(c.isNull(4)?"?":c.getString(4))+" modified="+(c.isNull(5)?"?":c.getString(5)));
+      }
+    }
+    return result;
+  }
+  private void baseline(){
+    File[] files=getTargetContext().getCacheDir().listFiles();
+    if(files!=null)for(File f:files)if(ownedTemp(f.getName()))cacheBefore.add(f.getName());
+    try{mediaBefore.addAll(ownMedia().keySet());mediaBaselineKnown=true;}
+    catch(RuntimeException e){write("baseline-media-error.txt",e.toString());}
+  }
+  private String stamp(long origin){return Long.toString(SystemClock.uptimeMillis()-origin);}
+  private void phase(String key,long origin){
+    StringBuilder b=new StringBuilder("probe=").append(key).append(" elapsedMs=").append(stamp(origin)).append('\n');
+    try{
+      int matched=0;
+      for(Map.Entry<Thread,StackTraceElement[]> entry:Thread.getAllStackTraces().entrySet()){
+        StackTraceElement[] stk=entry.getValue();boolean save=false;
+        for(StackTraceElement f:stk){
+          String c=f.getClassName(),m=f.getMethodName();
+          if((c.equals(APP+".Movie")&&m.equals("save"))||(c.equals(APP+".Sound")&&m.equals("encode"))||(c.equals(APP+".Mix")&&m.equals("render"))){save=true;break;}
+        }
+        if(!save)continue;
+        matched++;Thread t=entry.getKey();
+        b.append("threadId=").append(t.getId()).append(" name=").append(t.getName()).append(" state=").append(t.getState()).append('\n');
+        for(int i=0;i<Math.min(28,stk.length);i++)b.append("  ").append(stk[i].toString()).append('\n');
+      }
+      b.append("matchedThreadCount=").append(matched).append('\n');
+    }catch(RuntimeException e){b.append("stack unavailable ").append(e.toString()).append('\n');}
+    try{
+      File[] fs=getTargetContext().getCacheDir().listFiles();
+      if(fs==null)b.append("cache listing unavailable\n");
+      else{int files=0;for(File f:fs){String n=f.getName();if(ownedTemp(n)&&!cacheBefore.contains(n)&&f.isFile()){
+        files++;b.append("temp=").append(n).append(" bytes=").append(f.length()).append(" modifiedMs=").append(f.lastModified()).append('\n');}}
+        b.append("newTempCount=").append(files).append('\n');}
+    }catch(RuntimeException e){b.append("cache unavailable ").append(e.toString()).append('\n');}
+    write("phase-"+key+".txt",b.toString());
+    try{
+      if(!mediaBaselineKnown)b.append("media baseline unavailable\n");
+      else{Map<Long,String> mm=ownMedia();mm.keySet().removeAll(mediaBefore);
+        b.append("newOwnedMediaCount=").append(mm.size()).append('\n');
+        for(Map.Entry<Long,String> m:mm.entrySet())b.append("mediaId=").append(m.getKey()).append(" ").append(m.getValue()).append('\n');}
+    }catch(RuntimeException e){b.append("media unavailable ").append(e.toString()).append('\n');}
+    write("phase-"+key+".txt",b.toString());
+    try{
+      AccessibilityNodeInfo root=ui.getRootInActiveWindow();
+      if(root==null)b.append("uiRoot=null\n");
+      else try{StringBuilder current=new StringBuilder();scan(root,"__no_control__",new Rect(),current,0,new int[1]);
+        b.append("uiAtMs=").append(stamp(origin)).append('\n').append(current);}
+      finally{root.recycle();}
+    }catch(RuntimeException e){b.append("UI unavailable ").append(e.toString()).append('\n');}
+    write("phase-"+key+".txt",b.append("\nprobeEndMs=").append(stamp(origin)).append('\n').toString());
+  }
+  private void startProbe(final long origin){
+    Thread sampler=new Thread(new Runnable(){ @Override public void run(){
+      long[] at={2000,15000,40000,70000};
+      for(int n=0;n<at.length;n++){
+        long wait=origin+at[n]-SystemClock.uptimeMillis();if(wait>0)SystemClock.sleep(wait);
+        phase("sample"+n,origin);
+      }
+    }},"S2Observer");
+    sampler.setDaemon(true);sampler.start();
+  }
   @Override public void onStart(){
     super.onStart();Bundle out=new Bundle();
     try{
@@ -125,16 +211,18 @@ public final class StableS2Driver extends Instrumentation {
       if(!diagnostic.isDirectory()&&!diagnostic.mkdirs())throw new AssertionError("diagnostic dir");
       ui=getUiAutomation();AccessibilityServiceInfo si=ui.getServiceInfo();
       if(si!=null){si.flags|=AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;ui.setServiceInfo(si);}
-      Set<Long> before=rows();Intent i=new Intent().setClassName(APP,APP+".Main").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      baseline();Set<Long> before=rows();Intent i=new Intent().setClassName(APP,APP+".Main").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
       getTargetContext().startActivity(i);
       tap(START,65000);stage="recording";SystemClock.sleep(12000);tap(END,35000);tap(SAVE,65000);
-      stage="wait actual published MediaStore row";long limit=SystemClock.uptimeMillis()+75000;
+      stage="wait actual published MediaStore row";long origin=SystemClock.uptimeMillis(),limit=origin+75000;startProbe(origin);
       Set<Long> diff=new HashSet<>();
       while(SystemClock.uptimeMillis()<limit){diff=rows();diff.removeAll(before);if(!diff.isEmpty())break;SystemClock.sleep(400);}
-      if(diff.size()!=1)throw new AssertionError("expected one new actual saved row, got "+diff.size());
+      boolean byDeadline=diff.size()==1&&SystemClock.uptimeMillis()<=limit;
+      phase("terminal",origin);
+      if(!byDeadline)throw new AssertionError("expected one new actual saved row, got "+diff.size());
       out.putString("stream","S2_REAL_UI_GALLERY_OK "+label+" row="+diff.iterator().next()+"\n");finish(Activity.RESULT_OK,out);
     }catch(Throwable t){
-      snapshot();write("failure.txt",stage+": "+t.toString());
+      try{observe("__fresh_failure_root__");}catch(RuntimeException ignored){}snapshot();write("failure.txt",stage+": "+t.toString());
       out.putString("stream","S2_DRIVER_FAIL stage="+stage+" "+t+"\n");finish(Activity.RESULT_CANCELED,out);
     }
   }
