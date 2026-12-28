@@ -23,7 +23,7 @@ final class FlowerPreview extends GLSurfaceView {
     super(c);
     app=c.getApplicationContext();volume=options[6];
     setEGLContextClientVersion(2);
-    renderer=new Demo(flower<0?GroundShow.preview(options,-flower-1):FlowerInfo.previewOptions(options,flower),flower,volume);
+    renderer=new Demo(GiantShow.previewID(flower)?GiantShow.preview(options,flower):flower<0?GroundShow.preview(options,-flower-1):FlowerInfo.previewOptions(options,flower),flower,volume);
     renderer.art=art;
     if(art!=null)renderer.options[10]=0;
     setRenderer(renderer);
@@ -77,6 +77,10 @@ final class FlowerPreview extends GLSurfaceView {
       if(art!=null)show.previewDesign=art;
       show.random.setSeed(6031L+id*11);
       fx=2.35f;fy=fx*width/Math.max(1f,height);
+      if(GiantShow.previewID(id)){
+        show.sound=audio;show.frame(0,pose,fx,fy);startAt=0;duration=show.giant.endTime()+.35f;
+        start=SystemClock.elapsedRealtimeNanos();if(audio!=null)audio.startAt(start);return;
+      }
       if(id<0){
         fx=Math.min(3f,4.3f*height/Math.max(1f,width));fy=fx*width/Math.max(1f,height);
         show.sound=audio;startAt=0;duration=4.5f;

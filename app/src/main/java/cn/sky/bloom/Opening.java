@@ -14,11 +14,11 @@ final class Opening {
     o[Presets.MIC]=0;o[GroundShow.MODE]=GroundShow.BOTH;
     o[GroundShow.MASK]=-1;o[GroundShow.PATTERN]=5;
     o[GroundEffects.DENSITY]=2;o[AudioTiming.KEY]=AudioTiming.SYNC;
-    o[KEY]=1;o[SAVE]=0;
+    o[KEY]=1;o[SAVE]=0;if(o.length>GiantShow.KEY)o[GiantShow.KEY]=0;
     return o;
   }
   static boolean writeFrame(int[] o,float reveal){
-    return o[KEY]==0||o[SAVE]==1||reveal>=1;
+    return GiantShow.active(o)||o[KEY]==0||o[SAVE]==1||reveal>=1;
   }
   static int sampleOffset(long ns){
     return (int)Math.round(ns*(Mix.RATE/1e9));

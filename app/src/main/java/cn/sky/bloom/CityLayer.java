@@ -75,14 +75,14 @@ final class CityLayer {
     final float x,y,z,range,distance,start,time,ascent,groundZ,radius,life,transmission,phase;
     final int col, kind, n, sector, audioId;
     final float audioGain, speed, keep;
-    final boolean hazeSource, audible;
+    final boolean hazeSource, audible,visibleAscent;
     final float[] stars; // xyz direction, individual lifetime multiplier, seed
     final SparkArt design;
     boolean audioPlayed;
     float emphasis;
 
     Burst(Site site,float when) {
-      start = when; sector = site.sector;
+      start = when; sector = site.sector;visibleAscent=show.showAscent(fired+1);
       double bearing = site.bearing + (rand() - .5) * .038;
       range = Math.min(bound * .99f, Observation.range(show.opt,site.range * (.91f + .13f * rand())));
       x = (float)Math.sin(bearing) * range;
@@ -173,7 +173,7 @@ final class CityLayer {
     // A cheap world-space coloured streak for every rising event, including
     // artworks, rather than a sampled fraction of distant bursts.
     void renderLaunch(float now,int remaining){
-      if(!rising(now))return;
+      if(!rising(now)||!visibleAscent)return;
       float fade=Math.min(1,(time-now)/.23f);
       int samples=show.ascentSamples(show.quality==Quality.LOW?4:show.quality==Quality.HIGH?8:6);
       float span=Math.min(ascent*.75f,.24f*show.ascentTail);

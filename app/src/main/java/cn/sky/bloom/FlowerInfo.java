@@ -57,6 +57,7 @@ final class FlowerInfo {
  static boolean stylized(int id){return id==11||id==32||id==37||id==38||id==39||id==40||id>=45;}
  static int[] previewOptions(int[] source,int id){
    int[] o=source.clone();
+   if(o.length>GiantShow.KEY)o[GiantShow.KEY]=0;
    o[0]=id;o[1]=0;o[4]=0;o[6]=0;o[13]=0;o[14]=0;o[15]=0;
    if(o.length>Presets.SMOKE)o[Presets.SMOKE]=0;
    if(o.length>Presets.PRESET)o[Presets.PRESET]=0;

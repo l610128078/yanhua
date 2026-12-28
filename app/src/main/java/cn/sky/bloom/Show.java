@@ -42,9 +42,10 @@ class Show {
       RANGE = {200, 300, 450};
 
   static final float[] WIDTH = {.9f, 1, 1.35f, 1.60f, 1.85f};
-  static final int TRAIL_WIDTH_KEY=48,TRAIL_DENSITY_KEY=49,ASCENT_LENGTH_KEY=50,ASCENT_WIDTH_KEY=51,ASCENT_DENSITY_KEY=52;
+  static final int TRAIL_WIDTH_KEY=48,TRAIL_DENSITY_KEY=49,ASCENT_LENGTH_KEY=50,ASCENT_WIDTH_KEY=51,ASCENT_DENSITY_KEY=52,ASCENT_RATIO_KEY=53;
   private static final float[] TRAIL_DENSITIES={.55f,.78f,1f,1.4f,1.85f};
-  final int trailDensity,ascentDensity;
+  final int trailDensity,ascentDensity,ascentRatio;
+  GiantShow giant;
   final float ascentTail,ascentWidth,ascentBrightness;
   final float thickness,trailWidth,trailBrightness;
   float zoomDetail;
@@ -81,6 +82,7 @@ class Show {
   }
 
   static double elevation(int[] o) {
+    if(GiantShow.active(o))return GiantShow.PITCH;
     if(GroundShow.mode(o)==GroundShow.ONLY)return GroundShow.elevation(o);
     if(Presets.active(o)==Presets.all[4] && Density.level(o)>0 && Observation.mode(o)==Observation.GROUND) return Math.toRadians(21);
     return Math.atan2(mainRise(o),targetRange(o));
@@ -144,6 +146,7 @@ class Show {
     trailWidth=trailWidth(o);
     trailDensity=Observation.value(o,TRAIL_DENSITY_KEY,2,5);
     ascentDensity=Observation.value(o,ASCENT_DENSITY_KEY,2,5);
+    ascentRatio=Observation.value(o,ASCENT_RATIO_KEY,4,5)*25;
     ascentTail=lengthFactor(Observation.value(o,ASCENT_LENGTH_KEY,1,5));
     ascentWidth=widthFactor(Observation.value(o,ASCENT_WIDTH_KEY,1,5));
     ascentBrightness=1+Math.max(0,ascentWidth-1)*.45f;
@@ -157,6 +160,11 @@ class Show {
   static float widthFactor(int k){return k==0?.8f:k==2?1.5f:k==3?2f:k==4?2.6f:1f;}
   int trailSamples(int standard){return Math.max(1,Math.round(standard*TRAIL_DENSITIES[trailDensity]));}
   int ascentSamples(int standard){return Math.max(1,Math.round(standard*TRAIL_DENSITIES[ascentDensity]));}
+  boolean showAscent(long id){
+    if(ascentRatio==100)return true;if(ascentRatio==0)return false;
+    long mix=id*0x9e3779b97f4a7c15L;mix^=mix>>>33;
+    return (mix&0x7fffffffL)%100<ascentRatio;
+  }
   float trailLifetime(){return Math.min(tail,.58f+.42f*2);}
   float rand() {
     return random.nextFloat();
@@ -240,6 +248,7 @@ class Show {
 
   class Shell {
     final SparkArt design;
+    final boolean visibleAscent;
     final boolean persistent;
     float x, y, z, time, radius, life;
     int type, col, n;
@@ -280,7 +289,7 @@ class Show {
       bearing=Observation.bearing(opt,heading,bearing);
       range=coverage==4&&range==0?0:Observation.range(opt,range);
       basis = upright(bearing, Math.atan2(height+level+1.5f-eye, range));
-      totalShells++;
+      totalShells++;visibleAscent=showAscent(totalShells);
       crackDelay = .24f + rand() * .56f;
       rate = .93f + rand() * .15f;
       int pick = 1 + random.nextInt(5);
@@ -553,6 +562,7 @@ class Show {
       if (t > (design==null?5.8f:life*1.04f+.05f)) return;
       groundFlash(t+delay);
       if (t < 0) {
+        if(!visibleAscent)return;
         // Reject launch paths behind the camera before drawing their sparks.
         if (-(m[2] * x + m[5] * y) + Math.max(0, -m[8] * z) < -65 && Math.hypot(x, y) > 100) return;
         boolean baseVisible=supported(launchX(-delay),launchY(-delay),groundZ);
@@ -1058,6 +1068,11 @@ class Show {
     fx = horizontal;
     fy = vertical;
     mainArtPoints=0;
+    if(GiantShow.active(opt)){
+      groundPoints=groundSmoke=0;
+      if(giant==null)giant=new GiantShow(this,t);
+      giant.draw(t);return finishFrame();
+    }
     if(GroundShow.active(opt)){
       if(ground==null)ground=new GroundShow(this);
       ground.frame(t);
