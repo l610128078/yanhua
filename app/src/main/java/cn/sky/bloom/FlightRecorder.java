@@ -167,11 +167,11 @@ final class FlightRecorder {
           EGL14.EGL_NO_CONTEXT.equals(EGL14.eglGetCurrentContext())||
           EGL14.EGL_NO_SURFACE.equals(EGL14.eglGetCurrentSurface(EGL14.EGL_DRAW)))
         throw eglFailure(EGL_CURRENT);
-      stage=CACHE_FILE;video=new Video(context,snap.width,snap.height,startEvidence);
-      stage=EGL_CURRENT;target=new Target(video.surface,snap.width,snap.height,startEvidence);
+      stage=CACHE_FILE;P0FrameTiming.mark(P0FrameTiming.T.VIDEO_B);video=new Video(context,snap.width,snap.height,startEvidence);P0FrameTiming.mark(P0FrameTiming.T.VIDEO_E);
+      stage=EGL_CURRENT;P0FrameTiming.mark(P0FrameTiming.T.TARGET_B);target=new Target(video.surface,snap.width,snap.height,startEvidence);P0FrameTiming.mark(P0FrameTiming.T.TARGET_E);
       stage=STATE_READY;
       active=new Active(token,video,target,previewSound,audioOrigin);
-      if(!state.ready(token,clock.nowNs()))throw new StartFailure(STATE_READY,1,null);
+      if(!state.ready(token,clock.nowNs()))throw new StartFailure(STATE_READY,1,null);P0FrameTiming.mark(P0FrameTiming.T.READY);
       notice(null);
       return token;
     }catch(Exception failure){
@@ -199,18 +199,18 @@ final class FlightRecorder {
     boolean painted=false;
     try{
       if(screenWidth<=0||screenHeight<=0||scene==null)throw new IOException("invalid render target");
-      int due=state.due(a.token,clock.nowNs());
-      if(due<0){abortActive(a);return false;}
+      P0FrameTiming.mark(P0FrameTiming.T.DUE_B);int due=state.due(a.token,clock.nowNs());P0FrameTiming.mark(P0FrameTiming.T.DUE_E,due);
+      if(due<0){P0FrameTiming.mark(P0FrameTiming.T.ABORT_B);abortActive(a);P0FrameTiming.mark(P0FrameTiming.T.ABORT_E);return false;}
       for(int i=0;i<due;i++){
         if(!state.is(a.token,FlightRecorderState.Phase.RECORDING)){abortActive(a);return false;}
         int frame=state.snapshot().frames;
-        a.target.draw(scene,frame==0?0f:1f/FlightRecorderState.FPS);
-        a.target.submit(1_000_000_000L+FlightRecorderState.presentationNs(frame));
+        P0FrameTiming.mark(P0FrameTiming.T.TICK_B,frame);P0FrameTiming.mark(P0FrameTiming.T.FBO_B);a.target.draw(scene,frame==0?0f:1f/FlightRecorderState.FPS);P0FrameTiming.mark(P0FrameTiming.T.FBO_E);
+        P0FrameTiming.mark(P0FrameTiming.T.ENCODER_B);a.target.submit(1_000_000_000L+FlightRecorderState.presentationNs(frame));P0FrameTiming.mark(P0FrameTiming.T.ENCODER_E);
         if(!state.submitted(a.token,frame)){abortActive(a);return false;}
-        a.video.drain(false,()->!state.is(a.token,FlightRecorderState.Phase.RECORDING));
+        P0FrameTiming.mark(P0FrameTiming.T.DRAIN_B);a.video.drain(false,()->!state.is(a.token,FlightRecorderState.Phase.RECORDING));P0FrameTiming.mark(P0FrameTiming.T.DRAIN_E);P0FrameTiming.mark(P0FrameTiming.T.TICK_E,frame);
         a.hasFrame=true;
       }
-      if(a.hasFrame){a.target.preview(screenWidth,screenHeight);painted=true;}
+      if(a.hasFrame){P0FrameTiming.mark(P0FrameTiming.T.PREVIEW_B);a.target.preview(screenWidth,screenHeight);P0FrameTiming.mark(P0FrameTiming.T.PREVIEW_E);painted=true;}
       FlightRecorderState.Snapshot snap=state.snapshot();
       if(snap.frames==snap.limitFrames)stop();
       return painted;
@@ -695,16 +695,16 @@ final class FlightRecorder {
       EGLSurface draw=EGL14.eglGetCurrentSurface(EGL14.EGL_DRAW),read=EGL14.eglGetCurrentSurface(EGL14.EGL_READ);
       if(draw.equals(EGL14.EGL_NO_SURFACE)||read.equals(EGL14.EGL_NO_SURFACE))throw new IOException("preview surface lost");
       try{
-        if(!EGL14.eglMakeCurrent(display,record,record,ctx))throw new IOException("cannot attach encoder");
-        blit(w,h,false);
-        if(!EGLExt.eglPresentationTimeANDROID(display,record,ptsNs)||!EGL14.eglSwapBuffers(display,record))
-          throw new IOException("encoder surface rejected frame");
+        P0FrameTiming.mark(P0FrameTiming.T.CURRENT_B);if(!EGL14.eglMakeCurrent(display,record,record,ctx))throw new IOException("cannot attach encoder");P0FrameTiming.mark(P0FrameTiming.T.CURRENT_E);
+        P0FrameTiming.mark(P0FrameTiming.T.BLIT_B);blit(w,h,false);P0FrameTiming.mark(P0FrameTiming.T.BLIT_E);
+        P0FrameTiming.mark(P0FrameTiming.T.SWAP_B);if(!EGLExt.eglPresentationTimeANDROID(display,record,ptsNs)||!EGL14.eglSwapBuffers(display,record))
+          throw new IOException("encoder surface rejected frame");P0FrameTiming.mark(P0FrameTiming.T.SWAP_E);
       }finally{
-        if(!EGL14.eglMakeCurrent(display,draw,read,ctx)){
+        P0FrameTiming.mark(P0FrameTiming.T.RESTORE_B);if(!EGL14.eglMakeCurrent(display,draw,read,ctx)){
           // Do not leave the codec surface current on the render thread.
           EGL14.eglMakeCurrent(display,EGL14.EGL_NO_SURFACE,EGL14.EGL_NO_SURFACE,EGL14.EGL_NO_CONTEXT);
           throw new IOException("cannot restore preview surface");
-        }
+        }P0FrameTiming.mark(P0FrameTiming.T.RESTORE_E);
       }
     }
     void preview(int sw,int sh)throws IOException{checkContext();blit(sw,sh,true);}

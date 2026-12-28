@@ -18,12 +18,12 @@ final class FlightSceneRenderer {
   /** Caller owns the active FBO and the one visual clock tick; no second simulation. */
   int draw(Flight f,int width,int height){
     if(width<1||height<1)throw new IllegalArgumentException("virtual display target");
-    Show show=f.show;particleCount=f.render(width/(float)height);
-    glViewport(0,0,width,height);glDisable(GL_DEPTH_TEST);glDisable(GL_CULL_FACE);glDisable(GL_SCISSOR_TEST);
+    Show show=f.show;P0FrameTiming.mark(P0FrameTiming.T.POINTS_B);particleCount=f.render(width/(float)height);P0FrameTiming.mark(P0FrameTiming.T.POINTS_E,particleCount);
+    P0FrameTiming.mark(P0FrameTiming.T.CLEAR_B);glViewport(0,0,width,height);glDisable(GL_DEPTH_TEST);glDisable(GL_CULL_FACE);glDisable(GL_SCISSOR_TEST);
     glColorMask(true,true,true,true);glClearColor(.016f,.028f,.068f,1);glClear(GL_COLOR_BUFFER_BIT);
-    bay.draw(f);landmarkCount=anchors.draw(f);
+    P0FrameTiming.mark(P0FrameTiming.T.CLEAR_E);P0FrameTiming.mark(P0FrameTiming.T.BAY_B);bay.draw(f);P0FrameTiming.mark(P0FrameTiming.T.BAY_E);P0FrameTiming.mark(P0FrameTiming.T.ANCHOR_B);landmarkCount=anchors.draw(f);P0FrameTiming.mark(P0FrameTiming.T.ANCHOR_E,landmarkCount);
     glEnable(GL_BLEND);glBlendFunc(GL_ONE,GL_ONE);glUseProgram(program);glUniform1f(locations.w,width*.5f);
-    if(particleCount>0)Lens.drawPointBuffer(locations,show.points,0,particleCount);
+    P0FrameTiming.mark(P0FrameTiming.T.PARTICLES_B);if(particleCount>0)Lens.drawPointBuffer(locations,show.points,0,particleCount);P0FrameTiming.mark(P0FrameTiming.T.PARTICLES_E);
     return particleCount;
   }
   /** Minimal fixed decorative reference boxes for visibly recognizable virtual world landmarks. */

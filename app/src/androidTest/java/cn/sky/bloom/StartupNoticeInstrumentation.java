@@ -36,7 +36,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
   private volatile Probe probe;
   private int checks;
   private Context app;
-  private boolean recorderSyntheticOnly,sceneRecordingOnly;
+  private boolean recorderSyntheticOnly,sceneRecordingOnly,p0TimingOnly;
 
   static final class Probe implements Updates.Reader {
     final AtomicInteger calls=new AtomicInteger(), manifests=new AtomicInteger(), assets=new AtomicInteger();
@@ -77,6 +77,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     super.onCreate(args);
     recorderSyntheticOnly=args!=null&&"recorder".equals(args.getString("sky_gate"));
     sceneRecordingOnly=args!=null&&"scene".equals(args.getString("sky_gate"));
+    p0TimingOnly=args!=null&&"p0_frame_timing".equals(args.getString("sky_gate"));
     start();
   }
   @Override public Activity newActivity(ClassLoader loader,String className,Intent intent)
@@ -595,7 +596,19 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     }
   }
 
+  private void p0FrameTiming(){
+    Bundle report=new Bundle();
+    try{
+      Context target=getTargetContext().getApplicationContext();
+      report.putString("stream",FlightActivityTimingProbe.run(this,target,this::stage));
+      finish(Activity.RESULT_OK,report);
+    }catch(Throwable error){
+      report.putString("stream","\nSKYBLOOM_P0_ACTIVITY_TIMING_FAIL "+android.util.Log.getStackTraceString(error)+"\n");
+      finish(Activity.RESULT_CANCELED,report);
+    }
+  }
   @Override public void onStart(){
+    if(p0TimingOnly){p0FrameTiming();return;}
     if(recorderSyntheticOnly){recorderSynthetic();return;}
     if(sceneRecordingOnly){sceneRecording();return;}
     Bundle report=new Bundle();

@@ -209,7 +209,7 @@ public final class FlightActivity extends Activity {
     Pilot(int[] options){flight=new Flight(options);recorder=new FlightRecorder(FlightActivity.this,FlightActivity.this::recordChanged);}
     void closeAudio(){if(flight.show.sound!=null)flight.show.sound.close();flight.show.sound=null;last=0;nsRemainder=0;}
     void pauseOnGl(){if(recorder.rendering())recorder.surfaceLost();last=0;nsRemainder=0;}
-    void replayOnGl(){if(recorder.snapshot().busy())return;closeAudio();flight.restart();replayCount++;last=0;nsRemainder=0;}
+    void replayOnGl(){if(recorder.snapshot().busy())return;P0FrameTiming.begin(P0FrameTiming.T.REPLAY_B);closeAudio();flight.restart();replayCount++;last=0;nsRemainder=0;P0FrameTiming.mark(P0FrameTiming.T.REPLAY_E);}
     private void ensureAudio(){
       Show show=flight.show;
       if(last==0&&show.volume>0&&show.sound==null){
@@ -226,9 +226,9 @@ public final class FlightActivity extends Activity {
     }
     void startRecord(boolean replay30){
       if(width<1||height<1||renderer==null||recorder.snapshot().busy())return;
-      ensureAudio();recordBaseUs=flight.timeUs();recordFrame=0;reportedSecond=-1;
+      P0FrameTiming.mark(P0FrameTiming.T.AUDIO_SETUP_B);ensureAudio();P0FrameTiming.mark(P0FrameTiming.T.AUDIO_SETUP_E);recordBaseUs=flight.timeUs();recordFrame=0;reportedSecond=-1;
       stopAfterFrames=replay30?900:FlightRecorderState.MAX_FRAMES;Show show=flight.show;
-      long g=recorder.start(width,height,show.sound,Math.max(0,flight.time-show.audioOffset),stopAfterFrames);
+      P0FrameTiming.mark(P0FrameTiming.T.PREP_B);long g=recorder.start(width,height,show.sound,Math.max(0,flight.time-show.audioOffset),stopAfterFrames);P0FrameTiming.mark(P0FrameTiming.T.PREP_E,g>0?1:0);
       if(g>0)successfulRecordingStarts++;else stopAfterFrames=0;
       last=android.os.SystemClock.elapsedRealtimeNanos();nsRemainder=0;
     }
@@ -240,16 +240,16 @@ public final class FlightActivity extends Activity {
     @Override public void onSurfaceChanged(GL10 gl,int w,int h){width=Math.max(1,w);height=Math.max(1,h);glViewport(0,0,width,height);}
     private void drawScene(int w,int h,boolean commit){
       int count=renderer.draw(flight,w,h);Show show=flight.show;
-      if(commit&&show.sound!=null)show.sound.commitFrame(flight.time-show.audioOffset);
+      P0FrameTiming.mark(P0FrameTiming.T.AUDIO_COMMIT_B);if(commit&&show.sound!=null)show.sound.commitFrame(flight.time-show.audioOffset);P0FrameTiming.mark(P0FrameTiming.T.AUDIO_COMMIT_E);
       renderedFrames++;if(count>0)particleFrames++;if(renderer.landmarkCount>0)landmarkFrames++;
       sceneTimeUs=flight.timeUs();sceneCueCount=flight.snapshot().activeCues.size();
     }
     @Override public void onDrawFrame(GL10 gl){
       if(renderer==null||width<1||height<1)return;
-      ensureAudio();long now=android.os.SystemClock.elapsedRealtimeNanos(),delta=last==0?0:Math.min(100_000_000L,Math.max(0,now-last));last=now;
+      P0FrameTiming.mark(P0FrameTiming.T.CALLBACK_B);ensureAudio();long now=android.os.SystemClock.elapsedRealtimeNanos(),delta=last==0?0:Math.min(100_000_000L,Math.max(0,now-last));last=now;
       if(recorder.rendering()){
         boolean painted=recorder.draw(width,height,(w,h,dt)->{
-          flight.advanceTo(recordBaseUs+recordFrame*1_000_000L/FlightRecorderState.FPS,turn,lift,side,speed);recordFrame++;drawScene(w,h,true);
+          P0FrameTiming.mark(P0FrameTiming.T.WORLD_B,recordFrame);flight.advanceTo(recordBaseUs+recordFrame*1_000_000L/FlightRecorderState.FPS,turn,lift,side,speed);P0FrameTiming.mark(P0FrameTiming.T.WORLD_E);recordFrame++;drawScene(w,h,true);
         });
         FlightRecorderState.Snapshot snap=recorder.snapshot();int seconds=snap.frames/FlightRecorderState.FPS;
         if(snap.phase==FlightRecorderState.Phase.RECORDING&&seconds!=reportedSecond){
@@ -259,10 +259,10 @@ public final class FlightActivity extends Activity {
         // Draw fallback only if the context still exists. A failed submit may have
         // already stepped a scene tick; never step twice for one visual callback.
         if(!painted&&!android.opengl.EGL14.EGL_NO_CONTEXT.equals(android.opengl.EGL14.eglGetCurrentContext()))drawScene(width,height,false);
-        nsRemainder=0;return;
+        P0FrameTiming.mark(P0FrameTiming.T.CALLBACK_E,snap.frames);if(!recorder.rendering())P0FrameTiming.finish();nsRemainder=0;return;
       }
       long ns=delta+nsRemainder;nsRemainder=ns%1000;
-      flight.advanceTo(flight.timeUs()+ns/1000,turn,lift,side,speed);drawScene(width,height,true);
+      flight.advanceTo(flight.timeUs()+ns/1000,turn,lift,side,speed);drawScene(width,height,true);P0FrameTiming.mark(P0FrameTiming.T.CALLBACK_E);
     }
   }
 }

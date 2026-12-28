@@ -1,0 +1,91 @@
+name: Virtual FPV strict real clock stage timing diagnostic
+on:
+  push:
+    branches: ['ai/fpv/P0-DIAG/fpv-timing-a1a5293-01']
+    paths: ['.github/workflows/fpv-p0-frame-timing.yml']
+permissions:
+  contents: read
+jobs:
+  virtual-timing-diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Build application and isolated instrumentation
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Strict AOSP virtual scene Activity timing (diagnostic only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out/p0timing
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          avdmanager="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          if [ ! -x "$sdkmanager" ]; then sdkmanager="$(command -v sdkmanager)"; fi
+          if [ ! -x "$avdmanager" ]; then avdmanager="$(command -v avdmanager)"; fi
+          "$sdkmanager" --install emulator platform-tools 'system-images;android-30;default;x86_64'
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/sky-user"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          unset ANDROID_SDK_HOME
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$avdmanager" create avd --force -n skybloom-startup -k 'system-images;android-30;default;x86_64' --device pixel_4 --path "$ANDROID_AVD_HOME/skybloom-startup.avd"
+          emulator -avd skybloom-startup -no-window -noaudio -no-boot-anim -gpu swiftshader_indirect -memory 4096 -cores 2 -no-snapshot > out/p0timing/emulator.log 2>&1 &
+          pid=$!
+          trap 'timeout 10 adb logcat -d -s AndroidRuntime SkyBloom SkyFlightRecorder Sky > out/p0timing/logcat.txt || true; timeout 10 adb logcat -b crash -d > out/p0timing/crash.log || true; timeout 10 adb emu kill || true; kill "$pid" || true; tail -70 out/p0timing/emulator.log || true' EXIT
+          export PID="$pid"
+          timeout 300s bash -c 'until [ "$(adb get-state 2>/dev/null || true)" = device ]; do kill -0 "$PID" || exit 1; sleep 2; done; until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do kill -0 "$PID" || exit 1; sleep 2; done'
+          adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          sleep 10
+          # The only responses in this disposable guest are synthetic fixtures.
+          # Explicitly fence guest egress even if a test unexpectedly calls real transport.
+          for attempt in 1 2 3; do
+            if timeout 15s adb wait-for-device && timeout 15s adb root &&
+               timeout 30s adb wait-for-device &&
+               [ "$(timeout 10s adb shell id -u | tr -d "\r")" = 0 ]; then
+              break
+            fi
+            sleep 3
+          done
+          timeout 30s adb wait-for-device
+          test "$(adb shell id -u | tr -d "\r")" = 0
+          adb shell 'iptables -w 30 -I OUTPUT 1 ! -o lo -j DROP'
+          adb shell 'ip6tables -w 30 -I OUTPUT 1 ! -o lo -j DROP'
+          adb shell 'iptables -w 30 -C OUTPUT ! -o lo -j DROP'
+          adb shell 'ip6tables -w 30 -C OUTPUT ! -o lo -j DROP'
+          adb install app/build/outputs/apk/debug/app-debug.apk
+          adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          # Do not grant camera or microphone. Only the virtual Activity is opened.
+          set +e
+          timeout 480s adb shell am instrument -w -r -e sky_gate p0_frame_timing cn.sky.bloom.test/cn.sky.bloom.StartupNoticeInstrumentation | tee out/p0timing/result.txt
+          instrument_status=${PIPESTATUS[0]}
+          set -e
+          test "$instrument_status" -eq 0
+          grep -F 'P0_TIMING_PRIMARY actual STANDARD' out/p0timing/result.txt
+          grep -F 'P0_TIMING_TERMINAL' out/p0timing/result.txt
+          grep -F 'SKYBLOOM_P0_ACTIVITY_TIMING_PASS strict actual landscape 900 frames/30s' out/p0timing/result.txt
+          grep -F 'INSTRUMENTATION_CODE: -1' out/p0timing/result.txt
+          ! grep -F 'SKYBLOOM_P0_ACTIVITY_TIMING_FAIL' out/p0timing/result.txt
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: SkyBloom-P0-Frame-Timing-Only
+          path: |
+            out/p0timing/result.txt
+            out/p0timing/logcat.txt
+            out/p0timing/crash.log
+            out/p0timing/emulator.log
+          retention-days: 1
+          if-no-files-found: warn
