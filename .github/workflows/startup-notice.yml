@@ -18,6 +18,7 @@ on:
       - 'app/src/main/java/cn/sky/bloom/Lens.java'
       - 'app/src/main/java/cn/sky/bloom/Session.java'
       - 'app/src/main/java/cn/sky/bloom/MainArt.java'
+      - 'app/src/main/java/cn/sky/bloom/Flight*.java'
       - 'app/src/androidTest/**'
       - 'app/build.gradle'
       - '.github/workflows/startup-notice.yml'
@@ -38,6 +39,7 @@ on:
       - 'app/src/main/java/cn/sky/bloom/Lens.java'
       - 'app/src/main/java/cn/sky/bloom/Session.java'
       - 'app/src/main/java/cn/sky/bloom/MainArt.java'
+      - 'app/src/main/java/cn/sky/bloom/Flight*.java'
       - 'app/src/androidTest/**'
       - 'app/build.gradle'
       - '.github/workflows/startup-notice.yml'
@@ -120,6 +122,13 @@ jobs:
           grep -F 'SKYBLOOM_GIANT_SETTINGS_PASS' out/startup-ci/result.txt
           grep -F 'SKYBLOOM_GIANT_GLES_PASS' out/startup-ci/result.txt
           ! grep -F 'SKYBLOOM_STARTUP_INSTRUMENTED_FAIL' out/startup-ci/result.txt
+          grep -F 'INSTRUMENTATION_CODE: -1' out/startup-ci/result.txt
+          # Separate process/timeout: the original lifecycle suite remains unchanged.
+          timeout 720s adb shell am instrument -w -r -e sky_gate recorder cn.sky.bloom.test/cn.sky.bloom.StartupNoticeInstrumentation | tee out/startup-ci/fpv-recorder-result.txt
+          grep -F 'SKYBLOOM_FPV_RECORDER_SYNTHETIC_FILES_PASS 1920x1080+1080x1920 900 frames each / 30s' out/startup-ci/fpv-recorder-result.txt
+          grep -F 'including both cancel and failure after an actual pending-row insert' out/startup-ci/fpv-recorder-result.txt
+          grep -F 'INSTRUMENTATION_CODE: -1' out/startup-ci/fpv-recorder-result.txt
+          ! grep -F 'SKYBLOOM_FPV_RECORDER_SYNTHETIC_FILES_FAIL' out/startup-ci/fpv-recorder-result.txt
       - uses: actions/upload-artifact@v6
         if: always()
         with:

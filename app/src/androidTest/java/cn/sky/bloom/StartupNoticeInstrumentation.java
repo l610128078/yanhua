@@ -36,6 +36,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
   private volatile Probe probe;
   private int checks;
   private Context app;
+  private boolean recorderSyntheticOnly;
 
   static final class Probe implements Updates.Reader {
     final AtomicInteger calls=new AtomicInteger(), manifests=new AtomicInteger(), assets=new AtomicInteger();
@@ -72,7 +73,11 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     }
   }
 
-  @Override public void onCreate(Bundle args){super.onCreate(args);start();}
+  @Override public void onCreate(Bundle args){
+    super.onCreate(args);
+    recorderSyntheticOnly=args!=null&&"recorder".equals(args.getString("sky_gate"));
+    start();
+  }
   @Override public Activity newActivity(ClassLoader loader,String className,Intent intent)
       throws InstantiationException,IllegalAccessException,ClassNotFoundException {
     Activity a=super.newActivity(loader,className,intent);
@@ -457,7 +462,21 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     require(app.getSharedPreferences("updates",0).edit().putBoolean(LaunchNotice.KEY,true).commit(),"Restore startup preference");
   }
 
+  private void recorderSynthetic(){
+    Bundle report=new Bundle();
+    try{
+      Context target=getTargetContext().getApplicationContext();
+      require("cn.sky.bloom".equals(target.getPackageName()),"Expected normal app ID");
+      report.putString("stream",FlightRecordingInstrumentation.runSynthetic(target));
+      finish(Activity.RESULT_OK,report);
+    }catch(Throwable error){
+      report.putString("stream","\nSKYBLOOM_FPV_RECORDER_SYNTHETIC_FILES_FAIL "+android.util.Log.getStackTraceString(error)+"\n");
+      finish(Activity.RESULT_CANCELED,report);
+    }
+  }
+
   @Override public void onStart(){
+    if(recorderSyntheticOnly){recorderSynthetic();return;}
     Bundle report=new Bundle();
     try{
       app=getTargetContext().getApplicationContext();
