@@ -4,15 +4,15 @@ import java.util.HashSet;
 
 class SettingHelpCheck {
   public static void main(String[] args) {
-    int[] options = new int[63];
+    int[] options = new int[65];
     HashSet<Integer> seen = new HashSet<>();
     for (int key : SettingHelp.ORDER) {
       if (!seen.add(key)) throw new AssertionError("duplicate visible setting " + key);
       String help = SettingHelp.describe(key, options);
       if (help.length() < 15) throw new AssertionError("missing setting explanation " + key);
     }
-    for (int key = 0; key < 61; key++) {
-      if ((key != 16 && key != 17) != seen.contains(key))
+    for (int key = 0; key < 65; key++) {
+      if ((key != 16 && key != 17 && key != 61 && key != 62) != seen.contains(key))
         throw new AssertionError("incorrect visible setting list " + key);
     }
     String regular = SettingHelp.describe(1, options);

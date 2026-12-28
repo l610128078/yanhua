@@ -46,15 +46,23 @@ class Show {
   private static final float[] TRAIL_DENSITIES={.55f,.78f,1f,1.4f,1.85f};
   final int trailDensity,ascentDensity,ascentRatio;
   GiantShow giant;
-  private final java.util.ArrayList<GiantShow> giants=new java.util.ArrayList<>();
+  final java.util.ArrayList<GiantShow> giants=new java.util.ArrayList<>();
   private Flowers.Bag giantBag;
   private final java.util.Random giantRandom=new java.util.Random();
   private void drawGiants(float t){
     float interval=GiantShow.interval(opt);
     if(giant==null||t-giant.start>=interval){
-      if(giantBag==null)giantBag=new Flowers.Bag(GiantShow.pool(opt));
-      giant=new GiantShow(this,t,giantBag.next(giantRandom));
-      giants.add(giant);
+      int pool=GiantShow.pool(opt);
+      int batch=GiantShow.simultaneous(opt)?Integer.bitCount(pool):1;
+      if(giantBag==null)giantBag=new Flowers.Bag(pool);
+      giant=null;
+      for(int i=0;i<batch;i++){
+        int kind=batch==1?giantBag.next(giantRandom):Integer.numberOfTrailingZeros(pool)+1;
+        pool&=pool-1;
+        GiantShow shell=new GiantShow(this,t,kind,i,batch);
+        giants.add(shell);
+        if(giant==null||shell.endTime()>giant.endTime())giant=shell;
+      }
     }
     // Keep earlier tails alive while a new shell climbs. Audio is already queued.
     for(int i=giants.size()-1;i>=0;i--){
@@ -1110,7 +1118,7 @@ class Show {
     if(NewYear.selection(opt)!=0&&previewDesign==null){
       if(newYear==null)newYear=new NewYear(this);
       newYear.selectedFrame(t);
-      if(Flowers.mask(opt)==0)return finishFrame();
+      if(opt[0]==Flowers.CUSTOM&&Flowers.mask(opt)==0)return finishFrame();
     }
     if(mainArt!=null)mainArt.launch(this,t);
     if (t >= next) {

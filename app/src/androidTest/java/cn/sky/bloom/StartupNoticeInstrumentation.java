@@ -47,7 +47,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
       KeyPairGenerator generator=KeyPairGenerator.getInstance("RSA");
       generator.initialize(2048);key=generator.generateKeyPair();
       String sha=Release.digest("fixture only, no APK".getBytes(StandardCharsets.UTF_8));
-      String properties="versionCode=46\nversionName=1.14.13\nnotes=仅限隔离验收\nsha256="+sha+"\n";
+      String properties="versionCode=47\nversionName=1.14.14\nnotes=仅限隔离验收\nsha256="+sha+"\n";
       Release unsigned=new Release(properties);
       Signature signer=Signature.getInstance("SHA256withRSA");
       signer.initSign(key.getPrivate());signer.update(unsigned.signingBytes());
@@ -181,7 +181,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     await(()->Options.load(o)[key]==value,8000,"Setting not saved "+label);
   }
   private void trailSettings(Options o){
-    require(Options.def.length==63&&Options.labels.length==63&&Options.choices.length==63,"All settings arrays align");
+    require(Options.def.length==65&&Options.labels.length==65&&Options.choices.length==65,"All settings arrays align");
     runOnMainSync(()->o.openSettingsPage(SettingSections.AIR,0));
     trailSetting(o,"拖尾密度","极密",Show.TRAIL_DENSITY_KEY,4);
     trailSetting(o,"升空尾迹长度","特长",Show.ASCENT_LENGTH_KEY,4);
@@ -209,9 +209,15 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     runOnMainSync(()->o.openSettingsPage(SettingSections.GIANT,0));
     actionOnDescription("巨型单发，当前：",AccessibilityNodeInfo.ACTION_CLICK);
     click("多种巨型混合  ›");
+    click("同时齐放");
+    click("加入普通编排");
     click("赤金大菊");
     click("应用所选 · 2 种");
     await(()->GiantShow.pool(Options.load(o))==3&&GiantShow.mode(Options.load(o))==5,8000,"Giant mix and mode not saved");
+    require(GiantShow.simultaneous(Options.load(o)),"Simultaneous selection lost");
+    trailSetting(o,"巨型多选方式","随机轮放",GiantShow.LAYOUT,0);
+    trailSetting(o,"巨型多选方式","同时齐放",GiantShow.LAYOUT,1);
+    trailSetting(o,"爆开火星密度","密集 · 150%",GiantShow.SPARKS,3);
     trailSetting(o,"巨型发射间隔","确定",GiantShow.GAP,8);
     trailSetting(o,"巨型观看距离","确定",GiantShow.RANGE,0);
     runOnMainSync(()->o.openSettingsPage(SettingSections.GIANT,0));
@@ -223,11 +229,11 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
   private void history(Options o)throws Exception{
     runOnMainSync(()->o.openSettingsPage(SettingSections.ABOUT,0));
     click("本次更新日志");
-    await(()->windowText("当前安装版本 v1.14.12")&&windowText("三羊开泰"),8000,"Current actual version notes absent");
+    await(()->windowText("当前安装版本 v1.14.13")&&windowText("三羊开泰"),8000,"Current actual version notes absent");
     click("‹ 返回");
     click("历史版本更新日志");
-    await(()->windowText("v1.14.11"),8000,"Prior version is not first visible");
-    actionOnDescription("v1.14.11，展开更新内容",AccessibilityNodeInfo.ACTION_CLICK);
+    await(()->windowText("v1.14.12"),8000,"Prior version is not first visible");
+    actionOnDescription("v1.14.12，展开更新内容",AccessibilityNodeInfo.ACTION_CLICK);
     await(()->windowText("三羊开泰"),8000,"Previous release must expand");
     await(()->enterText(getUiAutomation().getRootInActiveWindow(),"v1.14.3"),8000,"Cannot filter history");
     await(()->windowText("共 1 个历史版本")&&windowText("v1.14.3"),8000,"Exact version filter");
@@ -236,7 +242,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     click("‹ 返回");
     try(java.io.InputStreamReader reader=new java.io.InputStreamReader(app.getAssets().open(ReleaseHistory.ASSET),StandardCharsets.UTF_8)){
       java.util.List<ReleaseHistory.Entry> records=ReleaseHistory.read(reader);
-      require(ReleaseHistory.current(records,45)!=null&&ReleaseHistory.previous(records,45).get(0).code==44&&records.get(records.size()-1).code==1,"Packaged full history through 1.0");
+      require(ReleaseHistory.current(records,46)!=null&&ReleaseHistory.previous(records,46).get(0).code==45&&records.get(records.size()-1).code==1,"Packaged full history through 1.0");
     }
   }
   private boolean enterText(AccessibilityNodeInfo n,String value){
@@ -405,7 +411,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     try{
       app=getTargetContext().getApplicationContext();
       require("cn.sky.bloom".equals(app.getPackageName()),"Expected normal application id, not review APK");
-      require(Updates.installed(app).getLongVersionCode()==45,"Expected candidate version 45");
+      require(Updates.installed(app).getLongVersionCode()==46,"Expected candidate version 46");
       // Isolate the update flow from the separate first-run show. This is
       // an existing local preference in a disposable emulator install.
       require(app.getSharedPreferences("show",0).edit().putBoolean(Opening.SEEN,true)
