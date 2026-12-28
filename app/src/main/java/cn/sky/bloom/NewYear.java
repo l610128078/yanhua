@@ -12,7 +12,25 @@ final class NewYear {
   static final int ALL=(1<<names.length)-1;
   static final float[] from={0,3,3.92f,6.56f,0,3.04f,11.08f,20.48f,25.96f};
   static final float[] duration={3.1f,3.7f,2.9f,3.1f,11.6f,7.1f,6.4f,5.2f,6.2f};
-  static int selection(int[] o){return o.length>MASK&&o[0]==Flowers.CUSTOM?o[MASK]&ALL:0;}
+  // Keep legacy shell IDs, group IDs and the saved high bits stable.
+  static final int[] category={5,5,5,5,0,1,3,1,1};
+  static int groupBits(int g){
+    int mask=0;
+    for(int i=0;i<category.length;i++)if(category[i]==g)mask|=1<<i;
+    return mask;
+  }
+  static int[] members(int g){
+    int mask=groupBits(g),i=Flowers.ids[g].length;
+    int[] ids=java.util.Arrays.copyOf(Flowers.ids[g],i+Integer.bitCount(mask));
+    for(;mask!=0;mask&=mask-1)ids[i++]=49+Integer.numberOfTrailingZeros(mask);
+    return ids;
+  }
+  static int selection(int[] o){
+    if(o[0]==Flowers.CUSTOM)return o.length>MASK?o[MASK]&ALL:0;
+    return groupBits(o[0]-Flowers.names.length);
+  }
+  private Flowers.Bag shuffle;
+  private float changeAt;
   static boolean previewID(int id){return id>=BASE&&id<BASE+names.length;}
   static int[] preview(int[] source,int id){
     int[] o=java.util.Arrays.copyOf(FlowerInfo.previewOptions(source,1),MASK+1);
@@ -29,6 +47,14 @@ final class NewYear {
   boolean include(int id){return part<0||part==id;}
   void selectedFrame(float t){
     int bits=selection(s.opt);
+    if(s.opt[0]!=Flowers.CUSTOM){
+      if(shuffle==null)shuffle=new Flowers.Bag(bits);
+      if(part<0||t>=changeAt){
+        part=shuffle.next(s.random)-1;
+        changeAt=t+duration[part];previous=-1;
+      }
+      clock=t;now=from[part]+(duration[part]-(changeAt-t));draw();return;
+    }
     float period=0;
     for(int i=0;i<names.length;i++)if((bits&(1<<i))!=0)period+=duration[i];
     int turn=(int)(t/period);

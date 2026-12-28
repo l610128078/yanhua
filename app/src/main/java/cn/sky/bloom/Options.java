@@ -11,7 +11,7 @@ import android.widget.*;
 public class Options extends Activity {
   static String[] labels = {
     "花型", "编排", "主花距离", "配色", "燃放节奏", "拖尾长度", "烟花音量", "风向", "取景", "方向校正", "镜像", "绽放直径", "火星粗细", "方位",
-    "主花仰角", "燃放半径", "", "", "真实烟雾", "麦克风录音", "烟花秀", "烟花密集度", "视角控制", "画质", "声画同步", "观景位置", "地面相对高度", "楼顶相对高度", "山顶相对高度", "江畔相对高度", "自定义相对高度", "自定义主花距离", "地面发射效果", "近景燃放密度", "发射烟雾", "发射光照", "前景遮挡", "手动水平校准", "全城密集度", "城市远景", "燃放类型", "地面花型", "地面距离", "地面规模", "地面编排","点火动画","视频保留片头","烟花声音","拖尾粗细","拖尾密度","升空尾迹长度","升空尾迹粗细","升空尾迹密度","升空轨迹比例","巨型单发","巨型规格","巨型燃放方式","巨型配色","巨型拖尾","巨型观看距离","巨型发射间隔","",""
+    "主花仰角", "燃放半径", "", "", "真实烟雾", "麦克风录音", "烟花秀", "烟花密集度", "视角控制", "画质", "声画同步", "观景位置", "地面相对高度", "楼顶相对高度", "山顶相对高度", "江畔相对高度", "自定义相对高度", "自定义主花距离", "地面发射效果", "近景燃放密度", "发射烟雾", "发射光照", "前景遮挡", "手动水平校准", "全城密集度", "城市远景", "燃放类型", "地面花型", "地面距离", "地面规模", "地面编排","点火动画","视频保留片头","烟花声音","拖尾粗细","拖尾密度","升空尾迹长度","升空尾迹粗细","升空尾迹密度","升空轨迹比例","巨型单发","巨型规格","巨型燃放方式","巨型配色","巨型拖尾","巨型观看距离","巨型发射间隔","","","巨型多选方式","爆开火星密度"
   };
   static String[][] choices = {
     Flowers.names,
@@ -29,9 +29,9 @@ public class Options extends Activity {
     {"纤细 · 0.90×", "原版 · 1.00×", "自然 · 1.35×", "丰厚 · 1.60×", "浓烈 · 1.85×"},
     {"正前方", "90° 扇形", "180° 半环", "360° 环绕", "360° 环绕＋头顶"},
     {"随距离自动", "60° 高空", "75° 近顶", "90° 正上方"},
-    {"关闭 · 仅主花编排", "方圆 300 米", "方圆 500 米", "方圆 800 米", "方圆 1200 米", "方圆 1600 米"}, {}, {}, {"关闭", "自然", "浓郁"}, {"关闭（仅烟花声）", "开启（录像混入环境声）"}, {}, Density.names, {"跟随手机", "手指拖动"}, Quality.names, AudioTiming.names, Observation.names, Observation.heights(0), Observation.heights(1), Observation.heights(2), Observation.heights(3), Observation.heights(4), Observation.ranges(), GroundEffects.switching, GroundEffects.densityNames, GroundEffects.switching, GroundEffects.switching, HorizonMask.names, HorizonMask.offsets, Density.factors(), {"限于燃放半径","延伸到远处"}, GroundShow.modes, {}, GroundShow.ranges, GroundShow.sizes, GroundShow.patterns, {"直接燃放","跟随引信和首发烟花"}, {"不保留","保留"}, {"原有音效","真实声音 · 现场录音"}, {"纤细 · 0.8×","原版 · 1.0×","明显 · 1.5×","粗亮 · 2.0×","浓烈 · 2.6×"}, {"稀疏","较少","标准","密集","极密"}, {"短","标准","悠长","加长","特长"}, {"纤细","标准","明显","粗亮","浓烈"}, {"稀疏","较少","标准","密集","极密"}, {"0%","25%","50%","75%","100%"}, GiantShow.names, GiantShow.sizes, GiantShow.modes, GiantShow.colors, GiantShow.tails, {}, {}, {}, {}
+    {"关闭 · 仅主花编排", "方圆 300 米", "方圆 500 米", "方圆 800 米", "方圆 1200 米", "方圆 1600 米"}, {}, {}, {"关闭", "自然", "浓郁"}, {"关闭（仅烟花声）", "开启（录像混入环境声）"}, {}, Density.names, {"跟随手机", "手指拖动"}, Quality.names, AudioTiming.names, Observation.names, Observation.heights(0), Observation.heights(1), Observation.heights(2), Observation.heights(3), Observation.heights(4), Observation.ranges(), GroundEffects.switching, GroundEffects.densityNames, GroundEffects.switching, GroundEffects.switching, HorizonMask.names, HorizonMask.offsets, Density.factors(), {"限于燃放半径","延伸到远处"}, GroundShow.modes, {}, GroundShow.ranges, GroundShow.sizes, GroundShow.patterns, {"直接燃放","跟随引信和首发烟花"}, {"不保留","保留"}, {"原有音效","真实声音 · 现场录音"}, {"纤细 · 0.8×","原版 · 1.0×","明显 · 1.5×","粗亮 · 2.0×","浓烈 · 2.6×"}, {"稀疏","较少","标准","密集","极密"}, {"短","标准","悠长","加长","特长"}, {"纤细","标准","明显","粗亮","浓烈"}, {"稀疏","较少","标准","密集","极密"}, {"0%","25%","50%","75%","100%"}, GiantShow.names, GiantShow.sizes, GiantShow.modes, GiantShow.colors, GiantShow.tails, {}, {}, {}, {}, GiantShow.layouts, GiantShow.densities
   };
-  static int[] def = {0, 1, 1, 0, 1, 1, 2, 0, 0, 0, 0, 2, 2, 4, 0, 4, 0, 0, 0, 0, 0, Density.DEFAULT, ViewControl.PHONE, Quality.STANDARD, AudioTiming.SYNC, Observation.GROUND,0,1,2,0,1,2,1,1,1,1,HorizonMask.AUTO,3,Density.DEFAULT_FACTOR,1,0,-1,1,1,0,0,0,0,1,2,1,1,2,4,0,1,0,0,1,0,8,0,0};
+  static int[] def = {0, 1, 1, 0, 1, 1, 2, 0, 0, 0, 0, 2, 2, 4, 0, 4, 0, 0, 0, 0, 0, Density.DEFAULT, ViewControl.PHONE, Quality.STANDARD, AudioTiming.SYNC, Observation.GROUND,0,1,2,0,1,2,1,1,1,1,HorizonMask.AUTO,3,Density.DEFAULT_FACTOR,1,0,-1,1,1,0,0,0,0,1,2,1,1,2,4,0,1,0,0,1,0,8,0,0,1,2};
 
   static int[] load(Context c) {
     int[] a = def.clone();
@@ -47,6 +47,8 @@ public class Options extends Activity {
     }
     if(a[0]<0||a[0]>=Flowers.names.length+Flowers.group.length&&a[0]!=Flowers.CUSTOM) a[0]=0;
     if(a[Presets.PRESET]<0||a[Presets.PRESET]>Presets.all.length) a[Presets.PRESET]=0;
+    if(!c.getSharedPreferences("show",0).contains("k63")&&Integer.bitCount(GiantShow.pool(a))>1)
+      a[GiantShow.LAYOUT]=0; // preserve a pre-upgrade rotating selection
     if (a[0] == Flowers.CUSTOM && Flowers.mask(a) == 0 && NewYear.selection(a)==0) a[0] = 0;
     return a;
   }
@@ -151,11 +153,26 @@ public class Options extends Activity {
   void giantMix(int[] a,Runnable refresh,Dialog source){
     ArtPanel p=new ArtPanel(this,"多种巨型混合","取消");
     int[] bits={GiantShow.pool(a)};
-    p.note("每轮打乱顺序，选中的每种各放一次。多选会自动切换到连续燃放，可在燃放方式中调整。");
+    int[] layout={a[GiantShow.LAYOUT]},mixed={GiantShow.mode(a)==0||GiantShow.mode(a)==4?0:1};
+    TextView[] buttons=new TextView[4];
+    for(int i=0;i<4;i++){
+      final int k=i;
+      buttons[i]=p.action(new String[]{"随机轮放","同时齐放","仅放巨型","加入普通编排"}[i],false,()->{
+        if(k<2)layout[0]=k;else mixed[0]=k-2;
+        for(int j=0;j<4;j++)ArtPanel.style(this,buttons[j],j==layout[0]||j==mixed[0]+2);
+      });
+      ArtPanel.style(this,buttons[i],i==layout[0]||i==mixed[0]+2);
+    }
+    p.pair(buttons[1],buttons[0]);p.pair(buttons[2],buttons[3]);
+    p.note("点选花型，长按预览。应用后可调整间隔和爆开火星密度。");
     TextView apply=p.action("",true,()->{
       if(bits[0]==0)return;
       a[GiantShow.MASK]=bits[0];a[GiantShow.KEY]=Integer.numberOfTrailingZeros(bits[0])+1;
-      if(Integer.bitCount(bits[0])>1&&GiantShow.mode(a)<2)a[GiantShow.MODE]+=4;
+      a[GiantShow.LAYOUT]=layout[0];
+      int old=GiantShow.mode(a);
+      boolean many=Integer.bitCount(bits[0])>1;
+      if(mixed[0]==1)a[GiantShow.MODE]=old>=2&&old!=4?old:many||old==4?5:1;
+      else a[GiantShow.MODE]=many||old>=2?4:0;
       saveAll(a);refresh.run();p.dismiss();source.dismiss();
     });
     p.add(apply);
@@ -179,7 +196,7 @@ public class Options extends Activity {
     Dialog dialog=new Dialog(this,android.R.style.Theme_Material_NoActionBar);
     LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(0xff0d101c);root.setPadding(dp(12),dp(12),dp(12),dp(14));
     TextView title=row("巨型单发",20,-1);root.addView(title);
-    TextView tip=row("轻点选择，长按预览。可独放，也可加入普通编排。",14,0xffc5cde2);root.addView(tip);
+    TextView tip=row("轻点单选，长按预览。多选可同时齐放，也可加入普通编排。",14,0xffc5cde2);root.addView(tip);
     TextView multi=row("多种巨型混合  ›",16,0xffffce92);
     multi.setGravity(Gravity.CENTER);multi.setPadding(dp(8),dp(10),dp(8),dp(10));
     multi.setOnClickListener(v->giantMix(a,refresh,dialog));root.addView(multi);
@@ -281,7 +298,7 @@ public class Options extends Activity {
       root.addView(preview,new LinearLayout.LayoutParams(0,-1,11));
       root.addView(controls,new LinearLayout.LayoutParams(0,-1,9));
     }else root.addView(preview,new LinearLayout.LayoutParams(-1,0,1));
-    TextView badge=row(art!=null?(art.color?"自定义图案":"自定义文字"):NewYear.previewID(id)?"三羊开泰 · 跨年花型":GiantShow.previewID(id)?"巨型单发 · 虚拟实景":id<0?GroundShow.groups[(-id-1)/4]:FlowerInfo.stylized(id)?"创意花型":"实景花型模拟",13,0xffffcb88);
+    TextView badge=row(art!=null?(art.color?"自定义图案":"自定义文字"):NewYear.previewID(id)?Flowers.group[NewYear.category[id-NewYear.BASE]]:GiantShow.previewID(id)?"巨型单发 · 虚拟实景":id<0?GroundShow.groups[(-id-1)/4]:FlowerInfo.stylized(id)?"创意花型":"实景花型模拟",13,0xffffcb88);
     if(compact)badge.setPadding(dp(8),dp(5),dp(8),dp(5));
     controls.addView(badge);
     ScrollView details=new ScrollView(this);
@@ -420,20 +437,11 @@ public class Options extends Activity {
     random.setTag(0);
     random.setOnClickListener(choose);
     list.addView(random);
-    list.addView(row("跨年花型 · 三羊开泰",16,0xffffce92));
-    for(int i=0;i<NewYear.names.length;i+=2){
-      LinearLayout pair=new LinearLayout(this);list.addView(pair);
-      for(int j=i;j<Math.min(i+2,NewYear.names.length);j++){
-        final int id=j;long bit=1L<<(48+j);
-        TextView card=row(NewYear.names[id],14,-1);card.setGravity(Gravity.CENTER);
-        card.setPadding(dp(4),dp(10),dp(4),dp(10));card.setMinHeight(dp(48));
-        card.setOnClickListener(v->{draft[0]^=bit;paint.run();});
-        card.setOnLongClickListener(v->{previewFlower(NewYear.BASE+id,a);return true;});
-        paints.add(()->ArtPanel.style(this,card,(draft[0]&bit)!=0));
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);
-        lp.setMargins(dp(3),dp(3),dp(3),dp(3));pair.addView(card,lp);
-      }
-    }
+    Bitmap extra=null;
+    try(java.io.InputStream stream=getAssets().open("festival.jpg")){
+      BitmapFactory.Options spec=new BitmapFactory.Options();spec.inSampleSize=2;
+      extra=BitmapFactory.decodeStream(stream,null,spec);
+    }catch(java.io.IOException ignored){}
     Bitmap atlas = null;
     try (java.io.InputStream stream = getAssets().open("flowers.jpg")) {
       BitmapFactory.Options spec = new BitmapFactory.Options();
@@ -448,7 +456,7 @@ public class Options extends Activity {
       TextView groupName=row(Flowers.group[g],wd<350?15:17,-1);
       if(wd<350)groupName.setPadding(dp(5),dp(8),dp(5),dp(8));
       header.addView(groupName, new LinearLayout.LayoutParams(0, -2, 1));
-      int[] members = Flowers.ids[g];
+      int[] members = NewYear.members(g);
       TextView batch = row("整组", 13, 0xffa9ddff);
       batch.setPadding(dp(7), dp(14), dp(7), dp(14));
       long bits = 0;
@@ -474,13 +482,13 @@ public class Options extends Activity {
         for (int k = 0; k < columns; k++) {
           int ix = columns * r + k;
           if(ix>=members.length)break;
-          int id = Flowers.ids[g][ix];
+          int id = members[ix];
           LinearLayout tile = new LinearLayout(this);
           tile.setOrientation(1);
           tile.setGravity(Gravity.CENTER);
           tile.setTag(id);
-          tile.setContentDescription(Flowers.names[id]+"，长按预览");
-          tile.setOnLongClickListener(v->{previewFlower(id,a);return true;});
+          tile.setContentDescription(flowerName(id)+"，长按预览");
+          tile.setOnLongClickListener(v->{previewFlower(id>48?NewYear.BASE+id-49:id,a);return true;});
           tile.setOnClickListener(
               v -> {
                 draft[0] ^= Flowers.bit(id);
@@ -492,15 +500,16 @@ public class Options extends Activity {
           LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
           params.setMargins(dp(2), dp(3), dp(2), dp(3));
           line.addView(tile, params);
-          if (atlas != null) {
+          Bitmap sheet=id>48?extra:atlas;
+          if (sheet != null) {
             ImageView image = new ImageView(this);
-            int size = atlas.getWidth() / 8;
-            image.setImageBitmap(Bitmap.createBitmap(atlas, ix * size, g * size, size, size));
+            int size=sheet.getWidth()/(id>48?3:8);
+            image.setImageBitmap(Bitmap.createBitmap(sheet,(id>48?(id-49)%3:ix)*size,(id>48?(id-49)/3:g)*size,size,size));
             image.setAdjustViewBounds(true);
             image.setMaxHeight(dp(116));
             tile.addView(image, -1, -2);
           }
-          TextView label = row(Flowers.names[id], 13, current ? 0xff171729 : 0xfff1f4fe);
+          TextView label = row(flowerName(id), 13, current ? 0xff171729 : 0xfff1f4fe);
           label.setPadding(0, dp(6), 0, 0);
           label.setGravity(Gravity.CENTER);
           tile.addView(label);
@@ -510,8 +519,10 @@ public class Options extends Activity {
                 tile.setSelected(picked);
                 tile.setBackground(bg(picked ? 0xffffcb88 : 0xff141c2c, dp(10)));
                 label.setTextColor(picked ? 0xff171729 : 0xfff1f4fe);
-                label.setText((picked ? "✓ " : "") + Flowers.names[id]);
+                label.setText((picked ? "✓ " : "") + flowerName(id));
               });
+          if(ix==members.length-1&&members.length%columns!=0)
+            for(int pad=members.length%columns;pad<columns;pad++)line.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
           if (current || a[0] == shuffle && ix == 0)
             scroll.post(() -> scroll.scrollTo(0, Math.max(0, line.getTop() - dp(72))));
         }
@@ -722,7 +733,7 @@ public class Options extends Activity {
     editor=new ArtEditor(this);
     Runnable refresh = () -> {
       editor.refresh();refreshQuick.run();for(Runnable r:rows) if(r!=null) r.run();
-      categoryDetails[SettingSections.GIANT].setText(GiantShow.active(a)?GiantShow.label(a)+" · "+GiantShow.sizes[GiantShow.size(a)]+" · "+GiantShow.modes[GiantShow.mode(a)]:SettingSections.DESCRIPTIONS[SettingSections.GIANT]);
+      categoryDetails[SettingSections.GIANT].setText(GiantShow.active(a)?GiantShow.label(a)+" · "+GiantShow.sizes[GiantShow.size(a)]+" · "+GiantShow.modeName(a,GiantShow.mode(a)):SettingSections.DESCRIPTIONS[SettingSections.GIANT]);
       categoryDetails[SettingSections.SHOW].setText(GroundShow.modes[GroundShow.mode(a)]+" · "+SettingSections.DESCRIPTIONS[SettingSections.SHOW]);
       categoryDetails[SettingSections.CAMERA].setText(choices[ViewControl.KEY][a[ViewControl.KEY]]+" · "+SettingSections.DESCRIPTIONS[SettingSections.CAMERA]);
       categoryDetails[SettingSections.MEDIA].setText(Quality.names[a[Quality.KEY]]+" · "+SettingSections.DESCRIPTIONS[SettingSections.MEDIA]);
@@ -847,7 +858,7 @@ public class Options extends Activity {
       settingsPages[category].addView(t,p);
       rows[j] =
           () -> {
-            String value = j==GiantShow.RANGE?GiantShow.distanceLabel(a):j==GiantShow.GAP?GiantShow.gap(a)+" 秒":j==GiantShow.KEY?GiantShow.label(a):j==GroundShow.MASK?GroundShow.label(GroundShow.mask(a)):j==Density.KEY?Density.label(a): j == 20 ? (Presets.active(a)==null?"自定义":Presets.active(a).name) : j == 0 ? Flowers.label(a[0]) : items(j, a)[a[j]];
+            String value = j==GiantShow.MODE?GiantShow.modeName(a,a[j]):j==GiantShow.RANGE?GiantShow.distanceLabel(a):j==GiantShow.GAP?GiantShow.gap(a)+" 秒":j==GiantShow.KEY?GiantShow.label(a):j==GroundShow.MASK?GroundShow.label(GroundShow.mask(a)):j==Density.KEY?Density.label(a): j == 20 ? (Presets.active(a)==null?"自定义":Presets.active(a).name) : j == 0 ? Flowers.label(a[0]) : items(j, a)[a[j]];
             if(j==14 && Show.adjusted(a)) value="自动 · "+Math.round(Math.toDegrees(Show.elevation(a)))+"°";
             if(j==Density.FAR_KEY && Density.extended(a)) value="延伸至 "+Density.farLimit(a)+" 米";
             boolean visible=SettingSections.visible(j,a);
@@ -879,7 +890,7 @@ public class Options extends Activity {
           panel.note(SettingHelp.describe(j,a));
           for(int k=0;k<choices[j].length;k++){
             final int index=k;
-            panel.add(panel.action(choices[j][k],k==a[j],()->{
+            panel.add(panel.action(j==GiantShow.MODE?GiantShow.modeName(a,k):choices[j][k],k==a[j],()->{
               a[j]=index;saveAll(a);refresh.run();panel.dismiss();
             }));
           }

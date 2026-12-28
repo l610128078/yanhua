@@ -3,7 +3,17 @@ package cn.sky.bloom;
 /** Original virtual, single-event visual choreography. No physical devices,
  * materials, or firing instructions. Positions are synthetic scene units. */
 final class GiantShow {
-  static final int KEY=54,SIZE=55,MODE=56,COLOR=57,TAIL=58,RANGE=59,GAP=60,MASK=61,PREVIEW_BASE=1000;
+  static final int KEY=54,SIZE=55,MODE=56,COLOR=57,TAIL=58,RANGE=59,GAP=60,MASK=61,LAYOUT=63,SPARKS=64,PREVIEW_BASE=1000;
+  static final String[] layouts={"随机轮放","同时齐放"};
+  static final String[] densities={"稀疏 · 50%","较少 · 75%","标准 · 100%","密集 · 150%","繁星 · 200%"};
+  static final int[] percent={50,75,100,150,200};
+  static boolean simultaneous(int[] o){
+    return Observation.value(o,LAYOUT,0,2)==1&&Integer.bitCount(pool(o))>1;
+  }
+  static String modeName(int[] o,int index){
+    if(simultaneous(o)&&index<2)return index==0?"仅巨型 · 齐放一轮":"混放 · 只加入一轮";
+    return modes[index];
+  }
   static final double PITCH=Math.toRadians(34);
   static final String[] sizes={"三尺玉风格","四尺玉风格","超巨型 · 虚拟","五尺玉风格","八尺玉 · 幻想"};
   static final String[] modes={"独放一发","混放 · 只加入一发","混放 · 每 24 秒","混放 · 每 40 秒","仅巨型 · 自定义间隔","混放 · 自定义间隔"};
@@ -27,7 +37,7 @@ final class GiantShow {
   }
   static String label(int[] o){
     int n=Integer.bitCount(pool(o));
-    return n>1?"巨型混合 · "+n+" 种":names[kind(o)];
+    return n>1?(simultaneous(o)?"巨型齐放 · ":"巨型轮放 · ")+n+" 种":names[kind(o)];
   }
   static boolean stopAfterOne(int[] o){return solo(o)&&mode(o)==0;}
   static final String[] names={"关闭 · 普通烟花","金丝大菊","赤金大菊","彩变牡丹","锦冠金柳","银冠垂柳","双重花芯","三重花芯","五重花芯","万华镜彩芯","黄金千轮","缤纷千轮","金柳千轮二段","黄金垂帘紫花","银露闪烁","细浪金穗","彩环覆轮","巨型星环","巨型棕榈",
@@ -52,7 +62,7 @@ final class GiantShow {
     return o;
   }
   final Show s;
-  final int kind,quality,count,layerCount,clusters;
+  final int kind,quality,count,layerCount,clusters,slot,batch,pointBudget;
   final float start,burst,life,radius,distance,x,y,z,ground;
   final float[] coords,layer,seed,offset;
   final float[] basis;
@@ -61,7 +71,8 @@ final class GiantShow {
   final int[] palette={0xffbe67,0xff565b,0x82aeff,0xffefca,0xc69aff,0x55eab1};
   static float noise(int i){return Opening.noise(i);}
   static float clamp(float v){return Math.max(0,Math.min(1,v));}
-  GiantShow(Show s,float start,int selected){
+  GiantShow(Show s,float start,int selected,int slot,int batch){
+    this.slot=slot;this.batch=batch;
     this.s=s;this.start=start;kind=selected;quality=s.quality;
     willow=kind==4||kind==5||kind==12||kind==13||kind==15||kind==18||kind==19||kind==21||kind==26||kind==30;
     peony=kind==3;strobe=kind==14||kind==15;cluster=kind>=9&&kind<=13||kind==19||kind==20||kind==29;
@@ -70,13 +81,33 @@ final class GiantShow {
     radius=new float[]{170,260,390,330,510}[size(s.opt)]; // virtual scene scale, not physical specifications
     float angular=Math.max(.8f,Math.max(Math.abs(s.fx),Math.abs(s.fy)));
     float fill=new float[]{.62f,.73f,.83f,.79f,.94f}[size(s.opt)];
+    // Frame a small group as an arc. Larger selections wrap into elevated rows.
+    // Keep positions fixed in world space after launch, including at manual distances.
+    double pitch=mixed(s.opt)?Math.max(Math.toRadians(24),Show.elevation(s.opt)):PITCH;
+    double heading=s.heading;
+    if(batch>1){
+      int rows=(batch+5)/6,cols=(batch+rows-1)/rows,row=slot/cols;
+      int inRow=Math.min(cols,batch-row*cols);
+      double side=slot%cols-(inRow-1)*.5;
+      double half=Math.atan(1/Math.max(.6f,Math.abs(s.fx)));
+      double stride=Math.min(.55,half*1.18/Math.min(2,Math.max(1,inRow-1)));
+      double center=Math.min(Math.toRadians(70),pitch);
+      heading+=side*stride/Math.max(.48,Math.cos(center));
+      pitch=Math.max(.26,Math.min(1.42,center+(row-(rows-1)*.5)*.29+(slot%2==0?.047:-.047)));
+      fill=Math.min(fill,(float)(angular*Math.tan(stride*.54)));
+    }
     distance=meters(s.opt)>0?meters(s.opt):radius*(float)Math.sqrt(1+Math.pow(angular/fill,2));
-    basis=Show.upright(s.heading,mixed(s.opt)?Math.max(Math.toRadians(24),Show.elevation(s.opt)):PITCH);
+    basis=Show.upright(heading,pitch);
     x=-basis[2]*distance;y=-basis[5]*distance;z=-basis[8]*distance;
     ground=Math.min(z-radius*.12f,Observation.relativeGround(s.opt,x,y,s.heading));
     burst=start+2.8f;
     life=willow?10.2f:cluster?9.0f:peony?6.8f:8.0f;
-    count=quality==Quality.LOW?520:quality==Quality.HIGH?1800:1050;
+    int base=quality==Quality.LOW?520:quality==Quality.HIGH?1800:1050;
+    int density=Observation.value(s.opt,SPARKS,2,densities.length);
+    int rounds=Math.min(4,(int)Math.ceil(13.5/GiantShow.interval(s.opt)));
+    pointBudget=(mixed(s.opt)?30000:64000)/Math.max(1,rounds)/batch;
+    // Scale the base equally across all densities, leaving room for tails.
+    count=Math.min(base,pointBudget/4)*percent[density]/100;
     coords=new float[count*3];offset=new float[count*3];layer=new float[count];seed=new float[count];
     for(int i=0;i<count;i++){
       int j=i*3,group=layerCount==1?0:i%layerCount;
@@ -165,9 +196,12 @@ final class GiantShow {
     boolean field=Mix.field(s.opt);
     float pan=FieldAudio.spread((s.m[0]*x+s.m[3]*y+s.m[6]*z)/distance,s.fx);
     float gain=s.volume*Math.min(1.2f,(float)Math.sqrt(900/Math.max(1,distance)));
+    // Use different field takes on the two sides to avoid a one-sided mono duplicate.
+    boolean primary=slot==batch/2;
+    if(batch>1)gain*=primary?.91f:.67f/(float)Math.sqrt(batch-1);
     if(!launched){
       launched=true;
-      s.audioCue(AudioTiming.at(s.opt,now,distance),field?FieldAudio.GIANT_RISE:FlowerAudio.get(1).lift,gain*.68f,pan,1);
+      s.audioCue(AudioTiming.at(s.opt,now,distance),field?(primary?FieldAudio.GIANT_RISE:FieldAudio.LIFT):FlowerAudio.get(1).lift,gain*.68f,pan,1);
     }
     if(now<burst){
       float span=.68f,fade=Math.min(1,(burst-now)/.23f);
@@ -179,7 +213,7 @@ final class GiantShow {
       }
       return;
     }
-    if(!reported){reported=true;s.audioCue(AudioTiming.at(s.opt,now,distance),field?FieldAudio.GIANT_BLOOM:1,gain*1.25f,pan,field?1:.88f);}
+    if(!reported){reported=true;s.audioCue(AudioTiming.at(s.opt,now,distance),field?(primary?FieldAudio.GIANT_BLOOM:slot%2==0?FieldAudio.HEAVY:FieldAudio.BOOM):1,gain*1.25f,pan,field?1:.88f);}
     float t=now-burst;if(t>life)return;
     if(field&&!secondary&&t>=.80f&&(cluster||kind==30)){
       secondary=true;
@@ -190,7 +224,7 @@ final class GiantShow {
     s.dot(x,y,z,radius*.065f,0xffe9cd,2.4f*flash,0);
     if(s.smokeMode>0&&t>0){float opacity=(s.smokeMode==2?.11f:.07f)*(1-t/life);s.cloud(x+(s.wind* t*.40f),y,z-radius*.06f*t/life,radius*(.20f+.45f*t/life),0xb39b91,opacity,.5f);}
     int samples=peony?0:Math.min(28,(quality==Quality.LOW?6:quality==Quality.HIGH?16:11));
-    samples=Math.min(samples,Math.max(1,((mode(s.opt)>=4?(mixed(s.opt)?9000:15000):mixed(s.opt)?18000:65000)/count)-1));
+    samples=Math.min(samples,Math.max(1,pointBudget/count-1));
     float span=(willow?2.15f:.75f)*Show.lengthFactor(Observation.value(s.opt,TAIL,1,tails.length));
     for(int i=0;i<count;i++){
       int k=i*3;float delay=cluster&&offset[k]*offset[k]+offset[k+1]*offset[k+1]+offset[k+2]*offset[k+2]>.1f?.80f+(i%clusters)*.019f:0;
