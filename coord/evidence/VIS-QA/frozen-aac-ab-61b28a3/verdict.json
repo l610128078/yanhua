@@ -1,0 +1,7 @@
+{
+  "result": "HOLD; no release inference",
+  "stoppedAt": "HOLD insufficient baseline opportunities for observable effect",
+  "completedEvidence": [
+    "metrics.json"
+  ]
+}

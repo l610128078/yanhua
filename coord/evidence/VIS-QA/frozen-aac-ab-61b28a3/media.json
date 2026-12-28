@@ -1,0 +1,18 @@
+{
+  "codec": "aac",
+  "profile": "LC",
+  "rate": "44100",
+  "channels": 2,
+  "timeBase": "1/44100",
+  "start": 0,
+  "duration": 530432,
+  "extra": "SHA256:ba3d722a88cacce18f22962612eda4d50e7a61cd9b7db60694043efed2a61448",
+  "side": [],
+  "firstPTS": 0,
+  "endPTS": 530432,
+  "AUCount": 518,
+  "AUHash": "ed4d1b8667986b6b2f8f8ee172aadf1766b8165a8dd84bdbb6c5b791c850eb40",
+  "nativePcmFrames": 530432,
+  "decodedPcmSha": "8eb38d764630e52221e9f445f8d96a9fe7f7fb64333fc09b06dda87876aea270",
+  "packetEdits": []
+}

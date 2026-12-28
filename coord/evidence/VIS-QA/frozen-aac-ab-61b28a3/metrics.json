@@ -1,0 +1,177 @@
+{
+  "arm": "A0",
+  "complete": true,
+  "detail": "synthetic preview 2148x1080; frozenEvents=1219",
+  "codec": "c2.android.aac.encoder",
+  "parallel": true,
+  "frames": 531015,
+  "sampleRate": 44100,
+  "inputs": 520,
+  "inputSha": "8da8957a47c4e005b0d7b24909156cf092ad88775f2c80821edb14da3ec3e159",
+  "format": 1,
+  "eosIn": 1,
+  "eosOut": 1,
+  "released": 520,
+  "payload": 518,
+  "config": 1,
+  "empty": 1,
+  "inTryAgain": 27,
+  "paired": 11,
+  "pairedInputNs": 297408313,
+  "extra": 0,
+  "extraPayload": 0,
+  "extraMiss": 0,
+  "nextCount": 11,
+  "nextReady": 11,
+  "nextInputWaitNs": 384934,
+  "wallNs": 11211304271,
+  "saveCpuNs": 708621618,
+  "histogramUpperUs": [
+    50,
+    250,
+    1000,
+    2000,
+    5000,
+    10000,
+    25000,
+    50000,
+    100000,
+    250000,
+    9223372036854775807
+  ],
+  "stages": [
+    {
+      "stage": "input",
+      "n": 547,
+      "wallNs": 631894593,
+      "maxNs": 78656302,
+      "hist": [
+        403,
+        44,
+        48,
+        2,
+        14,
+        26,
+        5,
+        1,
+        4,
+        0,
+        0
+      ]
+    },
+    {
+      "stage": "mixMic",
+      "n": 520,
+      "wallNs": 7718343966,
+      "maxNs": 607337654,
+      "hist": [
+        475,
+        4,
+        1,
+        0,
+        3,
+        2,
+        5,
+        3,
+        6,
+        7,
+        14
+      ]
+    },
+    {
+      "stage": "capture",
+      "n": 520,
+      "wallNs": 35011121,
+      "maxNs": 16060668,
+      "hist": [
+        509,
+        6,
+        1,
+        1,
+        1,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "stage": "pcmPutAndQueue",
+      "n": 1040,
+      "wallNs": 935266875,
+      "maxNs": 95767806,
+      "hist": [
+        514,
+        198,
+        251,
+        18,
+        24,
+        18,
+        8,
+        6,
+        3,
+        0,
+        0
+      ]
+    },
+    {
+      "stage": "output",
+      "n": 549,
+      "wallNs": 345493144,
+      "maxNs": 59314111,
+      "hist": [
+        360,
+        146,
+        13,
+        5,
+        10,
+        8,
+        3,
+        2,
+        2,
+        0,
+        0
+      ]
+    },
+    {
+      "stage": "extraOutput",
+      "n": 0,
+      "wallNs": 0,
+      "maxNs": 0,
+      "hist": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "stage": "handle",
+      "n": 549,
+      "wallNs": 1466832052,
+      "maxNs": 80443156,
+      "hist": [
+        40,
+        352,
+        60,
+        16,
+        32,
+        17,
+        12,
+        10,
+        10,
+        0,
+        0
+      ]
+    }
+  ]
+}
