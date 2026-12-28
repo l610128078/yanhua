@@ -418,6 +418,7 @@ class Session implements SensorEventListener {
       st.updateTexImage();
       long cameraStamp=st.getTimestamp();
       if(cameraStamp>0&&cameraStamp==lastCameraStamp)return;
+      long frameTarget=cameraStamp-lastCameraStamp;
       lastCameraStamp=cameraStamp;
       st.getTransformMatrix(lens.matrix);
       Framing.normalize(lens.matrix);
@@ -548,6 +549,10 @@ class Session implements SensorEventListener {
           if(now-videoStart>180000000000L||show!=null&&GiantShow.stopAfterOne(show.opt)&&show.giant!=null&&(now-start)*1e-9f>=show.giant.endTime()){stop();return;}
         }
         if(show!=null)show.reportFrameCost((SystemClock.elapsedRealtimeNanos()-now)*1e-6f);
+      }
+      if(show!=null&&show.cinema.enabled){
+        long frameCost=SystemClock.elapsedRealtimeNanos()-now;
+        show.reportCinematicCost(frameCost,frameTarget);
       }
     }catch(Exception e){
       fail(e);

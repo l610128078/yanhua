@@ -106,20 +106,33 @@ final class FlowerPreview extends GLSurfaceView {
       start=SystemClock.elapsedRealtimeNanos();
       if(audio!=null)audio.startAt(start);
     }
+    CinematicGlowLayer cinemaGlow;
+    long lastFrame;
     @Override public void onSurfaceCreated(GL10 gl,EGLConfig config){
+      cinemaGlow=null;lastFrame=0;
       program=Lens.lightProgram();locations=new Lens.ParticleLocations(program);
       glClearColor(.016f,.028f,.068f,1);glEnable(GL_BLEND);glBlendFunc(GL_ONE,GL_ONE);
     }
     @Override public void onSurfaceChanged(GL10 gl,int w,int h){width=w;height=h;glViewport(0,0,w,h);reset(null);}
     @Override public void onDrawFrame(GL10 gl){
       if(show==null)reset(null);
-      float time=(SystemClock.elapsedRealtimeNanos()-start)*1e-9f;
+      long frameStart=SystemClock.elapsedRealtimeNanos();
+      long delta=frameStart-lastFrame;lastFrame=frameStart;
+      float time=(frameStart-start)*1e-9f;
       if(time>=duration){reset(null);time=0;}
       int count=show.frame(startAt+time,pose,fx,fy);
       glClear(GL_COLOR_BUFFER_BIT);glUseProgram(program);
       glUniform1f(locations.w,width*.5f);
       if(count>0){
-        Lens.drawPointBuffer(locations,show.points,0,count);
+        boolean composited=false;
+        if(show.cinemaGlowAllowed()&&show.cinema.glow()){
+          if(cinemaGlow==null)cinemaGlow=new CinematicGlowLayer();
+          composited=cinemaGlow.draw(program,locations,show.points,0,count,0,0,width,height,null,1,show.cinema.glowStrength());
+        }
+        if(!composited){glUseProgram(program);glUniform1f(locations.w,width*.5f);Lens.drawPointBuffer(locations,show.points,0,count);}
+      }
+      if(show.cinema.enabled){
+        show.reportCinematicCost(SystemClock.elapsedRealtimeNanos()-frameStart,delta);
       }
       Sound audio=audition;if(audio!=null)audio.commitFrame(time);
     }

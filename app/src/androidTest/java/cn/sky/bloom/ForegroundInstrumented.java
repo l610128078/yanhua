@@ -152,6 +152,112 @@ final class ForegroundInstrumented {
     }while(SystemClock.uptimeMillis()<deadline);
     throw new AssertionError("No active foreground matte");
   }
+  // Real EGL readback, not a CPU approximation. Only synthetic camera and
+  // existing virtual scene controls are used. Artifacts are disposable test data.
+  static final class Picture {
+    final int[] pixels;
+    final int lit,peak;
+    final double luminance;
+    Picture(int[] pixels,int lit,int peak,double luminance){this.pixels=pixels;this.lit=lit;this.peak=peak;this.luminance=luminance;}
+  }
+  static Picture sampleImage(ImageReader reader,java.io.File file){
+    long deadline=SystemClock.uptimeMillis()+6000;Image image=null;
+    while(image==null&&SystemClock.uptimeMillis()<deadline){image=reader.acquireLatestImage();if(image==null)SystemClock.sleep(15);}
+    require(image!=null,"Cinematic actual EGL frame not delivered");
+    try{
+      int w=image.getWidth(),h=image.getHeight();int[] pixels=new int[w*h];
+      Image.Plane plane=image.getPlanes()[0];ByteBuffer bytes=plane.getBuffer();
+      int lit=0,peak=0;long light=0;
+      for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+        int at=y*plane.getRowStride()+x*plane.getPixelStride();
+        int r=bytes.get(at)&255,g=bytes.get(at+1)&255,b=bytes.get(at+2)&255;
+        pixels[y*w+x]=0xff000000|(r<<16)|(g<<8)|b;
+        int v=Math.max(r,Math.max(g,b));if(v>35)lit++;peak=Math.max(peak,v);light+=v;
+      }
+      android.graphics.Bitmap bitmap=android.graphics.Bitmap.createBitmap(pixels,w,h,android.graphics.Bitmap.Config.ARGB_8888);
+      try(java.io.FileOutputStream output=new java.io.FileOutputStream(file)){
+        require(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,output),"sample PNG write");
+      }catch(java.io.IOException error){throw new AssertionError("sample PNG",error);}
+      finally{bitmap.recycle();}
+      return new Picture(pixels,lit,peak,light/(double)pixels.length);
+    }finally{image.close();}
+  }
+  static int differing(Picture a,Picture b){
+    require(a.pixels.length==b.pixels.length,"same capture dimensions");
+    int n=0;for(int i=0;i<a.pixels.length;i++)if(delta(a.pixels[i],b.pixels[i])>8)n++;return n;
+  }
+  static void cinematicSamples(java.io.File dir,java.util.function.Consumer<String> stage){
+    require(dir.mkdirs()||dir.isDirectory(),"create synthetic sample directory");
+    final int w=420,h=560;
+    ImageReader screen=ImageReader.newInstance(w,h,PixelFormat.RGBX_8888,3),video=null;
+    Lens lens=null;
+    try{
+      int[] basis=Options.def.clone();basis[8]=0;basis[9]=0;basis[10]=0;
+      basis[HorizonMask.KEY]=HorizonMask.OFF;basis[Quality.KEY]=Quality.STANDARD;
+      lens=new Lens(screen.getSurface(),w,h,w,h,0,160,basis);
+      video=ImageReader.newInstance(lens.vw,lens.vh,PixelFormat.RGBX_8888,3);
+      lens.record=lens.window(video.getSurface());
+      camera(lens,Color.rgb(3,5,9),0,0,false);
+      for(boolean giant:new boolean[]{false,true}){
+        Picture[][] original=new Picture[3][2];int changed=0;
+        for(boolean film:new boolean[]{false,true}){
+          int[] o=basis.clone();o[0]=2;o[1]=0;o[2]=2;o[3]=0;o[6]=0;o[15]=0;o[18]=1;o[13]=0;
+          o[Density.KEY]=0;o[GroundShow.MODE]=GroundShow.ORIGINAL;
+          o[GiantShow.KEY]=giant?4:0;o[GiantShow.SIZE]=1;o[GiantShow.MODE]=0;o[GiantShow.MASK]=0;
+          o[CinematicStyle.MODE]=film?1:0;o[CinematicStyle.PALETTE]=0;
+          String prefix=(giant?"crown":"willow")+"-"+(film?"cinema":"original");
+          float[] pose=Show.upright(0,giant?GiantShow.PITCH:Show.elevation(o));
+          Show show=new Show(o,pose,null);show.random.setSeed(781920);show.artRandom.setSeed(82);
+          show.cityRandom.setSeed(218);show.next=Float.MAX_VALUE;
+          float burst,life;
+          if(giant){show.frame(0,pose,lens.fx,lens.fy);burst=show.giant.burst;life=show.giant.life;}
+          else{Show.Shell shell=show.new Shell(0,0,0,0,450,1,2);show.shells.add(shell);burst=shell.time;life=shell.life;}
+          checkedHorizon(lens,o,pose,lens.fx,lens.fy,SystemClock.elapsedRealtimeNanos());
+          float[] moments={.17f,.31f,.69f};
+          for(int i=0;i<moments.length;i++){
+            int count=show.frame(burst+moments[i]*life,pose,lens.fx,lens.fy);
+            require(count>50&&count<=70000,"actual sample point budget "+prefix);
+            for(int k=0;k<2;k++){
+              boolean recording=k==1;String name=prefix+"-"+i+(recording?"-second":"-screen");
+              checkedDraw(lens,recording,show,count,SystemClock.elapsedRealtimeNanos());
+              Picture pic=sampleImage(recording?video:screen,new java.io.File(dir,name+".png"));
+              require(pic.lit>30,"actual virtual display empty "+name);
+              stage.accept("cinema sample "+name+" points="+count+" lit="+pic.lit+" peak="+pic.peak+
+                  " mean="+String.format(java.util.Locale.ROOT,"%.3f",pic.luminance)+" glow="+(film&&lens.cinematicGlowUsed(recording))+
+                  " path="+(film?lens.cinematicGlowMode(recording):"direct"));
+              if(film)require(lens.cinematicGlowUsed(recording),"Actual style sample did not exercise glow layer: "+name);
+              if(!film)original[i][k]=pic;
+              else {int diff=differing(original[i][k],pic);stage.accept("cinema pair "+name+" changed="+diff);if(diff>20)changed++;}
+            }
+          }
+        }
+        require(changed>=3,"actual cinematic comparison unchanged "+(giant?"crown":"willow")+" "+changed);
+      }
+      // The guard is mathematical and actual pixels: a dense projected group
+      // with alpha below the legacy cutoff must still visibly contribute.
+      int[] dense=basis.clone();dense[CinematicStyle.MODE]=1;
+      Show smoke=new Show(dense,Show.upright(0,0),null);
+      for(int i=0;i<300;i++)smoke.smokePoints.put(0).put(0).put(.16f).put(1).put(1).put(1).put(.1f).put(0);
+      smoke.smokeCount=smoke.cinema.capSmoke(smoke.smokePoints,300,0,1);smoke.smokePoints.flip();smoke.points.flip();
+      require(smoke.smokeCount==CinematicStyle.MAX_LOCAL_SMOKE&&smoke.smokePoints.get(6)>.003f,
+          "dense smoke thinned locally, retains visible alpha without raising cap");
+      for(boolean recording:new boolean[]{false,true}){
+        ImageReader reader=recording?video:screen;String target=recording?"second":"screen";
+        checkedDraw(lens,recording,null,0,0);Picture background=sampleImage(reader,new java.io.File(dir,"dense-smoke-background-"+target+".png"));
+        checkedDraw(lens,recording,smoke,0,0);Picture densePic=sampleImage(reader,new java.io.File(dir,"dense-smoke-"+target+".png"));
+        require(densePic.lit>0&&densePic.pixels.length==background.pixels.length,"dense cinematic smoke visible on "+target);
+        float maxAlpha=0;
+        for(int i=0;i<densePic.pixels.length;i++)for(int shift:new int[]{0,8,16}){
+          int base=background.pixels[i]>>shift&255,value=densePic.pixels[i]>>shift&255;
+          if(base<250)maxAlpha=Math.max(maxAlpha,(value-base)/(float)(255-base));
+        }
+        // Allow a narrow 8-bit blend/readback tolerance, but not cumulative
+        // over-exposure of the original source-over 0.55 bound.
+        require(maxAlpha>.10f&&maxAlpha<=.575f,"actual white smoke opacity cap "+target+" "+maxAlpha);
+        stage.accept("cinema sample dense smoke "+target+" peak="+densePic.peak+" lit="+densePic.lit+" measuredAlpha="+maxAlpha);
+      }
+    }finally{if(lens!=null)lens.close();if(video!=null)video.close();screen.close();}
+  }
   static void run(java.util.function.Consumer<String> stage){
     stage.accept("foreground:create screen");
     // Production Lens chooses RGB888 EGL (native RGBX on AOSP), not alpha.
@@ -188,6 +294,23 @@ final class ForegroundInstrumented {
         stage.accept("foreground:screen and second EGL AUTO");
         checkedDraw(lens,false,show,COORDS.length,0);compare(base,read(screen),true,"screen AUTO");
         checkedDraw(lens,true,show,COORDS.length,SystemClock.elapsedRealtimeNanos());compare(baseVideo,read(video),true,"second EGL target AUTO");
+        stage.accept("cinema glow layer AUTO camera/matte regression");
+        int[] filmOpts=opts.clone();filmOpts[CinematicStyle.MODE]=1;filmOpts[Quality.KEY]=Quality.STANDARD;
+        Show film=new Show(filmOpts,pose,null);
+        java.nio.FloatBuffer sourceLights=show.points.duplicate();sourceLights.position(0);
+        java.nio.FloatBuffer sourceSmoke=show.smokePoints.duplicate();sourceSmoke.position(0);
+        film.points.put(sourceLights).flip();film.smokePoints.put(sourceSmoke).flip();film.smokeCount=show.smokeCount;
+        checkedDraw(lens,false,film,COORDS.length,0);
+        require(lens.cinematicGlowUsed(false),"Expected actual isolated screen glow: "+lens.cinematicGlowMode(false));
+        compare(base,read(screen),true,"cinematic screen AUTO");
+        checkedDraw(lens,true,film,COORDS.length,SystemClock.elapsedRealtimeNanos());
+        require(lens.cinematicGlowUsed(true),"Expected actual isolated second-target glow: "+lens.cinematicGlowMode(true));
+        compare(baseVideo,read(video),true,"cinematic second EGL target AUTO");
+        stage.accept("cinema glow verified screen="+lens.cinematicGlowMode(false)+" second="+lens.cinematicGlowMode(true));
+        checkedDraw(lens,false,null,0,0);int[] clean=read(screen);
+        checkedDraw(lens,true,null,0,SystemClock.elapsedRealtimeNanos());int[] cleanVideo=read(video);
+        for(int k=0;k<base.length;k++)
+          require(delta(base[k],clean[k])<=3&&delta(baseVideo[k],cleanVideo[k])<=3,"camera-only pixels after glow are unchanged");
         stage.accept("foreground:mixed ground and air");
         // Simulate a verified patch only under the first particle. Aerial
         // particles still cannot draw through that patch or the adjacent wall.

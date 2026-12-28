@@ -16,7 +16,7 @@ final class SettingSections {
   };
   static final int[][] KEYS={
     {ArtDistance.MODE,40,20,0,21,4,1,3},
-    {11,2,13,14,15,38,39,5,48,49,50,51,52,53,12,7,18},
+    {CinematicStyle.MODE,CinematicStyle.PALETTE,11,2,13,14,15,38,39,5,48,49,50,51,52,53,12,7,18},
     {41,42,43,44,32,33,34,35},
     {22,25,26,27,28,29,30,31,8,9,10,36,37},
     {23,47,6,24,19},
@@ -29,7 +29,8 @@ final class SettingSections {
     if(j==GiantShow.KEY)return true;
     if(j==GiantShow.LAYOUT)return Integer.bitCount(GiantShow.pool(a))>1;
     if(j==GiantShow.GAP)return GiantShow.active(a)&&GiantShow.mode(a)>=4;
-    if(j>=GiantShow.SIZE)return GiantShow.active(a);
+    if(j==CinematicStyle.MODE||j==CinematicStyle.PALETTE)return true;
+    if(j>=GiantShow.SIZE&&j<=GiantShow.SPARKS)return GiantShow.active(a);
     boolean visible=!(j>=Observation.GROUND_HEIGHT&&j<=Observation.CUSTOM_HEIGHT&&j!=Observation.heightKey(a))
         &&(j!=Observation.CUSTOM_RANGE||Observation.mode(a)==Observation.CUSTOM)
         &&(j!=HorizonMask.OFFSET||HorizonMask.mode(a)==HorizonMask.MANUAL)

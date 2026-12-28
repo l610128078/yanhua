@@ -21,6 +21,7 @@ class SettingSectionsCheck {
       check(SettingSections.visible(34,a)==(mode!=3),"ground smoke state");
       check(SettingSections.visible(21,a)==(mode!=GroundShow.ONLY),"density state");
       for(int key=Show.TRAIL_DENSITY_KEY;key<=Show.ASCENT_RATIO_KEY;key++)check(SettingSections.visible(key,a)==(mode!=GroundShow.ONLY),"trail settings state");
+      check(SettingSections.visible(CinematicStyle.MODE,a)&&SettingSections.visible(CinematicStyle.PALETTE,a),"cinematic setting accessible even without giant");
       check(SettingSections.visible(ArtDistance.MODE,a),"art distance accessible");
       check(SettingSections.visible(23,a)&&SettingSections.visible(19,a),"media settings hidden");
     }
@@ -34,6 +35,6 @@ class SettingSectionsCheck {
     a[HorizonMask.KEY]=HorizonMask.MANUAL;
     check(SettingSections.visible(HorizonMask.OFFSET,a),"manual horizon");
     a[Density.KEY]=6;check(SettingSections.visible(Density.CUSTOM_KEY,a)&&SettingSections.visible(Density.FAR_KEY,a),"city detail");
-    System.out.println("All 62 settings routed exactly once; conditional visibility and category boundaries verified");
+    System.out.println("All 64 settings routed exactly once; conditional visibility and category boundaries verified");
   }
 }
