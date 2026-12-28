@@ -148,10 +148,60 @@ public final class FlightRecordingUiCheck {
     s=s.observe(r.snapshot());
     yes(!s.view().canSave&&s.view().canCancel,"automatic stop nonduplicated");
   }
+  private static FlightRecorderState.Snapshot synthetic(long g,FlightRecorderState.Phase p,int frames,String why){
+    return new FlightRecorderState.Snapshot(g,p,1080,1920,frames,why);
+  }
+  private static void finalizedFramesAndGenerationLimit(){
+    FlightRecorderState.Phase[] frozen={STOPPING,SAVING,SAVED,CANCELLED,FAILED};
+    for(FlightRecorderState.Phase from:frozen){
+      for(int committed:new int[]{1,900,FlightRecorderState.MAX_FRAMES-1}){
+        FlightRecordingUi.State s=FlightRecordingUi.initial(synthetic(5,from,committed,""),false);
+        for(FlightRecorderState.Phase to:frozen){
+          yes(s.observe(synthetic(5,to,committed+1,""))==s,"finalized frames cannot increase "+from+" -> "+to);
+          yes(s.observe(synthetic(5,to,committed-1,""))==s,"finalized frames cannot decrease "+from+" -> "+to);
+        }
+      }
+    }
+    FlightRecordingUi.State s=FlightRecordingUi.initial(synthetic(7,RECORDING,899,""),true);
+    s=s.observe(synthetic(7,STOPPING,900,""));
+    yes(s.phase==STOPPING&&s.frames==900,"first stopping callback can include frames missed by UI poll");
+    s=s.observe(synthetic(7,SAVING,900,""));
+    yes(s.phase==SAVING&&s.frames==900&&s.view().durationUs==30_000_000L,"unchanged saving count accepted");
+    s=s.observe(synthetic(7,SAVED,900,""));
+    yes(s.phase==SAVED&&s.frames==900&&s.view().canStart,"unchanged saved count accepted");
+    yes(s.observe(synthetic(7,SAVED,901,"录像资源清理未能确认"))==s,"mismatched warning cannot modify saved state");
+    s=s.observe(synthetic(7,SAVED,900,"录像资源清理未能确认"));
+    yes(s.frames==900&&s.view().statusText.contains("清理未确认"),"same-count saved cleanup warning accepted");
+    yes(s.observe(synthetic(8,PREPARING,0,"")).frames==0,"new generation may reset finalized count");
+
+    for(int n:new int[]{0,900}){
+      FlightRecordingUi.State cancelled=FlightRecordingUi.initial(synthetic(9,CANCELLED,n,"已取消录制"),false);
+      yes(cancelled.observe(synthetic(9,FAILED,n+1,"录像资源清理未能确认"))==cancelled,
+        "mismatched cancelled cleanup callback rejected");
+      s=cancelled.observe(synthetic(9,FAILED,n,"录像资源清理未能确认"));
+      yes(s.phase==FAILED&&s.frames==n&&s.view().statusText.contains("清理未确认")&&s.view().canStart,
+        "same-count cancelled cleanup failure remains visible");
+    }
+
+    long max=Long.MAX_VALUE;
+    for(FlightRecorderState.Phase p:new FlightRecorderState.Phase[]{SAVED,CANCELLED,FAILED}){
+      s=FlightRecordingUi.initial(synthetic(max,p,900,""),false);
+      yes(!s.view().canStart,"max generation terminal cannot restart "+p);
+      blocked(s,START);
+      FlightRecordingUi.State previous=FlightRecordingUi.initial(synthetic(max-1,p,900,""),false);
+      yes(previous.view().canStart&&previous.click(START).command!=null,"last available generation can start");
+      s=previous.observe(synthetic(max,p,900,""));
+      yes(s.generation==max&&!s.view().canStart,"max generation observed, start disabled");
+      blocked(s,START);
+    }
+    s=FlightRecordingUi.initial(synthetic(max,RECORDING,30,""),false);
+    yes(!s.view().canStart&&s.view().canSave&&s.view().canCancel,"max generation active clip can still finish");
+    yes(s.click(SAVE).command!=null&&s.click(CANCEL).command!=null,"max generation save/cancel actions preserved");
+  }
   public static void main(String[] args){
     success(720,1280,FlightRecordingUi.Output.PORTRAIT);
     success(1280,720,FlightRecordingUi.Output.LANDSCAPE);
-    cancellationAndFailure();maximumAndHidden();
+    cancellationAndFailure();maximumAndHidden();finalizedFramesAndGenerationLimit();
     boolean rejected=false;
     try{FlightRecordingUi.initial(null,false);}catch(IllegalArgumentException expected){rejected=true;}
     yes(rejected,"bad initial snapshot rejected");

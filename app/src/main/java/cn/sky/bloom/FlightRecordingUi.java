@@ -43,7 +43,8 @@ final class FlightRecordingUi {
       sceneHudVisible=!s.hudHidden;
       recordingStripVisible=true;
       overlayInExport=false; // host must actually exclude overlays from recording
-      canStart=!pending&&!busy(p)&&s.sequence<Long.MAX_VALUE;
+      // The registered recorder also rejects start once its generation saturates.
+      canStart=!pending&&!busy(p)&&s.sequence<Long.MAX_VALUE&&s.generation<Long.MAX_VALUE;
       canSave=!pending&&p==FlightRecorderState.Phase.RECORDING&&
         s.frames>0&&s.frames<FlightRecorderState.MAX_FRAMES&&s.sequence<Long.MAX_VALUE;
       canCancel=!pending&&busy(p)&&s.sequence<Long.MAX_VALUE;
@@ -111,7 +112,13 @@ final class FlightRecordingUi {
       if(!valid(snapshot)||snapshot.generation<generation)return this;
       Output nextOutput=outputOf(snapshot);
       boolean nextGeneration=snapshot.generation>generation;
-      if(!nextGeneration&&(nextOutput!=output||snapshot.frames<frames||!forward(phase,snapshot.phase)))return this;
+      // A recording may have advanced since the last UI poll; the first finalizing
+      // callback is therefore allowed to report additional committed frames.
+      // Once finalizing starts, however, the recorder never commits more frames
+      // in this generation. An inconsistent later callback cannot alter duration,
+      // even on a legitimate cancellation-to-cleanup-failure transition.
+      if(!nextGeneration&&(nextOutput!=output||snapshot.frames<frames||
+          finalized(phase)&&snapshot.frames!=frames||!forward(phase,snapshot.phase)))return this;
       String message=feedback(snapshot);
       // Cleanup warnings are sticky within an identical terminal phase, even
       // if an older listener snapshot arrives afterwards.
@@ -155,6 +162,11 @@ final class FlightRecordingUi {
   private static boolean busy(FlightRecorderState.Phase p){
     return p==FlightRecorderState.Phase.PREPARING||p==FlightRecorderState.Phase.RECORDING||
       p==FlightRecorderState.Phase.STOPPING||p==FlightRecorderState.Phase.SAVING;
+  }
+  private static boolean finalized(FlightRecorderState.Phase p){
+    return p==FlightRecorderState.Phase.STOPPING||p==FlightRecorderState.Phase.SAVING||
+      p==FlightRecorderState.Phase.SAVED||p==FlightRecorderState.Phase.CANCELLED||
+      p==FlightRecorderState.Phase.FAILED;
   }
   private static Output outputOf(FlightRecorderState.Snapshot s){
     if(s.phase==FlightRecorderState.Phase.IDLE)return Output.NONE;
