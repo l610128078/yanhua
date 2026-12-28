@@ -20,7 +20,7 @@
 - 48 种空中和 32 种地面花型按燃放动作共用 27 段录音。引信和哨声没有独立素材，现场人声及底噪可能保留。素材署名及分享说明见「关于与更新」和 [第三方说明](THIRD_PARTY_NOTICES.md)。
 - 设置 → 观景与相机 → 前景遮挡 → 自动识别。手机在本地估计天空区域和前景，v1.14.3 改进暗夜、亮墙和树枝间的天空缝隙，预览与录像共同遮住障碍物后的火花和烟雾。全黑、逆光、天空占比过小或颜色接近时可能漏判或误遮，可切换手动水平线或关闭。
 
-## 1.14.5 开发版
+## 1.14.5 前景与作品库优化
 
 「关于与更新 → 历史版本更新日志」支持按版本号或关键词离线搜索。自定义库可恢复暂停前的选择，图片提取失败后可直接框选。自动前景遮挡沿相连的天空区域估算建筑和树木轮廓，预览及录像共享同一帧的遮挡结果。
 
@@ -38,7 +38,7 @@
 
 地面编排可选单点轮放、左右交替、整排齐放、波浪推进、环绕燃放或地面烟花秀。环绕模式下转动手机就能看身后。点火和保存视频的操作与空中烟花相同。
 
-[下载 v1.14.4 签名 APK](https://github.com/l610128078/yanhua/releases/tag/v1.14.4) · [CDN 下载备用](https://cdn.jsdelivr.net/gh/l610128078/yanhua@v1.14.4/downloads/SkyBloom-1.14.4.apk) · [带声音的离线演示](https://github.com/l610128078/yanhua/raw/main/downloads/SkyBloom-1.5-Preview.mp4) · [项目交接与验收](HANDOVER.md) · [版本记录](CHANGELOG.md)
+[下载 v1.14.5 签名 APK](https://github.com/l610128078/yanhua/releases/tag/v1.14.5) · [CDN 下载备用](https://cdn.jsdelivr.net/gh/l610128078/yanhua@v1.14.5/downloads/SkyBloom-1.14.5.apk) · [带声音的离线演示](https://github.com/l610128078/yanhua/raw/main/downloads/SkyBloom-1.5-Preview.mp4) · [项目交接与验收](HANDOVER.md) · [版本记录](CHANGELOG.md)
 
 <img src="app/src/main/assets/author.jpg" width="56" alt="作者头像">
 
