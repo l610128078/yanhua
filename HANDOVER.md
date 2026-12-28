@@ -1,5 +1,13 @@
 # 天幕烟花 Android 开发交接
 
+## 当前正式维护版 v1.14.16（2026-12-28）
+
+- [正式 Release v1.14.16](https://github.com/l610128078/yanhua/releases/tag/v1.14.16) code49、APK 5453845 bytes SHA256 `b06b79f5ae36a9d1b128e09d9468e82c41acfc518e6acc30b83ea00bc3ee363c`，原证书 `45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211`。
+- 用户22:19报告应用内自动下载测试包解析失败，根因旧 UpdateFileProvider 仅匹配数字APK文件名。#103 exact head `71096a6498b7d4ea7f173e504212d88c1532b30d` merge `26482002ffd852e77f77a206a28432953261282e` same tree `f3126f6726803fcd1f0cea36b3be3bd389ae7e9b`。Release统一严格版本名语法，合法 beta suffix、规范单段content URI、读权限和canonical缓存文件；保留所有签名、哈希、包名、升级校验。
+- Android52315445183/52315462725、AOSP52315445332/52315462582全绿；实际 ContentResolver 新marker UPDATE_PROVIDER 读取正常 stable/beta，拒非法/遍历/未完成/写入并清理；独立全量、SDK、复审与原证书通过。未真实手机覆盖安装。正式版不包含FPV。
+- #107 双CI52316473518/52316486411，tag `9472203f5e6aeebd133daccbe79cb77a3390d81b`，[Publish 52316934280](https://github.com/l610128078/yanhua/actions/runs/52316934280) 成功，官方与三CDN实际APK大小/hash精确，稳定签名清单blob `b2b5ca8e71e717f565af3cd6ed86f5bb85052f54`。
+- beta.2候选 #104 exact `0c7e7922fcb2c142159574507d52d719555475a2` code50，PR AOSP 52315531079 provider marker & old tests PASS，但push 52315495956/attempt1及attempt2在原ForegroundInstrumented.run实际process crash；HOLD，不发布、不更新beta清单、不重跑第三次。仍为beta.1 code48。用户已获手动安装链接与稳定维护版，保留beta.1者不应先升到不含FPV的稳定49，待通过更高beta。P0组合隔离开发，独立验收和全量CI不能跳过。
+
 ## 当前正式版 v1.14.14 与独立 FPV 测试版 v1.14.15-beta.1
 
 - 正式版 [v1.14.14](https://github.com/l610128078/yanhua/releases/tag/v1.14.14) code47、APK 5453845 bytes SHA256 `36a3ca5a80143af469efde0c756519b2ed24001aa69b21f979578f7f8264df15`。#94 head `81b9b0e08c73b8bb96940cc616bed1d92c4656da` merge `de0233ca6dce18da9c13d2193516d6b5bec0f34f` tree `9fe2ac8224b4f51d5e17bd73ae4812a1000bccc3`；Android52309945915/52309972488、AOSP52309945761/52309972504，实际7/7与BETA_CHANNEL marker，独立测试3/3+签名矩阵12/12、全量检查、SDK正式构建通过。原证书 `45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211`。
