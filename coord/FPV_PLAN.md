@@ -54,3 +54,13 @@ INPUT/EFFECT/PERF/ART 的独立逻辑可在 BASE 后提前准备但 P1 实际接
 现有 `scripts/check.sh` 固定 Java 源列表、同时编译 `tests/*.java`。按账本新增独占源和顶层测试的独立 draft PR，可能在完整 CI 遇到新类尚未统一登记的真实编译失败。作者只运行明确包含自己新源和测试的独立编译/测试，保存真实结果；不修改共享脚本、不搬走/跳过测试、不把红 CI 说成通过。独立评审的 READY 只代表通过局部范围审核，不能宣称合入或整体通过。若还有其他实际失败，先交原作者修复。
 
 各 P0 模块达到 READY 后，指定集成者从最新已登记的 beta 集成 HEAD 建一条独立组合分支，合入每个经独立验收的精确 head，集中登记新增源码及测试入口，再实际跑旧测试与所有新模块测试、Android 构建、完整 AOSP CI。所有门槛通过前不合入 beta、不标 DONE；组合通过合入 beta 后逐行登记 exact merge 和 CI，才允许 P0-INTEGRATE 领取运行时接线任务，再走独立评审及完整组合 CI。P1 按同样机制。此组合登记不允许偷偷接线或关闭测试，也不触发正式发布。
+
+## P1 增补：可独立并行的虚拟展示模块
+
+以下三项仅依赖已验收 BASE；从当前登记 beta 起点认领。不得修改其他作者文件或引入未合入的源作为强依赖。定义不可变通用输入，使用合成数据验证；统一集成者负责真实接线与全量验收。P0 验收路径保持不变。
+
+| 任务 | 独占文件与范围 | 验收 |
+|---|---|---|
+| WORLD-MESH | `FlightLandmarkMesh.java`、`tests/FlightLandmarkMeshCheck.java`：原创海湾岸线、桥、船只及建筑的虚拟装饰几何；稳定 ID 与局部几何包围盒，配合 WORLD 的世界坐标契约；不实现真实导航或硬件连接 | 几何有限、固定 ID 与可重复生成、不同视角/画质预算一致、边界输入、仅使用虚拟装饰数据 |
+| HUD | `FlightHudLayout.java`、`tests/FlightHudLayoutCheck.java`：手机/平板横竖屏紧凑虚拟观景 HUD，双摇杆与录制控件安全区和隐显布局；不改共享 Activity/现有 INPUT | 不同窗口、系统安全区、字体比例及单手可达性；按钮不重叠/出屏；录制隐显不影响其他控制 |
+| REC-UX | `FlightRecordingUi.java`、`tests/FlightRecordingUiCheck.java`：虚拟观景录制按钮、时长/状态、隐藏控件、保存/取消/错误反馈的纯界面状态映射；禁止改 RECORDER 实现或共享 Activity | 状态转换、重复点击防护、取消/失败恢复、无隐私数据、横竖屏与录制隐藏控件映射 |
