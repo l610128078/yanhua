@@ -1,6 +1,13 @@
 # 天幕烟花 Android 开发交接
 
-## 最新发布 · v1.14.8（2026-12-28）
+## 最新发布 · v1.14.9（2026-12-28）
+
+- [正式 Release v1.14.9](https://github.com/l610128078/yanhua/releases/tag/v1.14.9)，cn.sky.bloom versionCode 42、Android 10+，APK 3,393,425 字节，SHA256 `bdc4d800375eb6f5bbc2e7404b0a3cb1f9d5b1b32eeceb2102f0928ffb886494`；原签名证书 `45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211`；未实机覆盖安装。
+- [PR #77](https://github.com/l610128078/yanhua/pull/77) 最终 head `00c7857637a9da84cafffd9ec2d8fb69b818e103`，merge `24be6946e6052499c79b8e382a15060557a8ea31`，tree `9fa85a63d9dcfa72e33f46d5a81ccada0ef9a92b`；独立全回归、正式 SDK 构建及 APK 内置 CHANGELOG.md 字节一致。Android 52278048143/52278038044、双 AOSP 52278048148/52278038067 真实 7/7、旧 marker、TRAIL_SETTINGS、GIANT_SETTINGS 和 GIANT_GLES 双输出通过；同 head 补充 CI 52280349043 成功。
+- GiantShow 18 种代表性原创虚拟视觉花型、3 档虚拟规模、独立选择与长按预览。一次只演出一发，不混入普通、地面或全城烟花；世界锚点、投影适配、画质与方向回归通过。key53 普通升空尾迹比例，0/25/50/75/100，巨型与点火片头始终留升空光迹；key54/55 巨型花型与规模。实际手机画面、录像结束和低配帧率尚待实测。
+- 发布 PR #78 双 CI 52280767885/52280760735，tag `e060a386205e2175f4bd8d55ea7c1a652841a5c6`，[发布任务 52281372638](https://github.com/l610128078/yanhua/actions/runs/52281372638) 成功；官方和 jsDelivr cdn/Fastly/Gcore 四条 APK 实际下载 SHA256 与大小一致。独立激活使用已验证签名清单 blob `2f2f08428e082d143b70b582ee5f6232db5a133c`。CHANGELOG.md 是生产构建输入，不修改已签名版本。
+
+## 上一正式发布 · v1.14.8（2026-12-28）
 
 - [正式 Release v1.14.8](https://github.com/l610128078/yanhua/releases/tag/v1.14.8)，cn.sky.bloom versionCode 41、Android 10+，APK 3,385,233 字节，SHA256 `d0548918524f008624d5d42d542eb874d4ba8d09dabeef797eb536fc0f618494`，原证书 `45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211`；签名、包名、递增版号通过，未实机覆盖安装。
 - [PR #74](https://github.com/l610128078/yanhua/pull/74) 最终 head `7a3daa8d17999446b10f615536757e66b5b2aa97`，merge `efc2f24b78ddec74e76c50e5928c833450f9a602`，tree `deacfef140640d04760af10081fd47b7be6f5694`；独立全回归、正式 SDK 构建、内置 CHANGELOG.md 字节一致，Android 52273967956/52273957884，双 AOSP 52273967751/52273958063 执行真实 7/7、前景 GLES 双输出、历史、作品库/卡片、升空轨迹屏幕与第二 EGL 输出及四项设置可选/持久化 marker 全部通过。
