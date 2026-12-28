@@ -1,6 +1,13 @@
 # 天幕烟花 Android 开发交接
 
-## 最新发布 · v1.14.7（2026-12-28）
+## 最新发布 · v1.14.8（2026-12-28）
+
+- [正式 Release v1.14.8](https://github.com/l610128078/yanhua/releases/tag/v1.14.8)，cn.sky.bloom versionCode 41、Android 10+，APK 3,385,233 字节，SHA256 `d0548918524f008624d5d42d542eb874d4ba8d09dabeef797eb536fc0f618494`，原证书 `45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211`；签名、包名、递增版号通过，未实机覆盖安装。
+- [PR #74](https://github.com/l610128078/yanhua/pull/74) 最终 head `7a3daa8d17999446b10f615536757e66b5b2aa97`，merge `efc2f24b78ddec74e76c50e5928c833450f9a602`，tree `deacfef140640d04760af10081fd47b7be6f5694`；独立全回归、正式 SDK 构建、内置 CHANGELOG.md 字节一致，Android 52273967956/52273957884，双 AOSP 52273967751/52273958063 执行真实 7/7、前景 GLES 双输出、历史、作品库/卡片、升空轨迹屏幕与第二 EGL 输出及四项设置可选/持久化 marker 全部通过。
+- CityLayer 每朵独立远景花团有同位置、同时间线升空光迹；烟雾、爆响及绽放灯光在爆点后；密集优先画升空尾迹。Lens 亚像素 streak 最小核心覆盖 2.4px、保持投影长度，首次真实 GLES 测试失败后修正通过。Show/Options key49 拖尾密度、keys50–52 升空长度/粗细/密度五档各自独立，默认兼容，低画质仍可调稀疏。916 个合成城景花团逐朵验证，三画质峰值预算及设置回归通过；真实设备帧率和实际相机场景仍待实测。
+- 发布 PR #75 CI 52274585111/52274576982，tag `f6e2ebffe4ce9b5775eb3ff0626d4fb4fe4e642d`，发布 [52274897242](https://github.com/l610128078/yanhua/actions/runs/52274897242) 成功，四条实际 APK 下载 SHA256/大小一致，独立激活使用签名清单 blob `06e92b6bc02326bc2d8492c1ddd07fe650268f78`。CHANGELOG.md 为生产构建输入，不修改已签名版本。
+
+## 上一正式发布 · v1.14.7（2026-12-28）
 
 - [正式 Release v1.14.7](https://github.com/l610128078/yanhua/releases/tag/v1.14.7)，`cn.sky.bloom` versionCode 40、Android 10+、APK 3,385,233 字节，SHA256 `b9eca63f4fe863483e960e1d090aadc6bcb8d681c763d9479df00b5acbf6b2d7`；原证书 `45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211`，签名及包名、版本验证通过，原密钥仅留用户私有备份。
 - [PR #71](https://github.com/l610128078/yanhua/pull/71) 精确 head `aa891f6f559c896c292daef55cf0146aa2981d2c`，merge `ddde6c3172309f562fdf06ed7e8ebfaf2c194706`，tree `647ad19a0f773ef735b5c7b7ad482619d166718b`；最终独立 scripts/check.sh、SDK正式构建、APK内置CHANGELOG.md字节一致。Android CI 52244966778/52244960725 与双 AOSP 52244966819/52244960714 全绿（真实7/7、作品库、GLES双输出、历史及两宽度/1.5倍字号，卡片标题/状态/按钮齐平及无裁剪）。早期布局失败保留，显式刷新行布局后最终全部通过。
@@ -52,7 +59,7 @@
 - 真机待验：实际 Camera2、建筑/植物遮挡、耳机声像和音画同步、相册选择器、多机型性能、录像与原签名覆盖安装（签名包名版本已核验，未在真机实施）。若需回退，应从可靠源码修复并提高 versionCode，勿要求用户降级。
 
 
-基线为 [l610128078/yanhua](https://github.com/l610128078/yanhua) 的 [v1.2 源码导入提交](https://github.com/l610128078/yanhua/commit/5880a6c32c199e9bf775ad2171304bc330e02bdc)。后续工程配置和交接文档以 main 为准。应用包名 cn.sky.bloom，当前源码版本 v1.14.7，versionCode 40（当前正式发布以 Releases 和 update.properties 为准），最低 API 29，目标 API 35。项目无服务器、无账号体系，不依赖其他项目。
+基线为 [l610128078/yanhua](https://github.com/l610128078/yanhua) 的 [v1.2 源码导入提交](https://github.com/l610128078/yanhua/commit/5880a6c32c199e9bf775ad2171304bc330e02bdc)。后续工程配置和交接文档以 main 为准。应用包名 cn.sky.bloom，当前源码版本 v1.14.8，versionCode 41（当前正式发布以 Releases 和 update.properties 为准），最低 API 29，目标 API 35。项目无服务器、无账号体系，不依赖其他项目。
 
 ## 1.14.2 混合自定义烟花
 
