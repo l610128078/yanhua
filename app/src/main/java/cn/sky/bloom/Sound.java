@@ -120,7 +120,43 @@ class Sound extends Mix {
     if(t!=null)try{t.interrupt();t.join(500);}catch(InterruptedException e){Thread.currentThread().interrupt();}
   }
 
+  // S2 TEMPORARY DIAGNOSTIC ONLY; not a release candidate. Capture/export logic is unchanged.
+  // One save-thread writer, bounded counters, no per-sample work, IO or logging. Viewer reads at sparse QA stages.
+  static volatile QAExportMeter qaLastMeter;
+  static final class QAExportMeter {
+    final java.lang.ref.WeakReference<Mix> source;
+    final int start,frames,saveTid;
+    final String[] label={"setup","inputDequeue","pcmRenderOrRead","mic","copyQueue","outputDequeue","outputMuxRelease","closeAndMuxStop"};
+    final long[] count=new long[8],wall=new long[8],cpu=new long[8],min=new long[8],max=new long[8];
+    final long[][] hist=new long[8][13]; // wall bin upper limits, microseconds
+    final long[] us={50,100,250,500,1000,2000,5000,10000,25000,50000,100000,250000,Long.MAX_VALUE};
+    volatile long seq,opened,submitted,doneAt; volatile int active=-1; volatile boolean parallel;
+    long cpuStart;
+    QAExportMeter(Mix mix,int start,int frames){this.source=new java.lang.ref.WeakReference<Mix>(mix);this.start=start;this.frames=frames;
+      saveTid=android.os.Process.myTid(); java.util.Arrays.fill(min,Long.MAX_VALUE);}
+    void on(int s){seq++;active=s;opened=System.nanoTime();cpuStart=android.os.Debug.threadCpuTimeNanos();seq++;}
+    void off(){long n=System.nanoTime()-opened,c=android.os.Debug.threadCpuTimeNanos()-cpuStart;int s=active;
+      seq++;count[s]++;wall[s]+=n;cpu[s]+=Math.max(0,c);min[s]=Math.min(min[s],n);max[s]=Math.max(max[s],n);
+      int b=0;while(b+1<us.length&&n>us[b]*1000L)b++;hist[s][b]++;active=-1;seq++;}
+    String summary(){
+      String result="";
+      for(int attempt=0;attempt<10;attempt++){
+        long before=seq;if((before&1)!=0)continue;
+        StringBuilder b=new StringBuilder();
+        int stage=active;
+        b.append("saveTid=").append(saveTid).append(" framesTarget=").append(frames).append(" exportOffset=").append(start)
+         .append(" submitted=").append(submitted).append(" parallel=").append(parallel).append(" active=")
+         .append(stage<0?"outside":label[stage]).append(" partialWallNs=").append(stage<0?0:Math.max(0,System.nanoTime()-opened)).append(" doneAtNs=").append(doneAt).append('\n');
+        b.append("units=nanoseconds cpu=save-thread-only completed-stages-only binUpperUs=").append(java.util.Arrays.toString(us)).append('\n');
+        for(int i=0;i<label.length;i++)b.append(label[i]).append(" count=").append(count[i]).append(" wall=").append(wall[i]).append(" cpu=").append(cpu[i])
+         .append(" min=").append(count[i]==0?0:min[i]).append(" max=").append(max[i]).append(" bins=").append(java.util.Arrays.toString(hist[i])).append('\n');
+        result=b.toString();if(seq==before)return result;
+      }
+      return "snapshot raced, do not use for exact stage totals\n"+result;
+    }
+  }
   void encode(File target, long us, File ambient) throws Exception {
+    QAExportMeter meter=new QAExportMeter(this,exportOffset,(int)(us*RATE/1000000L));qaLastMeter=meter;meter.on(0);
     MediaFormat f = MediaFormat.createAudioFormat("audio/mp4a-latm", RATE, 2);
     f.setInteger(MediaFormat.KEY_AAC_PROFILE, 2);
     f.setInteger(MediaFormat.KEY_BIT_RATE, 192000);
@@ -136,22 +172,30 @@ class Sound extends Mix {
       boolean done = false;
       // The capture is stopped. Live playback, microphone mixing order and AAC timestamps stay unchanged.
       try (ExportMix export=ExportMix.create(this,exportOffset,end,Runtime.getRuntime().availableProcessors())) {
+        meter.parallel=export!=null;meter.off();
         while (true) {
+          meter.on(1);
           int in = done ? -1 : c.dequeueInputBuffer(5000);
+          meter.off();
           if (in >= 0) {
             ByteBuffer b = c.getInputBuffer(in);
             b.clear();
             b.order(ByteOrder.nativeOrder());
             int n = Math.min(Math.min(1024, b.remaining() / 4), end - pos);
+            meter.on(2);
             if(export==null)render(pos+exportOffset, n, block);
             else export.read(pos,n,block);
+            meter.off();meter.on(3);
             MicMix.add(mic,block,n);
+            meter.off();meter.on(4);
             b.asShortBuffer().put(block, 0, n * 2);
             done = n == 0;
             c.queueInputBuffer(in, 0, n * 4, pos * 1000000L / RATE, done ? 4 : 0);
-            pos += n;
+            pos += n;meter.submitted=pos;meter.off();
           }
+          meter.on(5);
           int out = c.dequeueOutputBuffer(info, done ? 10000 : 0);
+          meter.off();meter.on(6);
           if (out == -2) {
             track = mux.addTrack(c.getOutputFormat());
             mux.start();
@@ -160,11 +204,12 @@ class Sound extends Mix {
             if ((info.flags & 2) == 0 && info.size > 0)
               mux.writeSampleData(track, c.getOutputBuffer(out), info);
             c.releaseOutputBuffer(out, false);
-            if ((info.flags & 4) != 0) break;
+            if ((info.flags & 4) != 0){meter.off();meter.on(7);break;}
           }
+          meter.off();
         }
       }
-      mux.stop();
+      mux.stop();meter.off();meter.doneAt=System.nanoTime();
     } finally {
       c.release();
       mux.release();

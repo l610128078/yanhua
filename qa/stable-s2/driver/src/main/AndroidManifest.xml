@@ -1,0 +1,4 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application android:label="Disposable stable S2 observer" android:allowBackup="false" android:testOnly="true" />
+  <instrumentation android:name="qa.sky.s2.StableS2Driver" android:targetPackage="cn.sky.bloom" android:label="Stable non-idle UI QA" />
+</manifest>
