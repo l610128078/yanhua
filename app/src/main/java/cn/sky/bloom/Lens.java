@@ -274,7 +274,7 @@ class Lens {
         glViewport(0,0,MASK_SIZE,MASK_SIZE);glDisable(GL_BLEND);
         glActiveTexture(GL_TEXTURE0);glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,texture);
         glUseProgram(camera);glUniform1f(restore,0);glUniform1f(cameraOpening,1);glUniform3f(cameraDetail,0,0,0);glUniformMatrix4fv(cameraMatrix,1,false,matrix,0);
-        attr(cameraA,quad,0,4,16);glDrawArrays(GL_TRIANGLE_STRIP,0,4);
+        drawQuad(cameraA,quad,4,16);
         skyPixels.clear();glReadPixels(0,0,MASK_SIZE,MASK_SIZE,GL_RGBA,GL_UNSIGNED_BYTE,skyPixels);
         final byte[] tiny=new byte[MASK_SIZE*MASK_SIZE*4];skyPixels.position(0);skyPixels.get(tiny);
         final float[] sampled=physical.clone();
@@ -337,10 +337,36 @@ class Lens {
 
   Foreground.View foreground(){return active==null?null:new Foreground.View(active.pixels,MASK_SIZE,warp);}
 
-  static void attr(int loc, FloatBuffer b, int offset, int size, int stride) {
+  private static void attr(int loc, FloatBuffer b, int offset, int size, int stride) {
     b.position(offset);
     glEnableVertexAttribArray(loc);
     glVertexAttribPointer(loc, size, GL_FLOAT, false, stride, b);
+  }
+
+  // Each draw explicitly owns its vertex-array state. Keep the rendering
+  // contract identical across camera, preview and the alternate EGL surface.
+  static void drawQuad(int loc, FloatBuffer buffer, int size, int stride) {
+    glBindBuffer(GL_ARRAY_BUFFER,0);
+    try {
+      attr(loc,buffer,0,size,stride);
+      glDrawArrays(GL_TRIANGLE_STRIP,0,4);
+    } finally {
+      glDisableVertexAttribArray(loc);
+    }
+  }
+
+  static void drawPointBuffer(ParticleLocations locations, FloatBuffer buffer, int first, int count) {
+    glBindBuffer(GL_ARRAY_BUFFER,0);
+    try {
+      attr(locations.a,buffer,0,3,32);
+      attr(locations.rgb,buffer,3,3,32);
+      attr(locations.delta,buffer,6,2,32);
+      glDrawArrays(GL_POINTS,first,count);
+    } finally {
+      glDisableVertexAttribArray(locations.a);
+      glDisableVertexAttribArray(locations.rgb);
+      glDisableVertexAttribArray(locations.delta);
+    }
   }
 
   void clip(int location,HorizonMask mask,boolean video,int w,int h){
@@ -368,8 +394,7 @@ class Lens {
     glUniform3f(cameraDetail,1f/cameraWidth,1f/cameraHeight,detail);
     glActiveTexture(GL_TEXTURE0);glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,texture);
     glUniformMatrix4fv(cameraMatrix, 1, false, matrix, 0);
-    attr(cameraA, quad, 0, 4, 16);
-    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    drawQuad(cameraA,quad,4,16);
     if(show!=null){
       int gp=show.groundPoints,gs=show.groundSmoke;
       if(n>gp||show.smokeCount>gs){
@@ -394,10 +419,7 @@ class Lens {
       glUseProgram(clouds);
       clip(cloudLocations.clip,ground?null:show.horizon,video,w,h);
       glUniform1f(cloudLocations.w,w*.5f);
-      attr(cloudLocations.a,show.smokePoints,0,3,32);
-      attr(cloudLocations.rgb,show.smokePoints,3,3,32);
-      attr(cloudLocations.delta,show.smokePoints,6,2,32);
-      glDrawArrays(GL_POINTS,smokeStart,smoke);
+      drawPointBuffer(cloudLocations,show.smokePoints,smokeStart,smoke);
     }
     if (n > 0) {
       glEnable(GL_BLEND);
@@ -406,10 +428,7 @@ class Lens {
       glUseProgram(lights);
       clip(lightLocations.clip,ground?null:show.horizon,video,w,h);
       glUniform1f(lightLocations.w, w * .5f);
-      attr(lightLocations.a, show.points, 0, 3, 32);
-      attr(lightLocations.rgb, show.points, 3, 3, 32);
-      attr(lightLocations.delta, show.points, 6, 2, 32);
-      glDrawArrays(GL_POINTS, first, n);
+      drawPointBuffer(lightLocations,show.points,first,n);
     }
   }
 
@@ -422,7 +441,7 @@ class Lens {
       }
       glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
       glUniformMatrix3fv(transform,1,false,warp,0);glUniform1f(restore,ground?2:1);
-      attr(cameraA,quad,0,4,16);glDrawArrays(GL_TRIANGLE_STRIP,0,4);
+      drawQuad(cameraA,quad,4,16);
       glUniform1f(restore,0);
     }
 

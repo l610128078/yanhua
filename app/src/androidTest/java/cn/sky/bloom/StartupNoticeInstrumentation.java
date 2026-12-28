@@ -117,10 +117,29 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     await(()->focused(m),20000,"Main did not gain focus");
     return m;
   }
+  // Main destruction only schedules Session.shutdown on SkyCamera. Wait for
+  // the actual worker(s) to terminate, not just the Activity/idle UI queue,
+  // before starting another independent EGL fixture. Includes workers from
+  // earlier Activity recreations; a leaked worker is a test failure.
+  private void awaitCameraWorkers(){
+    final long deadline=SystemClock.uptimeMillis()+15000;
+    for(;;){
+      Thread active=null;
+      for(Thread worker:Thread.getAllStackTraces().keySet())
+        if("SkyCamera".equals(worker.getName())&&worker.isAlive()){active=worker;break;}
+      if(active==null)return;
+      long remaining=deadline-SystemClock.uptimeMillis();
+      if(remaining<=0)throw new AssertionError("SkyCamera worker did not terminate: "+active.getState());
+      try{active.join(remaining);}
+      catch(InterruptedException e){Thread.currentThread().interrupt();throw new AssertionError("Interrupted waiting for SkyCamera worker",e);}
+    }
+  }
   private void finishMain(Main m){
     runOnMainSync(m::finish);
     await(()->ui(m::isDestroyed),20000,"Main was not destroyed");
     waitForIdleSync();
+    stage("await-camera-workers");
+    awaitCameraWorkers();
   }
   private void noDownload(Probe p,String stage){
     require(!Updates.downloading.get(),stage+": downloader started unexpectedly");
@@ -474,6 +493,8 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     stage("giantSettings"); giantSettings(reopened);
     stage("history"); history(reopened);
     runOnMainSync(reopened::finish);
+    await(()->ui(reopened::isDestroyed),15000,"Reopened Options did not close");
+    waitForIdleSync();
     require(p.contains(ArtEditor.CATALOG),"New storage was not persisted");
   }
 
@@ -663,8 +684,10 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
       noDownload(lateBeta,"beta disabled during request");
       finishMain(betaMain);
       stage("artLibrary"); artLibrary();
-      stage("ForegroundInstrumented.run"); ForegroundInstrumented.run();
-      report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_PASS "+checks+"/7\nSKYBLOOM_BETA_CHANNEL_INSTRUMENTED_PASS default off, switch persistence, discarded signed beta after opt-out\nSKYBLOOM_UPDATE_PROVIDER_INSTRUMENTED_PASS stable/beta query and read, malformed/traversal/partial/write denied, fixtures removed\nSKYBLOOM_ART_LIBRARY_INSTRUMENTED_PASS legacy migration, append text/image, per-entry duration, unique main roles, coexistence, disable/pause/enable and reopen\nSKYBLOOM_FOREGROUND_INSTRUMENTED_PASS synthetic camera, actual GLES screen and second EGL output, day/night, holes, OFF and framing invalidation\nSKYBLOOM_HISTORY_GRID_INSTRUMENTED_PASS offline current/previous logs, grid tap/long press/settings, manual crop preview\nSKYBLOOM_ART_GRID_ALIGNMENT_PASS two widths, 1.5x text, main/pause/unselected, title/status/buttons\nSKYBLOOM_ASCENT_GLES_PASS distant precursor drawn on screen and second EGL target\nSKYBLOOM_TRAIL_SETTINGS_PASS five independently selectable/persisted controls\nSKYBLOOM_GIANT_SETTINGS_PASS long press preview, choose single mode, scale, return ordinary settings\nSKYBLOOM_GIANT_GLES_PASS single giant bloom in screen and second EGL target\n");
+      stage("await-camera-workers before independent EGL fixture");
+      awaitCameraWorkers();
+      stage("ForegroundInstrumented.run"); ForegroundInstrumented.run(this::stage);
+      report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_PASS "+checks+"/7\nSKYBLOOM_BETA_CHANNEL_INSTRUMENTED_PASS default off, switch persistence, discarded signed beta after opt-out\nSKYBLOOM_UPDATE_PROVIDER_INSTRUMENTED_PASS stable/beta query and read, malformed/traversal/partial/write denied, fixtures removed\nSKYBLOOM_ART_LIBRARY_INSTRUMENTED_PASS legacy migration, append text/image, per-entry duration, unique main roles, coexistence, disable/pause/enable and reopen\nSKYBLOOM_FOREGROUND_INSTRUMENTED_PASS synthetic camera, actual GLES screen and second EGL output, day/night, holes, OFF and framing invalidation\nSKYBLOOM_HISTORY_GRID_INSTRUMENTED_PASS offline current/previous logs, grid tap/long press/settings, manual crop preview\nSKYBLOOM_ART_GRID_ALIGNMENT_PASS two widths, 1.5x text, main/pause/unselected, title/status/buttons\nSKYBLOOM_ASCENT_GLES_PASS distant precursor drawn on screen and second EGL target\nSKYBLOOM_TRAIL_SETTINGS_PASS five independently selectable/persisted controls\nSKYBLOOM_GIANT_SETTINGS_PASS long press preview, choose single mode, scale, return ordinary settings\nSKYBLOOM_GIANT_GLES_PASS single giant bloom in screen and second EGL target\nSKYBLOOM_CAMERA_WORKERS_QUIESCENT_PASS closed camera workers before each independent fixture\nSKYBLOOM_VERTEX_ARRAY_STATE_PASS balanced camera, smoke, lights, restore, screen and second EGL target arrays\nSKYBLOOM_ART_DISTANCE_SETTINGS_PASS independently persisted work direction and ordered distance sliders, cancel and automatic mode\n");
       finish(Activity.RESULT_OK,report);
     }catch(Throwable error){
       report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_FAIL "+android.util.Log.getStackTraceString(error)+"\n");
