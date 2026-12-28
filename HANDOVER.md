@@ -1,6 +1,14 @@
 # 天幕烟花 Android 开发交接
 
-## 最新发布 · v1.14.13（2026-12-28）
+## 当前正式版 v1.14.14 与独立 FPV 测试版 v1.14.15-beta.1
+
+- 正式版 [v1.14.14](https://github.com/l610128078/yanhua/releases/tag/v1.14.14) code47、APK 5453845 bytes SHA256 `36a3ca5a80143af469efde0c756519b2ed24001aa69b21f979578f7f8264df15`。#94 head `81b9b0e08c73b8bb96940cc616bed1d92c4656da` merge `de0233ca6dce18da9c13d2193516d6b5bec0f34f` tree `9fe2ac8224b4f51d5e17bd73ae4812a1000bccc3`；Android52309945915/52309972488、AOSP52309945761/52309972504，实际7/7与BETA_CHANNEL marker，独立测试3/3+签名矩阵12/12、全量检查、SDK正式构建通过。原证书 `45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211`。
+- 稳定版不含FPV，新增默认关闭的测试版更新、以签名版本名隔离、选择可信线路最高有效版本、关闭后丢弃迟到测试结果，禁止降级。发布 #96 双CI52311119907/52311130847，tag `3ae6595438834c7046e970918de1abb413897eb7`、Publish52311689637成功，正式四线APK大小和哈希一致。稳定清单blob `1b1cb16b02dd2ac09eefdcc3fb52e55608042ba5`。
+- 独立 [FPV prerelease v1.14.15-beta.1](https://github.com/l610128078/yanhua/releases/tag/v1.14.15-beta.1)，code48、APK 5462037 bytes SHA256 `35e5fe2f380e604e176e7a87d70cf66133a39d01edf8a3aba19d315ec164e2db`，同一原证书。draft #95 exact source `5540a3a7bf187b7d3e62e706cabacd0bd9a0fd22` tree `8c54ed7169c227ee69f78707b21e9468cfbade45`，Android52310516078/52310528799、AOSP52310516038/52310528766 实际7/7、BETA_CHANNEL、FPV真实入口/GLES画面/预设/接管/返回及全部旧marker通过。独立复核GO，仅作为初期测试版；完整host、SDK、instrumentation编译与内置日志通过。资产提交 `1ee2906574e1b32fee3f0c136febabbcb08221d8` Android52311914338通过，发布 tag `739b676cd390994fdb434165cdef1d98104224d6` Publish52312351223成功，prerelease=true、latest仍v1.14.14；四线实际APK可下载且hash精确。独立测试清单blob `882a8ba9b9710f8f8eb730f5b1f6d27b7615df22`。
+- 用户要求 FPV-bearing版本直到完整开发及独立验收前一律测试版，不合入main、不替代正式清单、不设为latest。两个渠道共用原签名且版本码全局唯一递增；关闭测试选项不会自动降级，未来正式替换须code>48。
+- [协作账本](https://github.com/l610128078/yanhua/tree/coord/fpv-live)、[已验证基线](https://github.com/l610128078/yanhua/tree/integration/fpv-beta) 指向 exact `5540a3a7bf187b7d3e62e706cabacd0bd9a0fd22`；WORLD,TIMELINE,RECORDER P0 与INPUT P1 并行认领，独立评审通过后以完整组合CI与独立QA集成。真机性能、双指操作、固定世界、FPV录制与其他 P1 尚未完成。CHANGELOG.md 是正式签名构建输入，不修改已有签名版本。
+
+## 历史正式发布 · v1.14.13（2026-12-28）
 
 - [正式 Release v1.14.13](https://github.com/l610128078/yanhua/releases/tag/v1.14.13)，cn.sky.bloom versionCode 46、Android 10+，APK 5,453,845 字节，SHA256 `7da088ee34c9ca4b6edb9cc4b26c758ff2032c21e553dbbf6a67326e1c5ecda4`；原证书 `45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211`。
 - [PR #89](https://github.com/l610128078/yanhua/pull/89) head `3252c448c2f598da24c8595fbd792ff27f6e995b`，merge `054e33ef19363ccbbce41d0a28c08688ac5c9b88` 同 tree `a82f00da36abd3eeb9800ba88d1be1ab70e0f8b1`。Android 52301511299/52301495128、AOSP 52301511317/52301495080，实际7/7与既有marker通过。独立全量脚本、SDK构建、原签名及内置CHANGELOG一致；276 blob核对，仅Windows脚本CRLF归一化。
