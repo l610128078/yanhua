@@ -125,6 +125,7 @@ jobs:
           grep -F 'SKYBLOOM_GIANT_SETTINGS_PASS' out/startup-ci/result.txt
           grep -F 'SKYBLOOM_GIANT_GLES_PASS' out/startup-ci/result.txt
           grep -F 'SKYBLOOM_CAMERA_WORKERS_QUIESCENT_PASS' out/startup-ci/result.txt
+          grep -F 'SKYBLOOM_VERTEX_ARRAY_STATE_PASS' out/startup-ci/result.txt
           ! grep -F 'SKYBLOOM_STARTUP_INSTRUMENTED_FAIL' out/startup-ci/result.txt
       - uses: actions/upload-artifact@v6
         if: always()

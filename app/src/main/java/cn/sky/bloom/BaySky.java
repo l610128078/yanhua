@@ -75,9 +75,7 @@ final class BaySky {
     }
     glUniform3fv(lights,4,directions,0);
     glUniform3fv(tint,4,colors,0);
-    Lens.attr(corner,quad,0,2,8);
-    glDrawArrays(GL_TRIANGLE_STRIP,0,4);
-    glDisableVertexAttribArray(corner);
+    Lens.drawQuad(corner,quad,2,8);
     glEnable(GL_BLEND);
   }
 }
