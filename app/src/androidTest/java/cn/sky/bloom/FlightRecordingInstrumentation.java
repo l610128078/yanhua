@@ -98,12 +98,12 @@ public final class FlightRecordingInstrumentation extends Instrumentation {
     check(max>1000,"pre-start SFX tail not silenced");
   }
   private static final class Result {
-    Uri uri;FlightRecorderState.Snapshot snapshot;
+    Uri uri;FlightRecorderState.Snapshot snapshot;String startEvidence;
     Result(FlightRecorderState.Snapshot snap,Uri row){snapshot=snap;uri=row;}
   }
   private static Result record(Context app,boolean portrait,int frames,boolean sound)throws Exception{
     AtomicLong clock=new AtomicLong(1000);CountDownLatch done=new CountDownLatch(1);
-    AtomicReference<Result> output=new AtomicReference<>();
+    AtomicReference<Result> output=new AtomicReference<>();String evidence;
     try(Gl gl=new Gl()){
       FlightRecorder recorder=new FlightRecorder(app,(s,row)->{
         if(s.phase==FlightRecorderState.Phase.SAVED||s.phase==FlightRecorderState.Phase.CANCELLED||
@@ -112,7 +112,10 @@ public final class FlightRecordingInstrumentation extends Instrumentation {
       int sw=portrait?72:128,sh=portrait?128:72;
       int anchor=frames>=900?90:12;
       long g=recorder.start(sw,sh,sound?cue((int)((long)anchor*Mix.RATE/30)):null,0);
-      check(g>0,"1080p start: "+recorder.snapshot().reason);
+      evidence=recorder.startEvidence();
+      check(g>0,"1080p start: "+recorder.snapshot().reason+" "+evidence);
+      check(evidence.contains("AVC=")&&evidence.contains("EGLSize="+(portrait?"1080x1920":"1920x1080"))&&
+          evidence.contains("FBO=0x8cd5")&&evidence.contains("GL=0x0"),"exact encoder EGL/FBO evidence: "+evidence);
       int[] i={0};
       try{
         for(int frame=0;frame<frames;frame++){
@@ -145,6 +148,7 @@ public final class FlightRecordingInstrumentation extends Instrumentation {
     Result result=output.get();
     check(result!=null&&result.snapshot.phase==FlightRecorderState.Phase.SAVED&&result.uri!=null,
       "file save "+(result==null?"no result":result.snapshot.reason));
+    result.startEvidence=evidence;
     return result;
   }
   private static int findTrack(MediaExtractor ex,String prefix)throws IOException{
@@ -347,12 +351,26 @@ public final class FlightRecordingInstrumentation extends Instrumentation {
       }
     }
   }
+  private static void startDiagnostic(Context app){
+    Set<String> before=artifacts(app);
+    Set<Long> rows=galleryRows(app);
+    check(EGL14.EGL_NO_CONTEXT.equals(EGL14.eglGetCurrentContext()),"fixture has no current GL context");
+    FlightRecorder rec=new FlightRecorder(app,null,()->0L);
+    check(rec.start(128,72,null,0)==0&&!rec.rendering(),"invalid start fails without frames");
+    FlightRecorderState.Snapshot snap=rec.snapshot();
+    check(snap.phase==FlightRecorderState.Phase.FAILED&&
+      snap.reason.matches("无法准备 1080p 录像 \\[EGL_CURRENT:0x[0-9a-f]{1,8}\\]"),
+      "bounded EGL failure stage: "+snap.reason);
+    check(before.equals(artifacts(app))&&rows.equals(galleryRows(app)),"failed GL preflight leaves no staged files");
+  }
   static String runSynthetic(Context app)throws Exception{
     check(android.os.Looper.myLooper()!=android.os.Looper.getMainLooper(),"run off main thread");
-    Set<String> before=artifacts(app);Set<Long> rows=galleryRows(app);audioSlice();
+    Set<String> before=artifacts(app);Set<Long> rows=galleryRows(app);startDiagnostic(app);audioSlice();
+    StringBuilder evidence=new StringBuilder();
     for(boolean portrait:new boolean[]{false,true}){
       Result result=record(app,portrait,900,true);
-      try{validateVideo(app,result,portrait,900,90);validateAudio(app,result.uri,900,90,true);}
+      try{validateVideo(app,result,portrait,900,90);validateAudio(app,result.uri,900,90,true);
+        evidence.append("SKYBLOOM_FPV_RECORDER_CODEC_EGL ").append(result.startEvidence).append("\n");}
       finally{app.getContentResolver().delete(result.uri,null,null);}
     }
     Result muted=record(app,true,30,false);
@@ -362,6 +380,6 @@ public final class FlightRecordingInstrumentation extends Instrumentation {
     pendingRollback(app,false);
     pendingRollback(app,true);
     check(before.equals(artifacts(app))&&rows.equals(galleryRows(app)),"only synthetic files, cleaned after gate");
-    return "\nSKYBLOOM_FPV_RECORDER_SYNTHETIC_FILES_PASS 1920x1080+1080x1920 900 frames each / 30s; actual file decode, AAC sync, muted track, cancellation and MediaStore cleanup including both cancel and failure after an actual pending-row insert. NOT real FPV view or handset FPS.\n";
+    return "\n"+evidence+"SKYBLOOM_FPV_RECORDER_SYNTHETIC_FILES_PASS 1920x1080+1080x1920 900 frames each / 30s; actual file decode, AAC sync, muted track, cancellation and MediaStore cleanup including both cancel and failure after an actual pending-row insert. NOT real FPV view or handset FPS.\n";
   }
 }

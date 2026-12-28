@@ -59,6 +59,14 @@ public class FlightRecorderCheck {
     check(s.snapshot().durationUs()==180_000_000L,"limit duration");
     check(s.requestStop(f)&&s.saving(f)&&s.fail(f,"encoder"),"failure while saving");
     check(s.snapshot().phase==FlightRecorderState.Phase.FAILED,"failure terminal");
+    long restart=s.start(120,240);
+    String diagnostic=FlightRecorderState.startFailure(FlightRecorderState.StartStage.EGL_RECORDABLE_CONFIG,0x3009);
+    check(diagnostic.equals("无法准备 1080p 录像 [EGL_RECORDABLE_CONFIG:0x3009]"),"fixed phase and numeric code");
+    check(s.fail(restart,diagnostic)&&s.cleanupFailed(restart)&&s.snapshot().reason.startsWith(diagnostic),
+      "start diagnostics survive cleanup failure");
+    check(s.snapshot().reason.length()<100&&!s.snapshot().reason.contains("/"),"bounded non-sensitive diagnostic");
+    long reset=s.start(240,120);
+    check(reset>restart&&s.snapshot().reason.isEmpty(),"new generation clears diagnostic");
     System.out.println("FlightRecorderCheck PASS "+checks+" assertions; 900 frame and duration bounds");
   }
 }

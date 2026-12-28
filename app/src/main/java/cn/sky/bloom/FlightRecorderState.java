@@ -4,6 +4,14 @@ package cn.sky.bloom;
 final class FlightRecorderState {
   static final int FPS=30, MAX_FRAMES=180*FPS, MAX_CATCH_UP=2;
   static final long SECOND_NS=1_000_000_000L;
+  // Stable diagnostic identifiers; never concatenate vendor messages, paths or user data.
+  enum StartStage { AUDIO_CLOCK, CACHE_FILE, CODEC_CREATE, CODEC_CONFIGURE, CODEC_SURFACE,
+    CODEC_START, MUX_CREATE, EGL_CURRENT, EGL_CONFIG_ID, EGL_CONFIG_LIST, EGL_RECORDABLE_CONFIG,
+    EGL_ENCODER_SURFACE, EGL_ATTACH_ENCODER, EGL_RESTORE_PREVIEW, GL_TEXTURE_LIMIT,
+    GL_TEXTURE_ALLOC, GL_FBO_ALLOC, GL_SHADER, GL_INITIAL_STATE, STATE_READY }
+  static String startFailure(StartStage stage,int code){
+    return "无法准备 1080p 录像 ["+stage.name()+":0x"+Integer.toHexString(code)+"]";
+  }
   enum Phase { IDLE, PREPARING, RECORDING, STOPPING, SAVING, SAVED, CANCELLED, FAILED }
   static final class Snapshot {
     final long generation; final Phase phase; final int width,height,frames; final String reason;
@@ -79,7 +87,7 @@ final class FlightRecorderState {
   synchronized boolean cleanupFailed(long g){
     if(g!=generation||phase==Phase.IDLE)return false;
     if(phase!=Phase.SAVED)phase=Phase.FAILED;
-    reason="录像资源清理未能确认";return true;
+    reason=reason.startsWith("无法准备 1080p 录像 [")?reason+"；录像资源清理未能确认":"录像资源清理未能确认";return true;
   }
   synchronized boolean is(long g,Phase expected){return g==generation&&phase==expected;}
 }
