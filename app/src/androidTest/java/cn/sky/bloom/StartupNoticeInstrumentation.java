@@ -117,10 +117,29 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     await(()->focused(m),20000,"Main did not gain focus");
     return m;
   }
+  // Main destruction only schedules Session.shutdown on SkyCamera. Wait for
+  // the actual worker(s) to terminate, not just the Activity/idle UI queue,
+  // before starting another independent EGL fixture. Includes workers from
+  // earlier Activity recreations; a leaked worker is a test failure.
+  private void awaitCameraWorkers(){
+    final long deadline=SystemClock.uptimeMillis()+15000;
+    for(;;){
+      Thread active=null;
+      for(Thread worker:Thread.getAllStackTraces().keySet())
+        if("SkyCamera".equals(worker.getName())&&worker.isAlive()){active=worker;break;}
+      if(active==null)return;
+      long remaining=deadline-SystemClock.uptimeMillis();
+      if(remaining<=0)throw new AssertionError("SkyCamera worker did not terminate: "+active.getState());
+      try{active.join(remaining);}
+      catch(InterruptedException e){Thread.currentThread().interrupt();throw new AssertionError("Interrupted waiting for SkyCamera worker",e);}
+    }
+  }
   private void finishMain(Main m){
     runOnMainSync(m::finish);
     await(()->ui(m::isDestroyed),20000,"Main was not destroyed");
     waitForIdleSync();
+    stage("await-camera-workers");
+    awaitCameraWorkers();
   }
   private void noDownload(Probe p,String stage){
     require(!Updates.downloading.get(),stage+": downloader started unexpectedly");
@@ -154,6 +173,48 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
   private void click(String expected){
     await(()->clickText(getUiAutomation().getRootInActiveWindow(),expected),8000,"Cannot click "+expected);
   }
+  private boolean scrollForward(AccessibilityNodeInfo n){
+    if(n==null)return false;
+    try{
+      if(n.isScrollable()&&n.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))return true;
+      for(int i=0;i<n.getChildCount();i++)if(scrollForward(n.getChild(i)))return true;
+      return false;
+    }finally{n.recycle();}
+  }
+  private void clickWorkOption(String text){
+    for(int i=0;i<8;i++){
+      if(clickText(getUiAutomation().getRootInActiveWindow(),text))return;
+      scrollForward(getUiAutomation().getRootInActiveWindow());SystemClock.sleep(180);
+    }
+    click(text);
+  }
+  private boolean progress(AccessibilityNodeInfo n,String prefix,float value){
+    if(n==null)return false;
+    try{
+      if(n.getContentDescription()!=null&&n.getContentDescription().toString().startsWith(prefix)){
+        Bundle args=new Bundle();args.putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE,value);
+        if(n.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.getId(),args))return true;
+      }
+      for(int i=0;i<n.getChildCount();i++)if(progress(n.getChild(i),prefix,value))return true;
+      return false;
+    }finally{n.recycle();}
+  }
+  private void artDistanceSettings(Options o){
+    runOnMainSync(()->o.openSettingsPage(SettingSections.SHOW,0));
+    actionOnDescription("自定义作品距离，当前：",AccessibilityNodeInfo.ACTION_CLICK);
+    click("自定义范围");
+    await(()->progress(getUiAutomation().getRootInActiveWindow(),"最近距离",20),8000,"Set minimum distance");
+    await(()->progress(getUiAutomation().getRootInActiveWindow(),"最远距离",10),8000,"Set maximum distance");
+    await(()->windowText("最近距离 · 300 米")&&windowText("最远距离 · 300 米"),8000,"Crossing sliders must remain ordered");
+    click("确定");
+    await(()->ArtDistance.enabled(Options.load(o))&&ArtDistance.min(Options.load(o))==300&&ArtDistance.max(Options.load(o))==300,8000,"Range not persisted");
+    actionOnDescription("自定义作品距离，当前：",AccessibilityNodeInfo.ACTION_CLICK);
+    click("自动");click("取消");
+    require(ArtDistance.enabled(Options.load(o)),"Cancel changed persistent distance");
+    actionOnDescription("自定义作品距离，当前：",AccessibilityNodeInfo.ACTION_CLICK);
+    click("自动");click("确定");
+    await(()->!ArtDistance.enabled(Options.load(o)),8000,"Automatic restore");
+  }
   private boolean descriptionAction(AccessibilityNodeInfo n,String prefix,int action){
     if(n==null)return false;
     try{
@@ -185,7 +246,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     await(()->Options.load(o)[key]==value,8000,"Setting not saved "+label);
   }
   private void trailSettings(Options o){
-    require(Options.def.length==65&&Options.labels.length==65&&Options.choices.length==65,"All settings arrays align");
+    require(Options.def.length==ArtDistance.SIZE&&Options.labels.length==ArtDistance.SIZE&&Options.choices.length==ArtDistance.SIZE,"All settings arrays align");
     runOnMainSync(()->o.openSettingsPage(SettingSections.AIR,0));
     trailSetting(o,"拖尾密度","极密",Show.TRAIL_DENSITY_KEY,4);
     trailSetting(o,"升空尾迹长度","特长",Show.ASCENT_LENGTH_KEY,4);
@@ -248,10 +309,10 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
   private void history(Options o)throws Exception{
     runOnMainSync(()->o.openSettingsPage(SettingSections.ABOUT,0));
     scrollAboutTo(o,"本次更新日志");click("本次更新日志");
-    await(()->windowText("当前安装版本 v"+Updates.installed(app).versionName)&&windowText("测试版"),8000,"Current actual version notes absent");
+    await(()->windowText("当前安装版本 v"+Updates.installed(app).versionName)&&windowText("观看距离范围"),8000,"Current actual version notes absent");
     click("‹ 返回");
     scrollAboutTo(o,"历史版本更新日志");click("历史版本更新日志");
-    String prior="v1.14.14";
+    String prior="v1.14.16";
     await(()->windowText(prior),8000,"Prior version is not first visible");
     actionOnDescription(prior+"，展开更新内容",AccessibilityNodeInfo.ACTION_CLICK);
     await(()->windowText("三羊开泰"),8000,"Previous release must expand");
@@ -263,7 +324,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     try(java.io.InputStreamReader reader=new java.io.InputStreamReader(app.getAssets().open(ReleaseHistory.ASSET),StandardCharsets.UTF_8)){
       java.util.List<ReleaseHistory.Entry> records=ReleaseHistory.read(reader);
       long current=Updates.installed(app).getLongVersionCode();
-      require(ReleaseHistory.current(records,current)!=null&&ReleaseHistory.previous(records,current).get(0).code==47&&records.get(records.size()-1).code==1,"Packaged full history through 1.0");
+      require(ReleaseHistory.current(records,current)!=null&&ReleaseHistory.previous(records,current).get(0).code==49&&records.get(records.size()-1).code==1,"Packaged full history through 1.0");
     }
   }
   private boolean enterText(AccessibilityNodeInfo n,String value){
@@ -292,7 +353,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
       ArtCollection fixture=new ArtCollection();
       fixture.add("新年快乐",syntheticArt(false));
       fixture.add("一份更长的测试文字烟花",syntheticArt(false));
-      fixture.main(0,true);
+      fixture.main(0,true);fixture.azimuth(0,1);fixture.azimuth(1,2);
       for(int width:new int[]{320,600}){
         int cols=ScreenLayout.flowerColumns(width);
         ArtEditor.TileRow row=o.editor.tileRow();
@@ -377,18 +438,24 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     await(()->windowText("混放显示时长 · 8 秒"),8000,"Duration summary stale");
     await(()->ArtEditor.collection(p).entries.get(0).seconds==8,8000,"Per-work duration did not persist");
     require(ArtEditor.collection(p).entries.get(2).seconds==5,"Duration leaked to other work");
+    clickWorkOption("360° 环绕");
+    await(()->ArtEditor.collection(p).entries.get(0).azimuth==ArtDistance.CIRCLE,8000,"Work circle setting not saved");
+    sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);runOnMainSync(()->o.editor.work(1));
+    clickWorkOption("不环绕");
+    await(()->ArtEditor.collection(p).entries.get(1).azimuth==ArtDistance.FRONT,8000,"Independent front setting not saved");
+    require(ArtEditor.collection(p).entries.get(0).azimuth==ArtDistance.CIRCLE,"Work direction leaked");
     sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
     runOnMainSync(()->o.editor.work(0));
-    click("设为主文字（持续显示）");
+    clickWorkOption("设为主文字（持续显示）");
     await(()->ArtEditor.collection(p).main(false)!=null,8000,"Main text not saved");
     sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
     runOnMainSync(()->o.editor.work(1));
-    click("设为主图案（持续显示）");
+    clickWorkOption("设为主图案（持续显示）");
     await(()->ArtEditor.collection(p).main(true)!=null,8000,"Main picture not saved");
     require(ArtEditor.collection(p).main(false).seconds==8,"Main text selection lost");
     sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
     runOnMainSync(()->o.editor.work(2));
-    click("设为主文字（持续显示）");
+    clickWorkOption("设为主文字（持续显示）");
     await(()->ArtEditor.collection(p).entries.get(2).main,8000,"New main text not selected");
     require(!ArtEditor.collection(p).entries.get(0).main&&ArtEditor.collection(p).entries.get(1).main,"Only one main per kind");
     sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
@@ -398,7 +465,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
     require(ArtEditor.collection(p).entries.size()==4,"Disable must not delete");
     runOnMainSync(()->o.editor.work(0));
-    click("删除此作品");click("取消");
+    clickWorkOption("删除此作品");click("取消");
     await(()->windowText("作品设置"),8000,"Cancel should return to editor");
     require(ArtEditor.collection(p).entries.size()==4,"Cancel deleted work");
     click("完成");
@@ -420,10 +487,14 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     ArtCollection saved=ArtEditor.collection(p);
     require(saved.entries.get(0).seconds==8&&saved.entries.get(2).main&&saved.entries.get(1).main,
         "Duration or persistent main roles do not survive reopening");
+    require(saved.entries.get(0).azimuth==ArtDistance.CIRCLE&&saved.entries.get(1).azimuth==ArtDistance.FRONT,"Directions do not survive reopening");
+    stage("artDistanceSettings");artDistanceSettings(reopened);
     stage("trailSettings"); trailSettings(reopened);
     stage("giantSettings"); giantSettings(reopened);
     stage("history"); history(reopened);
     runOnMainSync(reopened::finish);
+    await(()->ui(reopened::isDestroyed),15000,"Reopened Options did not close");
+    waitForIdleSync();
     require(p.contains(ArtEditor.CATALOG),"New storage was not persisted");
   }
 
@@ -505,7 +576,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     try{
       app=getTargetContext().getApplicationContext();
       require("cn.sky.bloom".equals(app.getPackageName()),"Expected normal application id, not review APK");
-      require(Updates.installed(app).getLongVersionCode()==49,"Expected candidate version 49");
+      require(Updates.installed(app).getLongVersionCode()==51&&"1.14.18".equals(Updates.installed(app).versionName),"Expected stable candidate 1.14.18 / code 51");
       stage("updateFileProvider"); updateFileProvider();
       // Isolate the update flow from the separate first-run show. This is
       // an existing local preference in a disposable emulator install.
@@ -613,8 +684,10 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
       noDownload(lateBeta,"beta disabled during request");
       finishMain(betaMain);
       stage("artLibrary"); artLibrary();
-      stage("ForegroundInstrumented.run"); ForegroundInstrumented.run();
-      report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_PASS "+checks+"/7\nSKYBLOOM_BETA_CHANNEL_INSTRUMENTED_PASS default off, switch persistence, discarded signed beta after opt-out\nSKYBLOOM_UPDATE_PROVIDER_INSTRUMENTED_PASS stable/beta query and read, malformed/traversal/partial/write denied, fixtures removed\nSKYBLOOM_ART_LIBRARY_INSTRUMENTED_PASS legacy migration, append text/image, per-entry duration, unique main roles, coexistence, disable/pause/enable and reopen\nSKYBLOOM_FOREGROUND_INSTRUMENTED_PASS synthetic camera, actual GLES screen and second EGL output, day/night, holes, OFF and framing invalidation\nSKYBLOOM_HISTORY_GRID_INSTRUMENTED_PASS offline current/previous logs, grid tap/long press/settings, manual crop preview\nSKYBLOOM_ART_GRID_ALIGNMENT_PASS two widths, 1.5x text, main/pause/unselected, title/status/buttons\nSKYBLOOM_ASCENT_GLES_PASS distant precursor drawn on screen and second EGL target\nSKYBLOOM_TRAIL_SETTINGS_PASS five independently selectable/persisted controls\nSKYBLOOM_GIANT_SETTINGS_PASS long press preview, choose single mode, scale, return ordinary settings\nSKYBLOOM_GIANT_GLES_PASS single giant bloom in screen and second EGL target\n");
+      stage("await-camera-workers before independent EGL fixture");
+      awaitCameraWorkers();
+      stage("ForegroundInstrumented.run"); ForegroundInstrumented.run(this::stage);
+      report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_PASS "+checks+"/7\nSKYBLOOM_BETA_CHANNEL_INSTRUMENTED_PASS default off, switch persistence, discarded signed beta after opt-out\nSKYBLOOM_UPDATE_PROVIDER_INSTRUMENTED_PASS stable/beta query and read, malformed/traversal/partial/write denied, fixtures removed\nSKYBLOOM_ART_LIBRARY_INSTRUMENTED_PASS legacy migration, append text/image, per-entry duration, unique main roles, coexistence, disable/pause/enable and reopen\nSKYBLOOM_FOREGROUND_INSTRUMENTED_PASS synthetic camera, actual GLES screen and second EGL output, day/night, holes, OFF and framing invalidation\nSKYBLOOM_HISTORY_GRID_INSTRUMENTED_PASS offline current/previous logs, grid tap/long press/settings, manual crop preview\nSKYBLOOM_ART_GRID_ALIGNMENT_PASS two widths, 1.5x text, main/pause/unselected, title/status/buttons\nSKYBLOOM_ASCENT_GLES_PASS distant precursor drawn on screen and second EGL target\nSKYBLOOM_TRAIL_SETTINGS_PASS five independently selectable/persisted controls\nSKYBLOOM_GIANT_SETTINGS_PASS long press preview, choose single mode, scale, return ordinary settings\nSKYBLOOM_GIANT_GLES_PASS single giant bloom in screen and second EGL target\nSKYBLOOM_CAMERA_WORKERS_QUIESCENT_PASS closed camera workers before each independent fixture\nSKYBLOOM_VERTEX_ARRAY_STATE_PASS balanced camera, smoke, lights, restore, screen and second EGL target arrays\nSKYBLOOM_ART_DISTANCE_SETTINGS_PASS independently persisted work direction and ordered distance sliders, cancel and automatic mode\n");
       finish(Activity.RESULT_OK,report);
     }catch(Throwable error){
       report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_FAIL "+android.util.Log.getStackTraceString(error)+"\n");

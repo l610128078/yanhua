@@ -11,7 +11,7 @@ import android.widget.*;
 public class Options extends Activity {
   static String[] labels = {
     "花型", "编排", "主花距离", "配色", "燃放节奏", "拖尾长度", "烟花音量", "风向", "取景", "方向校正", "镜像", "绽放直径", "火星粗细", "方位",
-    "主花仰角", "燃放半径", "", "", "真实烟雾", "麦克风录音", "烟花秀", "烟花密集度", "视角控制", "画质", "声画同步", "观景位置", "地面相对高度", "楼顶相对高度", "山顶相对高度", "江畔相对高度", "自定义相对高度", "自定义主花距离", "地面发射效果", "近景燃放密度", "发射烟雾", "发射光照", "前景遮挡", "手动水平校准", "全城密集度", "城市远景", "燃放类型", "地面花型", "地面距离", "地面规模", "地面编排","点火动画","视频保留片头","烟花声音","拖尾粗细","拖尾密度","升空尾迹长度","升空尾迹粗细","升空尾迹密度","升空轨迹比例","巨型单发","巨型规格","巨型燃放方式","巨型配色","巨型拖尾","巨型观看距离","巨型发射间隔","","","巨型多选方式","爆开火星密度"
+    "主花仰角", "燃放半径", "", "", "真实烟雾", "麦克风录音", "烟花秀", "烟花密集度", "视角控制", "画质", "声画同步", "观景位置", "地面相对高度", "楼顶相对高度", "山顶相对高度", "江畔相对高度", "自定义相对高度", "自定义主花距离", "地面发射效果", "近景燃放密度", "发射烟雾", "发射光照", "前景遮挡", "手动水平校准", "全城密集度", "城市远景", "燃放类型", "地面花型", "地面距离", "地面规模", "地面编排","点火动画","视频保留片头","烟花声音","拖尾粗细","拖尾密度","升空尾迹长度","升空尾迹粗细","升空尾迹密度","升空轨迹比例","巨型单发","巨型规格","巨型燃放方式","巨型配色","巨型拖尾","巨型观看距离","巨型发射间隔","","","巨型多选方式","爆开火星密度","自定义作品距离","",""
   };
   static String[][] choices = {
     Flowers.names,
@@ -29,16 +29,16 @@ public class Options extends Activity {
     {"纤细 · 0.90×", "原版 · 1.00×", "自然 · 1.35×", "丰厚 · 1.60×", "浓烈 · 1.85×"},
     {"正前方", "90° 扇形", "180° 半环", "360° 环绕", "360° 环绕＋头顶"},
     {"随距离自动", "60° 高空", "75° 近顶", "90° 正上方"},
-    {"关闭 · 仅主花编排", "方圆 300 米", "方圆 500 米", "方圆 800 米", "方圆 1200 米", "方圆 1600 米"}, {}, {}, {"关闭", "自然", "浓郁"}, {"关闭（仅烟花声）", "开启（录像混入环境声）"}, {}, Density.names, {"跟随手机", "手指拖动"}, Quality.names, AudioTiming.names, Observation.names, Observation.heights(0), Observation.heights(1), Observation.heights(2), Observation.heights(3), Observation.heights(4), Observation.ranges(), GroundEffects.switching, GroundEffects.densityNames, GroundEffects.switching, GroundEffects.switching, HorizonMask.names, HorizonMask.offsets, Density.factors(), {"限于燃放半径","延伸到远处"}, GroundShow.modes, {}, GroundShow.ranges, GroundShow.sizes, GroundShow.patterns, {"直接燃放","跟随引信和首发烟花"}, {"不保留","保留"}, {"原有音效","真实声音 · 现场录音"}, {"纤细 · 0.8×","原版 · 1.0×","明显 · 1.5×","粗亮 · 2.0×","浓烈 · 2.6×"}, {"稀疏","较少","标准","密集","极密"}, {"短","标准","悠长","加长","特长"}, {"纤细","标准","明显","粗亮","浓烈"}, {"稀疏","较少","标准","密集","极密"}, {"0%","25%","50%","75%","100%"}, GiantShow.names, GiantShow.sizes, GiantShow.modes, GiantShow.colors, GiantShow.tails, {}, {}, {}, {}, GiantShow.layouts, GiantShow.densities
+    {"关闭 · 仅主花编排", "方圆 300 米", "方圆 500 米", "方圆 800 米", "方圆 1200 米", "方圆 1600 米"}, {}, {}, {"关闭", "自然", "浓郁"}, {"关闭（仅烟花声）", "开启（录像混入环境声）"}, {}, Density.names, {"跟随手机", "手指拖动"}, Quality.names, AudioTiming.names, Observation.names, Observation.heights(0), Observation.heights(1), Observation.heights(2), Observation.heights(3), Observation.heights(4), Observation.ranges(), GroundEffects.switching, GroundEffects.densityNames, GroundEffects.switching, GroundEffects.switching, HorizonMask.names, HorizonMask.offsets, Density.factors(), {"限于燃放半径","延伸到远处"}, GroundShow.modes, {}, GroundShow.ranges, GroundShow.sizes, GroundShow.patterns, {"直接燃放","跟随引信和首发烟花"}, {"不保留","保留"}, {"原有音效","真实声音 · 现场录音"}, {"纤细 · 0.8×","原版 · 1.0×","明显 · 1.5×","粗亮 · 2.0×","浓烈 · 2.6×"}, {"稀疏","较少","标准","密集","极密"}, {"短","标准","悠长","加长","特长"}, {"纤细","标准","明显","粗亮","浓烈"}, {"稀疏","较少","标准","密集","极密"}, {"0%","25%","50%","75%","100%"}, GiantShow.names, GiantShow.sizes, GiantShow.modes, GiantShow.colors, GiantShow.tails, {}, {}, {}, {}, GiantShow.layouts, GiantShow.densities, {"自动","自定义范围"}, {}, {}
   };
-  static int[] def = {0, 1, 1, 0, 1, 1, 2, 0, 0, 0, 0, 2, 2, 4, 0, 4, 0, 0, 0, 0, 0, Density.DEFAULT, ViewControl.PHONE, Quality.STANDARD, AudioTiming.SYNC, Observation.GROUND,0,1,2,0,1,2,1,1,1,1,HorizonMask.AUTO,3,Density.DEFAULT_FACTOR,1,0,-1,1,1,0,0,0,0,1,2,1,1,2,4,0,1,0,0,1,0,8,0,0,1,2};
+  static int[] def = {0, 1, 1, 0, 1, 1, 2, 0, 0, 0, 0, 2, 2, 4, 0, 4, 0, 0, 0, 0, 0, Density.DEFAULT, ViewControl.PHONE, Quality.STANDARD, AudioTiming.SYNC, Observation.GROUND,0,1,2,0,1,2,1,1,1,1,HorizonMask.AUTO,3,Density.DEFAULT_FACTOR,1,0,-1,1,1,0,0,0,0,1,2,1,1,2,4,0,1,0,0,1,0,8,0,0,1,2,0,ArtDistance.DEFAULT_MIN,ArtDistance.DEFAULT_MAX};
 
   static int[] load(Context c) {
     int[] a = def.clone();
     for (int i = 0; i < a.length; i++)
       a[i] = c.getSharedPreferences("show", 0).getInt("k" + i, a[i]);
     for (int i=1;i<a.length;i++) {
-      if(i==GiantShow.MASK||i==NewYear.MASK)continue;
+      if(i==GiantShow.MASK||i==NewYear.MASK||i==ArtDistance.MIN||i==ArtDistance.MAX)continue;
       if(i==GiantShow.GAP||i==GiantShow.RANGE){
         a[i]=Observation.value(a,i,def[i],i==GiantShow.GAP?117:114);continue;
       }
@@ -50,6 +50,7 @@ public class Options extends Activity {
     if(!c.getSharedPreferences("show",0).contains("k63")&&Integer.bitCount(GiantShow.pool(a))>1)
       a[GiantShow.LAYOUT]=0; // preserve a pre-upgrade rotating selection
     if (a[0] == Flowers.CUSTOM && Flowers.mask(a) == 0 && NewYear.selection(a)==0) a[0] = 0;
+    ArtDistance.normalize(a);
     return a;
   }
 
@@ -126,6 +127,45 @@ public class Options extends Activity {
   }
 
   FlowerPreview activePreview;
+  void artDistance(int[] a,Runnable refresh){
+    ArtPanel p=new ArtPanel(this,labels[ArtDistance.MODE],"取消");
+    p.note(SettingHelp.describe(ArtDistance.MODE,a));
+    int[] draft=a.clone();ArtDistance.normalize(draft);
+    TextView automatic=p.action("自动",false,()->{}),custom=p.action("自定义范围",false,()->{});
+    p.pair(automatic,custom);
+    TextView low=p.label("",16,ArtPanel.GOLD),high=p.label("",16,ArtPanel.GOLD);
+    SeekBar from=new SeekBar(this),to=new SeekBar(this);
+    for(SeekBar bar:new SeekBar[]{from,to}){bar.setMax((ArtDistance.HIGH-ArtDistance.LOW)/ArtDistance.STEP);bar.setMinimumHeight(dp(48));}
+    p.add(low);p.add(from);p.add(high);p.add(to);
+    from.setProgress((draft[ArtDistance.MIN]-ArtDistance.LOW)/ArtDistance.STEP);
+    to.setProgress((draft[ArtDistance.MAX]-ArtDistance.LOW)/ArtDistance.STEP);
+    Runnable paint=()->{
+      boolean on=ArtDistance.enabled(draft);
+      ArtPanel.style(this,automatic,!on);ArtPanel.style(this,custom,on);
+      from.setEnabled(on);to.setEnabled(on);
+      low.setText("最近距离 · "+draft[ArtDistance.MIN]+" 米");
+      high.setText("最远距离 · "+draft[ArtDistance.MAX]+" 米");
+      from.setContentDescription(low.getText());to.setContentDescription(high.getText());
+    };
+    automatic.setOnClickListener(v->{draft[ArtDistance.MODE]=0;paint.run();});
+    custom.setOnClickListener(v->{draft[ArtDistance.MODE]=1;paint.run();});
+    SeekBar.OnSeekBarChangeListener listener=new SeekBar.OnSeekBarChangeListener(){
+      public void onProgressChanged(SeekBar b,int progress,boolean user){
+        if(!user)return;
+        if(b==from&&progress>to.getProgress())to.setProgress(progress);
+        if(b==to&&progress<from.getProgress())from.setProgress(progress);
+        draft[ArtDistance.MIN]=ArtDistance.LOW+from.getProgress()*ArtDistance.STEP;
+        draft[ArtDistance.MAX]=ArtDistance.LOW+to.getProgress()*ArtDistance.STEP;paint.run();
+      }
+      public void onStartTrackingTouch(SeekBar b){}
+      public void onStopTrackingTouch(SeekBar b){}
+    };
+    from.setOnSeekBarChangeListener(listener);to.setOnSeekBarChangeListener(listener);
+    p.add(p.action("确定",true,()->{
+      for(int k=ArtDistance.MODE;k<ArtDistance.SIZE;k++)a[k]=draft[k];
+      saveAll(a);refresh.run();p.dismiss();
+    }));paint.run();p.show();
+  }
   void giantSlider(int[] a,int key,Runnable refresh){
     boolean gap=key==GiantShow.GAP;
     ArtPanel p=new ArtPanel(this,labels[key],"取消");
@@ -867,7 +907,7 @@ public class Options extends Activity {
       settingsPages[category].addView(t,p);
       rows[j] =
           () -> {
-            String value = j==GiantShow.MODE?GiantShow.modeName(a,a[j]):j==GiantShow.RANGE?GiantShow.distanceLabel(a):j==GiantShow.GAP?GiantShow.gap(a)+" 秒":j==GiantShow.KEY?GiantShow.label(a):j==GroundShow.MASK?GroundShow.label(GroundShow.mask(a)):j==Density.KEY?Density.label(a): j == 20 ? (Presets.active(a)==null?"自定义":Presets.active(a).name) : j == 0 ? Flowers.label(a[0]) : items(j, a)[a[j]];
+            String value = j==ArtDistance.MODE?ArtDistance.label(a):j==GiantShow.MODE?GiantShow.modeName(a,a[j]):j==GiantShow.RANGE?GiantShow.distanceLabel(a):j==GiantShow.GAP?GiantShow.gap(a)+" 秒":j==GiantShow.KEY?GiantShow.label(a):j==GroundShow.MASK?GroundShow.label(GroundShow.mask(a)):j==Density.KEY?Density.label(a): j == 20 ? (Presets.active(a)==null?"自定义":Presets.active(a).name) : j == 0 ? Flowers.label(a[0]) : items(j, a)[a[j]];
             if(j==14 && Show.adjusted(a)) value="自动 · "+Math.round(Math.toDegrees(Show.elevation(a)))+"°";
             if(j==Density.FAR_KEY && Density.extended(a)) value="延伸至 "+Density.farLimit(a)+" 米";
             boolean visible=SettingSections.visible(j,a);
@@ -891,6 +931,7 @@ public class Options extends Activity {
             t.setContentDescription(labels[j] + "，当前：" + value + "。" + help.getText());
           };
       rows[j].run();
+      if(j==ArtDistance.MODE){t.setOnClickListener(v->artDistance(a,refresh));continue;}
       if(j==GiantShow.KEY){t.setOnClickListener(v->giantPicker(a,refresh));continue;}
       if(j==GiantShow.RANGE||j==GiantShow.GAP){t.setOnClickListener(v->giantSlider(a,j,refresh));continue;}
       if(j>=GiantShow.SIZE){

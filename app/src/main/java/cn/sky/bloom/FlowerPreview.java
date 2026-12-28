@@ -119,10 +119,7 @@ final class FlowerPreview extends GLSurfaceView {
       glClear(GL_COLOR_BUFFER_BIT);glUseProgram(program);
       glUniform1f(locations.w,width*.5f);
       if(count>0){
-        Lens.attr(locations.a,show.points,0,3,32);
-        Lens.attr(locations.rgb,show.points,3,3,32);
-        Lens.attr(locations.delta,show.points,6,2,32);
-        glDrawArrays(GL_POINTS,0,count);
+        Lens.drawPointBuffer(locations,show.points,0,count);
       }
       Sound audio=audition;if(audio!=null)audio.commitFrame(time);
     }
