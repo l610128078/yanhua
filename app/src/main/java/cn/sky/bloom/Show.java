@@ -276,7 +276,7 @@ class Show {
       n = number(type, n);
       if(design!=null){
         n=previewDesign==design?design.rgb.length:ArtMix.pointCount(design,quality,distance,scale);
-        life=3.55f;
+        life=ArtHold.SHELL_LIFE;
         double facing=Math.hypot(x,y)<.01?bearing:Math.atan2(x,y);
         basis=upright(facing,Math.atan2(z,Math.hypot(x,y)));
       }
@@ -346,7 +346,7 @@ class Show {
           star[j + k] = speed * (basis[k * 3] * u + basis[k * 3 + 1] * v + basis[k * 3 + 2] * w);
         star[j + 3] =
             life * ((type >= 34 || split(type)) ? .78f + rand() * .35f : .56f + rand() * .65f);
-        if(design!=null)star[j+3]=life*(.87f+.16f*rand());
+        if(design!=null)star[j+3]=life*(.96f+.08f*rand());
         star[j + 4] = rand();
       }
     }
@@ -535,7 +535,7 @@ class Show {
           }
           continue;
         }
-        float bright = transmission * Realism.brightness(age,seed,t);
+        float bright = transmission * (design==null?Realism.brightness(age,seed,t):ArtHold.brightness(t,star[j+3],seed));
         float strobe = usesStrobe?(float) Math.sin(seed * 120 + t * (18 + seed * 24)):0;
         if (type == 4 && t > .52f && strobe < .34f) bright *= .055f;
         int color=sparkColor(i);
@@ -570,9 +570,8 @@ class Show {
         if(design!=null){
           drag=2.46f;
           history*=.24f;
-          bright*=.47f+.48f*Math.min(1,t*2);
         }
-        float fall=willow?4.1f+.7f*seed:3.92f;
+        float fall=design!=null?ArtHold.SHELL_FALL:willow?4.1f+.7f*seed:3.92f;
         float breeze=wind*(.68f+.24f*seed+.18f*star[j+2]/radius);
         if(willow)color=Realism.tailColor(color,Math.max(0,(age-.55f)*1.85f));
         for (int k = 0; k <= count; k++) {
