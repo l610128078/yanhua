@@ -124,6 +124,13 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     File[] files=UpdateFileProvider.directory(app).listFiles();
     require(files==null||files.length==0,stage+": unexpected APK or partial in cache");
   }
+  @Override public boolean onException(Object obj,Throwable failure){
+    android.util.Log.e("SkyBloom","Activity or main thread failure",failure);
+    return super.onException(obj,failure);
+  }
+  private void stage(String message){
+    Bundle progress=new Bundle();progress.putString("stream","\nInspect "+message+"\n");sendStatus(0,progress);
+  }
   private void pass(String message){checks++;Bundle status=new Bundle();status.putString("stream","\nPASS "+message+"\n");sendStatus(0,status);}
 
   private boolean clickText(AccessibilityNodeInfo n,String expected){
@@ -163,6 +170,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     return null;
   }
   private void trailSetting(Options o,String label,String option,int key,int value){
+    stage(label);
     runOnMainSync(()->{
       View card=findDescription(o.settingsPages[key>=GiantShow.KEY?SettingSections.GIANT:SettingSections.AIR],label+"，当前：");
       require(card!=null&&card.getVisibility()==View.VISIBLE,"Missing actual setting "+label);
@@ -376,9 +384,9 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     ArtCollection saved=ArtEditor.collection(p);
     require(saved.entries.get(0).seconds==8&&saved.entries.get(2).main&&saved.entries.get(1).main,
         "Duration or persistent main roles do not survive reopening");
-    trailSettings(reopened);
-    giantSettings(reopened);
-    history(reopened);
+    stage("trailSettings"); trailSettings(reopened);
+    stage("giantSettings"); giantSettings(reopened);
+    stage("history"); history(reopened);
     runOnMainSync(reopened::finish);
     require(p.contains(ArtEditor.CATALOG),"New storage was not persisted");
   }
@@ -474,8 +482,8 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
       pass("recording-state suppression and idle retry without automatic download");
       finishMain(rec);
       require(checks==7,"Expected seven independent checks");
-      artLibrary();
-      ForegroundInstrumented.run();
+      stage("artLibrary"); artLibrary();
+      stage("ForegroundInstrumented.run"); ForegroundInstrumented.run();
       report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_PASS "+checks+"/7\nSKYBLOOM_ART_LIBRARY_INSTRUMENTED_PASS legacy migration, append text/image, per-entry duration, unique main roles, coexistence, disable/pause/enable and reopen\nSKYBLOOM_FOREGROUND_INSTRUMENTED_PASS synthetic camera, actual GLES screen and second EGL output, day/night, holes, OFF and framing invalidation\nSKYBLOOM_HISTORY_GRID_INSTRUMENTED_PASS offline current/previous logs, grid tap/long press/settings, manual crop preview\nSKYBLOOM_ART_GRID_ALIGNMENT_PASS two widths, 1.5x text, main/pause/unselected, title/status/buttons\nSKYBLOOM_ASCENT_GLES_PASS distant precursor drawn on screen and second EGL target\nSKYBLOOM_TRAIL_SETTINGS_PASS five independently selectable/persisted controls\nSKYBLOOM_GIANT_SETTINGS_PASS long press preview, choose single mode, scale, return ordinary settings\nSKYBLOOM_GIANT_GLES_PASS single giant bloom in screen and second EGL target\n");
       finish(Activity.RESULT_OK,report);
     }catch(Throwable error){
