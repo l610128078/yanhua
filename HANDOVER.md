@@ -1,5 +1,12 @@
 # 天幕烟花 Android 开发交接
 
+## 当前独立 FPV 测试维护版 v1.14.17-beta.2（2026-12-28）
+
+- [独立 prerelease](https://github.com/l610128078/yanhua/releases/tag/v1.14.17-beta.2) code50、APK 5462037 bytes，SHA256 `d98f5d9ec16994d2adf9f15582e1595eead7e610742f3ab04907ce8df5c13be0`、原证书 `45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211`。正式 Latest 仍 v1.14.16 code49；本次主分支只切换签名 beta 清单与文档，不合 FPV 源码或 APK。
+- #104 精确修订 `4ca76a93679e6fd64bff716ed3ed43bba9aa31dc`，Android 52319920669/52319933023，AOSP 52319921173/52319932895 全绿，实际 ContentResolver、camera workers quiescence、vertex-array state、既有 FPV/启动检查通过。此前失败候选不发布。真实应用内下载到系统安装器覆盖升级另列独立 QA，不把 resolver 测试冒充完整安装成功。
+- 原签名 APK 与 282 个 Git blob 独立匹配，资产候选 39ea426ed734239ec980b3f20081925e46aeddf9 构建 52322555887 通过，实际 [Publish 52323034098](https://github.com/l610128078/yanhua/actions/runs/52323034098) 成功，tag `dc95aaa72276fb0d27f940641ee05c202f6b4f0a`，四线实际下载 SHA 和大小正确。签名 beta 清单 blob `22af8d73fc912fb326634931f5e1d21383651f3d`。
+- [FPV 协作](https://github.com/l610128078/yanhua/tree/coord/fpv-live) 和 [正式版协作](https://github.com/l610128078/yanhua/tree/coord/stable-live) 两条任务表分开；#93 总建议入口。正式版后续自定义距离/独立方位 #110 待全量验收；beta 版本码始终全局递增。P0 #109 独立组合与实际虚拟场景接线未全部完成，故不可宣称正式完整版。
+
 ## 当前正式维护版 v1.14.16（2026-12-28）
 
 - [正式 Release v1.14.16](https://github.com/l610128078/yanhua/releases/tag/v1.14.16) code49、APK 5453845 bytes SHA256 `b06b79f5ae36a9d1b128e09d9468e82c41acfc518e6acc30b83ea00bc3ee363c`，原证书 `45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211`。
