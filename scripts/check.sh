@@ -68,3 +68,4 @@ java -cp out/check cn.sky.bloom.CinematicBloomCheck
 java -cp out/check cn.sky.bloom.CinematicGiantCheck
 java -cp out/check cn.sky.bloom.CinematicBudgetCheck
 java -cp out/check cn.sky.bloom.CinematicStyleCheck
+java -cp out/check cn.sky.bloom.OfflineMixCheck

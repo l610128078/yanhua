@@ -9,7 +9,7 @@ class Mix {
   static final int RATE = 44100;
   static final int[] SOURCE_IDS={0,1,2,3,4,5,6,7,8,9,10,11,12,18,19,20,21};
   static final int ATTACK=22;
-  final short[][] samples = new short[ATTACK*2][];
+  final short[][] samples;
 
   static final int SOURCE=47;
   static boolean field(int[] o){return o.length>SOURCE&&o[SOURCE]==1;}
@@ -19,7 +19,7 @@ class Mix {
     float speed, left, right;
   }
 
-  final ArrayList<Hit> events = new ArrayList<>();
+  final ArrayList<Hit> events;
   final float[] stereo = new float[2048];
   int first;
 
@@ -148,6 +148,92 @@ class Mix {
     while (i > 0 && events.get(i - 1).start > h.start) i--;
     events.add(i, h);
     first = Math.min(first, i);
+  }
+
+  Mix(){samples=new short[ATTACK*2][];events=new ArrayList<>();}
+  private Mix(short[][] samples,ArrayList<Hit> hits,boolean field){this.samples=samples;this.events=hits;this.recorded=field;}
+
+  // Only used after stop, when the captured timeline and clip samples no longer change.
+  // Divide time (not voices): each sample sees the very same ordered float additions.
+  static final class ExportMix implements AutoCloseable {
+    static final int WINDOW=16384; // sample frames buffered at most; 64 KiB interleaved stereo.
+    private final Mix even, odd;
+    private final java.util.concurrent.ExecutorService helper;
+    private final short[] output, evenTmp, oddTmp;
+    private final int start,end; // read positions are relative to the exported start.
+    private int pairStart=-1, pairLength, next;
+
+    static ExportMix create(Mix src,int start,int end,int cpus){
+      // Preserve the old direct render path, with no work buffers or worker for these exports.
+      if(cpus<2||src.recorded||end<WINDOW)return null;
+      synchronized(src){
+        if(src.events.size()<16||!dense(src,start,end))return null;
+        return new ExportMix(src,start,end);
+      }
+    }
+    private ExportMix(Mix src,int start,int end){
+      this.start=start;this.end=end;
+      // The finished recording owns this frozen-order list. No new events are accepted after stop.
+      // Share it directly: auxiliary storage does not scale with the timeline or number of voices.
+      even=new Mix(src.samples,src.events,false);
+      odd=new Mix(src.samples,src.events,false);
+      output=new short[2*WINDOW];evenTmp=new short[2048];oddTmp=new short[2048];
+      helper=java.util.concurrent.Executors.newSingleThreadExecutor(new java.util.concurrent.ThreadFactory(){
+        public Thread newThread(Runnable r){Thread t=new Thread(r,"SkyBloomMixExport");t.setDaemon(true);t.setPriority(Thread.NORM_PRIORITY-1);return t;}
+      });
+    }
+
+    private static boolean dense(Mix m,int start,int frames){
+      long stop=(long) start+frames, threshold=12L*frames, work=0;
+      for(Hit h:m.events){
+        if(h.start>=stop)break;
+        work+=Math.max(0L,Math.min(stop,(long)h.end)-Math.max((long)start,h.start));
+        if(work>=threshold)return true;
+      }
+      return false;
+    }
+
+    private void fill(Mix mix,short[] tmp,int pos,int count,int lane){
+      for(int i=lane*1024;i<count;i+=2048){
+        if(lane!=0&&Thread.currentThread().isInterrupted())throw new java.util.concurrent.CancellationException("Mix cancelled");
+        int n=Math.min(1024,count-i);
+        mix.render(start+pos+i,n,tmp);
+        System.arraycopy(tmp,0,output,2*i,n*2);
+      }
+    }
+    private void prepare(final int pos)throws IOException{
+      final int length=Math.min(end-pos,WINDOW);
+      java.util.concurrent.Future<?> future=null;
+      if(length>1024)future=helper.submit(new Runnable(){
+        public void run(){fill(odd,oddTmp,pos,length,1);}
+      });
+      try{
+        fill(even,evenTmp,pos,length,0);
+        if(future!=null)future.get();
+      }catch(InterruptedException e){
+        if(future!=null)future.cancel(true);Thread.currentThread().interrupt();throw new IOException("Mix interrupted",e);
+      }catch(java.util.concurrent.ExecutionException e){
+        throw new IOException("Mix failed",e.getCause());
+      }
+      pairStart=pos;pairLength=length;
+    }
+    void read(int pos,int n,short[] dst)throws IOException{
+      if(pos!=next||n<0||n>1024||pos>end-n)throw new IllegalArgumentException("non-contiguous export");
+      if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Mix interrupted");
+      int consumed=0;
+      while(consumed<n){
+        int at=pos+consumed;
+        if(at<pairStart||at>=pairStart+pairLength)prepare(at);
+        int k=Math.min(n-consumed,pairStart+pairLength-at);
+        System.arraycopy(output,2*(at-pairStart),dst,2*consumed,2*k);consumed+=k;
+      }
+      next+=n;
+    }
+    public void close(){
+      helper.shutdownNow();
+      try{helper.awaitTermination(300,java.util.concurrent.TimeUnit.MILLISECONDS);}
+      catch(InterruptedException e){Thread.currentThread().interrupt();}
+    }
   }
 
   static float tailGain(int id,int remaining){
