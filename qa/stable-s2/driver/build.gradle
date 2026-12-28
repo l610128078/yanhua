@@ -1,0 +1,6 @@
+plugins { id 'com.android.application' version '8.7.3' }
+android {
+  namespace 'qa.sky.s2'
+  compileSdk 35
+  defaultConfig { applicationId 'qa.sky.s2'; minSdk 29; targetSdk 35; versionCode 1; versionName 'qa' }
+}

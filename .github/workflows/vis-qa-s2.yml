@@ -26,7 +26,9 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v5
       - name: Build unchanged debug application
-        run: ./gradlew --no-daemon :app:assembleDebug
+        run: |
+          ./gradlew --no-daemon :app:assembleDebug
+          ./gradlew --no-daemon -p qa/stable-s2/driver assembleDebug
       - name: Exercise public UI and actual gallery MP4s on disposable virtual camera
         shell: bash
         run: |
@@ -73,7 +75,9 @@ jobs:
           adb shell 'iptables -w 30 -C OUTPUT ! -o lo -j DROP'
           adb shell 'ip6tables -w 30 -C OUTPUT ! -o lo -j DROP'
           adb install -g app/build/outputs/apk/debug/app-debug.apk
+          adb install -t qa/stable-s2/driver/build/outputs/apk/debug/*.apk
           adb shell pm grant cn.sky.bloom android.permission.CAMERA
+          adb shell pm list instrumentation | grep -F qa.sky.s2.StableS2Driver
           if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
             sudo apt-get -qq update
             sudo apt-get -qq install ffmpeg

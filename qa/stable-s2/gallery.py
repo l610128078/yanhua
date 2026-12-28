@@ -23,23 +23,36 @@ def seed(quality,land):
                             "k0":2,"k2":0,"k8":1,"k36":1}),
                        ("updates",{"checkOnLaunch":False,"includeBetaUpdates":False})]:
         shell("run-as "+APP+" sh -c 'cat > shared_prefs/"+name+".xml'",data=prefs(flags))
-    shell("am start -W -n cn.sky.bloom/.Main")
-def tap(xy): shell("input tap %d %d"%xy)
-def control(label,folder,limit=65):
-    until=time.monotonic()+limit;last=""
-    while time.monotonic()<until:
+class EntryBlocked(Exception): pass
+def collect(folder,label):
+    # Device and input are entirely synthetic. Preserve view and driver diagnostics before/alongside OS state.
+    for name in ("screen.png","tree.txt","windows.txt","failure.txt"):
         try:
-            shell("uiautomator dump --compressed /sdcard/s2-current.xml",timeout=14)
-            last=shell("cat /sdcard/s2-current.xml").decode();tree=ET.fromstring(last)
-            for n in tree.iter("node"):
-                if n.get("text")==label and n.get("package")==APP and n.get("enabled")=="true":
-                    (x,y,X,Y)=map(int,re.findall(r"\d+",n.attrib["bounds"]))
-                    (folder/("control-"+str(abs(sum(map(ord,label))))+".xml")).write_text(last)
-                    return ((x+X)//2,(y+Y)//2)
-        except (sp.SubprocessError, ET.ParseError, OSError, ValueError): pass
-        time.sleep(.4)
-    (folder/"last-ui.xml").write_text(last)
-    raise RuntimeError("No enabled real UI control: "+label)
+            raw=adb("exec-out","run-as",APP,"cat","cache/s2-"+label+"/"+name,timeout=12)
+            if raw and (name!="screen.png" or raw.startswith(b"\x89PNG\r\n\x1a\n")): (folder/("driver-"+name)).write_bytes(raw)
+        except sp.SubprocessError as ex: (folder/(name+"-err.txt")).write_text(repr(ex))
+    if not (folder/"driver-screen.png").is_file():
+        try:
+            png=adb("exec-out","screencap","-p",timeout=15)
+            if png.startswith(b"\x89PNG\r\n\x1a\n"): (folder/"shell-after-failure.png").write_bytes(png)
+        except sp.SubprocessError: pass
+    for name,line in (("window","dumpsys window windows"),("activity","dumpsys activity activities"),
+                      ("camera","dumpsys media.camera"),("app","dumpsys package cn.sky.bloom")):
+        try: (folder/(name+".txt")).write_bytes(shell(line,timeout=20)[:250000])
+        except sp.SubprocessError as ex: (folder/(name+"-err.txt")).write_text(repr(ex))
+def actual_ui(label,folder):
+    args=["adb","shell","-T","am","instrument","-w","-r","-e","label",label,"qa.sky.s2/qa.sky.s2.StableS2Driver"]
+    try:
+        p=sp.run(args,stdout=sp.PIPE,stderr=sp.PIPE,timeout=270)
+        stdout,stderr=p.stdout,p.stderr
+    except sp.TimeoutExpired as ex: stdout,stderr=ex.stdout or b"",ex.stderr or b""
+    (folder/"driver-output.txt").write_bytes(stdout); (folder/"command-stderr.txt").write_bytes(stderr)
+    msg=stdout.decode(errors="replace")
+    print(msg[-2400:],flush=True)
+    if "S2_REAL_UI_GALLERY_OK "+label+" row=" not in msg or "INSTRUMENTATION_CODE: -1" not in msg:
+        collect(folder,label)
+        if "S2_STAGE real tap 点火 " not in msg: raise EntryBlocked("observer did not establish a real enabled shutter tap; stop matrix")
+        raise RuntimeError("actual UI gallery save incomplete; see exact driver output and diagnostics")
 def saved():
     s=shell("content query --uri content://media/external/video/media --projection _id:_display_name:is_pending:relative_path").decode()
     out={}
@@ -80,9 +93,7 @@ def one(quality,land):
     label=("low","standard","high")[quality]+"-"+("landscape" if land else "portrait")
     f=OUT/label; f.mkdir(exist_ok=True)
     seed(quality,land); before=saved()
-    tap(control("点火",f)); time.sleep(12)
-    # Use the actual stop and save UI, not Session internals or a synthetic movie writer.
-    tap(control("结束",f,35)); tap(control("保存到相册",f))
+    actual_ui(label,f)
     until=time.monotonic()+75
     while time.monotonic()<until:
         delta=saved().keys()-before.keys()
@@ -102,11 +113,15 @@ def one(quality,land):
     return report
 if shell("getprop ro.kernel.qemu").strip()!=b"1": raise RuntimeError("test allowed only on a disposable AVD")
 rows=[]; failures=[]
+stop=False
 for quality in (0,1,2):
     for land in (False,True):
         try: rows.append(one(quality,land))
         except Exception as e:
             failures.append([quality,land,repr(e)]); print("S2_UNVERIFIED",failures[-1],flush=True)
+            if isinstance(e,EntryBlocked):
+                stop=True;break
+    if stop: break
 summary={"device":"AOSP Android 30 emulator, synthetic camera; NOT PHYSICAL","cases":rows,"failures":failures,
          "limits":"Decoded gallery/media integrity smoke; measured cadence is not a physical FPS, semantic A/V sync or thermal acceptance."}
 (OUT/"summary.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2))
