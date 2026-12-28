@@ -555,7 +555,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     try{
       app=getTargetContext().getApplicationContext();
       require("cn.sky.bloom".equals(app.getPackageName()),"Expected normal application id, not review APK");
-      require(Updates.installed(app).getLongVersionCode()==49,"Expected candidate version 49");
+      require(Updates.installed(app).getLongVersionCode()==51&&"1.14.18".equals(Updates.installed(app).versionName),"Expected stable candidate 1.14.18 / code 51");
       stage("updateFileProvider"); updateFileProvider();
       // Isolate the update flow from the separate first-run show. This is
       // an existing local preference in a disposable emulator install.
