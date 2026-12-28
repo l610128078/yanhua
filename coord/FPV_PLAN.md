@@ -75,3 +75,7 @@ INPUT/EFFECT/PERF/ART 的独立逻辑可在 BASE 后提前准备但 P1 实际接
 ## 长久建议与常规任务隔离
 
 用户 2026-12-28 23:33 指定非常规/架构级/未批准探索建议归入 [长久建议](https://github.com/l610128078/yanhua/blob/coord/stable-live/LONG_TERM_SUGGESTIONS.md)。除非用户对具体建议明确点名执行，否则保持 HOLD，即便依赖满足、任务为空、收到普通继续指令也不能自动认领、开发、测试或发布。常规已批准任务保持原开发与独立验收流程，不倒退、不抢占。
+
+## 已批准的独立常规计划 · FPV 双视角烟花海
+
+用户 2026-12-28 23:52 审核批准 [FPV 双视角烟花海独立任务计划](FPV_DUAL_VIEW_PLAN.md)。这是常规 P2 扩展组，非长久建议；按实时账本在 P1-INTEGRATE DONE 后自动解锁6个独占模块，独立审核、组合注册、共享接线和独立QA顺序不变。既有 P2 ADV/EDITOR 等 HOLD 不解锁。RELEASE-GATE 最终仍须用户授权且包括 DEVICE-QA、FPV-DUAL-QA。

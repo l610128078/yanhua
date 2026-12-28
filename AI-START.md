@@ -28,3 +28,5 @@
 ## 长久建议与常规任务隔离
 
 用户 2026-12-28 23:33 指定非常规/架构级/未批准探索建议归入 [长久建议](https://github.com/l610128078/yanhua/blob/coord/stable-live/LONG_TERM_SUGGESTIONS.md)。除非用户对具体建议明确点名执行，否则保持 HOLD，即便依赖满足、任务为空、收到普通继续指令也不能自动认领、开发、测试或发布。常规已批准任务保持原开发与独立验收流程，不倒退、不抢占。
+
+获用户批准的独立常规扩展见 [FPV 双视角烟花海计划](coord/FPV_DUAL_VIEW_PLAN.md)；六个实现模块按 P1-INTEGRATE DONE 后解锁，其他 P2 长久建议仍 HOLD。
