@@ -5,6 +5,8 @@ on:
     paths:
       - 'app/src/main/java/cn/sky/bloom/Main.java'
       - 'app/src/main/java/cn/sky/bloom/Updates.java'
+      - 'app/src/main/java/cn/sky/bloom/Release.java'
+      - 'app/src/main/java/cn/sky/bloom/UpdateFileProvider.java'
       - 'app/src/main/java/cn/sky/bloom/LaunchNotice.java'
       - 'app/src/main/java/cn/sky/bloom/UpdateStrip.java'
       - 'app/src/main/java/cn/sky/bloom/Art*.java'
@@ -26,6 +28,8 @@ on:
     paths:
       - 'app/src/main/java/cn/sky/bloom/Main.java'
       - 'app/src/main/java/cn/sky/bloom/Updates.java'
+      - 'app/src/main/java/cn/sky/bloom/Release.java'
+      - 'app/src/main/java/cn/sky/bloom/UpdateFileProvider.java'
       - 'app/src/main/java/cn/sky/bloom/LaunchNotice.java'
       - 'app/src/main/java/cn/sky/bloom/UpdateStrip.java'
       - 'app/src/main/java/cn/sky/bloom/Art*.java'
@@ -82,7 +86,7 @@ jobs:
           echo no | "$avdmanager" create avd --force -n skybloom-startup -k 'system-images;android-30;default;x86_64' --device pixel_4 --path "$ANDROID_AVD_HOME/skybloom-startup.avd"
           emulator -avd skybloom-startup -no-window -noaudio -no-boot-anim -gpu swiftshader_indirect -memory 4096 -cores 2 -no-snapshot > out/startup-ci/emulator.log 2>&1 &
           pid=$!
-          trap 'timeout 10 adb logcat -d -s AndroidRuntime SkyBloom > out/startup-ci/logcat.txt || true; timeout 10 adb emu kill || true; kill "$pid" || true; tail -70 out/startup-ci/emulator.log || true' EXIT
+          trap 'timeout 10 adb logcat -d -s AndroidRuntime SkyBloom > out/startup-ci/logcat.txt || true; timeout 10 adb logcat -b crash -d > out/startup-ci/crash.log || true; timeout 10 adb emu kill || true; kill "$pid" || true; tail -70 out/startup-ci/emulator.log || true' EXIT
           export PID="$pid"
           timeout 300s bash -c 'until [ "$(adb get-state 2>/dev/null || true)" = device ]; do kill -0 "$PID" || exit 1; sleep 2; done; until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do kill -0 "$PID" || exit 1; sleep 2; done'
           adb shell input keyevent 82
@@ -112,6 +116,7 @@ jobs:
           timeout 240s adb shell am instrument -w -r cn.sky.bloom.test/cn.sky.bloom.StartupNoticeInstrumentation | tee out/startup-ci/result.txt
           grep -F 'SKYBLOOM_STARTUP_INSTRUMENTED_PASS 7/7' out/startup-ci/result.txt
           grep -F 'SKYBLOOM_BETA_CHANNEL_INSTRUMENTED_PASS' out/startup-ci/result.txt
+          grep -F 'SKYBLOOM_UPDATE_PROVIDER_INSTRUMENTED_PASS' out/startup-ci/result.txt
           grep -F 'SKYBLOOM_FPV_INSTRUMENTED_PASS' out/startup-ci/result.txt
           grep -F 'SKYBLOOM_ART_LIBRARY_INSTRUMENTED_PASS' out/startup-ci/result.txt
           grep -F 'SKYBLOOM_FOREGROUND_INSTRUMENTED_PASS' out/startup-ci/result.txt
@@ -121,6 +126,8 @@ jobs:
           grep -F 'SKYBLOOM_TRAIL_SETTINGS_PASS' out/startup-ci/result.txt
           grep -F 'SKYBLOOM_GIANT_SETTINGS_PASS' out/startup-ci/result.txt
           grep -F 'SKYBLOOM_GIANT_GLES_PASS' out/startup-ci/result.txt
+          grep -F 'SKYBLOOM_CAMERA_WORKERS_QUIESCENT_PASS' out/startup-ci/result.txt
+          grep -F 'SKYBLOOM_VERTEX_ARRAY_STATE_PASS' out/startup-ci/result.txt
           ! grep -F 'SKYBLOOM_STARTUP_INSTRUMENTED_FAIL' out/startup-ci/result.txt
           grep -F 'INSTRUMENTATION_CODE: -1' out/startup-ci/result.txt
           # Separate process/timeout: the original lifecycle suite remains unchanged.

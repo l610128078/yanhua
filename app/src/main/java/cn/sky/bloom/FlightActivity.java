@@ -213,10 +213,7 @@ public final class FlightActivity extends Activity {
       glUseProgram(program);
       glUniform1f(locations.w,width*.5f);
       if(count>0){
-        Lens.attr(locations.a,show.points,0,3,32);
-        Lens.attr(locations.rgb,show.points,3,3,32);
-        Lens.attr(locations.delta,show.points,6,2,32);
-        glDrawArrays(GL_POINTS,0,count);
+        Lens.drawPointBuffer(locations,show.points,0,count);
       }
       if(show.sound!=null)show.sound.commitFrame(flight.time-show.audioOffset);
       renderedFrames++;if(count>0)particleFrames++;

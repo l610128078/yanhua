@@ -51,7 +51,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
       KeyPairGenerator generator=KeyPairGenerator.getInstance("RSA");
       generator.initialize(2048);key=generator.generateKeyPair();
       String sha=Release.digest("fixture only, no APK".getBytes(StandardCharsets.UTF_8));
-      String properties="versionCode=49\nversionName="+(beta?"1.14.99-beta.1":"1.14.99")+"\nnotes=仅限隔离验收\nsha256="+sha+"\n";
+      String properties="versionCode=99\nversionName="+(beta?"1.14.99-beta.1":"1.14.99")+"\nnotes=仅限隔离验收\nsha256="+sha+"\n";
       Release unsigned=new Release(properties);
       Signature signer=Signature.getInstance("SHA256withRSA");
       signer.initSign(key.getPrivate());signer.update(unsigned.signingBytes());
@@ -124,10 +124,29 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     await(()->focused(m),20000,"Main did not gain focus");
     return m;
   }
+  // Main destruction only schedules Session.shutdown on SkyCamera. Wait for
+  // the actual worker(s) to terminate, not just the Activity/idle UI queue,
+  // before starting another independent EGL fixture. Includes workers from
+  // earlier Activity recreations; a leaked worker is a test failure.
+  private void awaitCameraWorkers(){
+    final long deadline=SystemClock.uptimeMillis()+15000;
+    for(;;){
+      Thread active=null;
+      for(Thread worker:Thread.getAllStackTraces().keySet())
+        if("SkyCamera".equals(worker.getName())&&worker.isAlive()){active=worker;break;}
+      if(active==null)return;
+      long remaining=deadline-SystemClock.uptimeMillis();
+      if(remaining<=0)throw new AssertionError("SkyCamera worker did not terminate: "+active.getState());
+      try{active.join(remaining);}
+      catch(InterruptedException e){Thread.currentThread().interrupt();throw new AssertionError("Interrupted waiting for SkyCamera worker",e);}
+    }
+  }
   private void finishMain(Main m){
     runOnMainSync(m::finish);
     await(()->ui(m::isDestroyed),20000,"Main was not destroyed");
     waitForIdleSync();
+    stage("await-camera-workers");
+    awaitCameraWorkers();
   }
   private void noDownload(Probe p,String stage){
     require(!Updates.downloading.get(),stage+": downloader started unexpectedly");
@@ -258,7 +277,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     await(()->windowText("当前安装版本 v"+Updates.installed(app).versionName)&&windowText("测试版"),8000,"Current actual version notes absent");
     click("‹ 返回");
     scrollAboutTo(o,"历史版本更新日志");click("历史版本更新日志");
-    String prior=Updates.installed(app).getLongVersionCode()==47?"v1.14.13":"v1.14.14";
+    String prior="v1.14.15-beta.1 测试版";
     await(()->windowText(prior),8000,"Prior version is not first visible");
     actionOnDescription(prior+"，展开更新内容",AccessibilityNodeInfo.ACTION_CLICK);
     await(()->windowText("三羊开泰"),8000,"Previous release must expand");
@@ -270,7 +289,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     try(java.io.InputStreamReader reader=new java.io.InputStreamReader(app.getAssets().open(ReleaseHistory.ASSET),StandardCharsets.UTF_8)){
       java.util.List<ReleaseHistory.Entry> records=ReleaseHistory.read(reader);
       long current=Updates.installed(app).getLongVersionCode();
-      require(ReleaseHistory.current(records,current)!=null&&ReleaseHistory.previous(records,current).get(0).code==current-1&&records.get(records.size()-1).code==1,"Packaged full history through 1.0");
+      require(ReleaseHistory.current(records,current)!=null&&ReleaseHistory.previous(records,current).get(0).code==48&&records.get(records.size()-1).code==1,"Packaged full history through 1.0");
     }
   }
   private boolean enterText(AccessibilityNodeInfo n,String value){
@@ -431,6 +450,8 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     stage("giantSettings"); giantSettings(reopened);
     stage("history"); history(reopened);
     runOnMainSync(reopened::finish);
+    await(()->ui(reopened::isDestroyed),15000,"Reopened Options did not close");
+    waitForIdleSync();
     require(p.contains(ArtEditor.CATALOG),"New storage was not persisted");
   }
 
@@ -462,6 +483,79 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     require(app.getSharedPreferences("updates",0).edit().putBoolean(LaunchNotice.KEY,true).commit(),"Restore startup preference");
   }
 
+
+  private void rejectedProviderRead(android.content.ContentResolver resolver,android.net.Uri uri,String mode)throws Exception{
+    try(android.os.ParcelFileDescriptor file=resolver.openFileDescriptor(uri,mode)){
+      throw new AssertionError("Installer provider accepted forbidden path/mode: "+uri+" "+mode);
+    }catch(java.io.FileNotFoundException expected){ }
+  }
+  private void rejectedProviderPath(android.content.ContentResolver resolver,android.net.Uri uri)throws Exception{
+    try(android.database.Cursor cursor=resolver.query(uri,null,null,null,null)){
+      require(cursor==null,"Installer provider returned a forbidden file: "+uri);
+    }
+    rejectedProviderRead(resolver,uri,"r");
+  }
+  private void updateFileProvider()throws Exception{
+    // Actual target-app ContentResolver/ContentProvider IPC contract. These are
+    // synthetically created payloads, not installable APKs or real user downloads.
+    File dir=UpdateFileProvider.directory(app);
+    boolean madeDirectory=!dir.exists();
+    java.util.List<File> owned=new java.util.ArrayList<>();
+    byte[] payload="synthetic provider fixture, no APK content".getBytes(StandardCharsets.UTF_8);
+    String[] allowed={"SkyBloom-654321.987654.1.apk","SkyBloom-654321.987654.1-beta.7.apk"};
+    String[] forbidden={"SkyBloom-654321.987654-beta.0.apk","SkyBloom-654321.987654-beta.01.apk",
+        "SkyBloom-654321.987654-beta.1234567.apk","SkyBloom-654321.987654-beta.apk",
+        "SkyBloom-654321.987654-beta.7-extra.apk","partial-SkyBloom-654321.987654.1-beta.7.apk",
+        "SkyBloom-654321.987654.1-beta.7.apk.part","SkyBloom-654321.apk"};
+    android.content.ContentResolver resolver=app.getContentResolver();
+    try{
+      require(!madeDirectory||dir.mkdir(),"Cannot create synthetic update fixture directory");
+      require(dir.isDirectory(),"Update fixture directory unavailable");
+      // Forbidden filenames exist too: a missing-file check cannot mask a weak filename gate.
+      for(String[] names:new String[][]{allowed,forbidden})for(String name:names){
+        File file=new File(dir,name);
+        require(file.createNewFile(),"Refuse to overwrite a pre-existing fixture/download");
+        owned.add(file);
+        try(java.io.FileOutputStream stream=new java.io.FileOutputStream(file)){stream.write(payload);}
+      }
+      for(String name:allowed){
+        android.net.Uri uri=UpdateFileProvider.uri(new File(dir,name));
+        require(UpdateFileProvider.MIME.equals(resolver.getType(uri)),"Incorrect installer MIME");
+        try(android.database.Cursor cursor=resolver.query(uri,null,null,null,null)){
+          require(cursor!=null&&cursor.getCount()==1&&cursor.moveToFirst(),"Valid installer file not queryable");
+          require(name.equals(cursor.getString(cursor.getColumnIndexOrThrow(android.provider.OpenableColumns.DISPLAY_NAME))),
+              "Installer display name mismatch");
+          require(cursor.getLong(cursor.getColumnIndexOrThrow(android.provider.OpenableColumns.SIZE))==payload.length,
+              "Installer size mismatch");
+        }
+        try(android.os.ParcelFileDescriptor file=resolver.openFileDescriptor(uri,"r")){
+          require(file!=null&&file.getStatSize()==payload.length,"Installer cannot open valid stable/beta file descriptor");
+        }
+        try(java.io.InputStream stream=resolver.openInputStream(uri)){
+          require(stream!=null,"Installer cannot read valid stable/beta file");
+          for(byte value:payload)require(stream.read()==(value&255),"Installer payload byte mismatch");
+          require(stream.read()==-1,"Unexpected trailing installer payload");
+        }
+        for(String mode:new String[]{"w","rw","rwt","wa"})rejectedProviderRead(resolver,uri,mode);
+        require(new File(dir,name).length()==payload.length,"Read-only provider modified fixture");
+      }
+      for(String name:forbidden)rejectedProviderPath(resolver,UpdateFileProvider.uri(new File(dir,name)));
+      String base="content://"+UpdateFileProvider.AUTHORITY+"/", good=allowed[1];
+      // These traversal spellings refer to an existing synthetic file if the path were naively resolved.
+      for(String path:new String[]{"../verified-updates/"+good,"%2e%2e%2fverified-updates%2f"+good,
+          "%2F"+good,"sub/"+good,good+"/nested",good+"?unexpected=1",good+"#unexpected"})
+        rejectedProviderPath(resolver,android.net.Uri.parse(base+path));
+    }finally{
+      boolean clean=true;
+      for(File file:owned)if(file.exists()&&!file.delete())clean=false;
+      if(madeDirectory&&dir.exists()){
+        File[] remaining=dir.listFiles();
+        if(remaining==null||remaining.length!=0||!dir.delete())clean=false;
+      }
+      require(clean,"Synthetic update fixture cleanup failed");
+    }
+  }
+
   private void recorderSynthetic(){
     Bundle report=new Bundle();
     try{
@@ -481,7 +575,8 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     try{
       app=getTargetContext().getApplicationContext();
       require("cn.sky.bloom".equals(app.getPackageName()),"Expected normal application id, not review APK");
-      require(Updates.installed(app).getLongVersionCode()==48,"Expected beta candidate version 48");
+      require(Updates.installed(app).getLongVersionCode()==50,"Expected beta candidate version 50");
+      stage("updateFileProvider"); updateFileProvider();
       // Isolate the update flow from the separate first-run show. This is
       // an existing local preference in a disposable emulator install.
       require(app.getSharedPreferences("show",0).edit().putBoolean(Opening.SEEN,true)
@@ -588,9 +683,11 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
       noDownload(lateBeta,"beta disabled during request");
       finishMain(betaMain);
       stage("artLibrary"); artLibrary();
-      stage("ForegroundInstrumented.run"); ForegroundInstrumented.run();
+      stage("await-camera-workers before independent EGL fixture");
+      awaitCameraWorkers();
+      stage("ForegroundInstrumented.run"); ForegroundInstrumented.run(this::stage);
       stage("virtualFlight"); virtualFlight();
-      report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_PASS "+checks+"/7\nSKYBLOOM_FPV_INSTRUMENTED_PASS actual entry, GLES particle frames, preset selection, manual takeover and return\nSKYBLOOM_BETA_CHANNEL_INSTRUMENTED_PASS default off, switch persistence, discarded signed beta after opt-out\nSKYBLOOM_ART_LIBRARY_INSTRUMENTED_PASS legacy migration, append text/image, per-entry duration, unique main roles, coexistence, disable/pause/enable and reopen\nSKYBLOOM_FOREGROUND_INSTRUMENTED_PASS synthetic camera, actual GLES screen and second EGL output, day/night, holes, OFF and framing invalidation\nSKYBLOOM_HISTORY_GRID_INSTRUMENTED_PASS offline current/previous logs, grid tap/long press/settings, manual crop preview\nSKYBLOOM_ART_GRID_ALIGNMENT_PASS two widths, 1.5x text, main/pause/unselected, title/status/buttons\nSKYBLOOM_ASCENT_GLES_PASS distant precursor drawn on screen and second EGL target\nSKYBLOOM_TRAIL_SETTINGS_PASS five independently selectable/persisted controls\nSKYBLOOM_GIANT_SETTINGS_PASS long press preview, choose single mode, scale, return ordinary settings\nSKYBLOOM_GIANT_GLES_PASS single giant bloom in screen and second EGL target\n");
+      report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_PASS "+checks+"/7\nSKYBLOOM_FPV_INSTRUMENTED_PASS actual entry, GLES particle frames, preset selection, manual takeover and return\nSKYBLOOM_BETA_CHANNEL_INSTRUMENTED_PASS default off, switch persistence, discarded signed beta after opt-out\nSKYBLOOM_UPDATE_PROVIDER_INSTRUMENTED_PASS stable/beta query and read, malformed/traversal/partial/write denied, fixtures removed\nSKYBLOOM_ART_LIBRARY_INSTRUMENTED_PASS legacy migration, append text/image, per-entry duration, unique main roles, coexistence, disable/pause/enable and reopen\nSKYBLOOM_FOREGROUND_INSTRUMENTED_PASS synthetic camera, actual GLES screen and second EGL output, day/night, holes, OFF and framing invalidation\nSKYBLOOM_HISTORY_GRID_INSTRUMENTED_PASS offline current/previous logs, grid tap/long press/settings, manual crop preview\nSKYBLOOM_ART_GRID_ALIGNMENT_PASS two widths, 1.5x text, main/pause/unselected, title/status/buttons\nSKYBLOOM_ASCENT_GLES_PASS distant precursor drawn on screen and second EGL target\nSKYBLOOM_TRAIL_SETTINGS_PASS five independently selectable/persisted controls\nSKYBLOOM_GIANT_SETTINGS_PASS long press preview, choose single mode, scale, return ordinary settings\nSKYBLOOM_GIANT_GLES_PASS single giant bloom in screen and second EGL target\nSKYBLOOM_CAMERA_WORKERS_QUIESCENT_PASS closed camera workers before each independent fixture\nSKYBLOOM_VERTEX_ARRAY_STATE_PASS balanced camera, smoke, lights, restore, screen and second EGL target arrays\n");
       finish(Activity.RESULT_OK,report);
     }catch(Throwable error){
       report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_FAIL "+android.util.Log.getStackTraceString(error)+"\n");
