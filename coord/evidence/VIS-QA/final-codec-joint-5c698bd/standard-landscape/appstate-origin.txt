@@ -1,0 +1,5 @@
+observerUptimeMs=72835
+allThisAppCPU clockHz=100 userTicks=301 sysTicks=1261
+uiBusy=true uiRecording=false calibrating=false resumed=true
+ready=true closed=false moviePresent=false showPresent=false demoPresent=false openingPresent=false horizonMode=1 horizonOffset=3 groundMode/Mask/Range/Size/Pattern=0/-1/1/1/0
+skyClosed=false skyBusy=true lastSample=72554532734 nextMask=72646532734 retryMaskAt=0 framingGeneration=6 groundViewPresent=false groundSamplePresent=false activePresent=true uploadedPresent=false skyResultPresent=true 

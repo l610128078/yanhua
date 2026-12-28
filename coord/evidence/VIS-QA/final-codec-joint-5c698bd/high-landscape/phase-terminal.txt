@@ -1,0 +1,15 @@
+probe=terminal elapsedMs=22973
+availableProcessors=2
+threadId=266 name=SkyCamera state=RUNNABLE
+  android.opengl.EGL14.eglSwapBuffers(Native Method)
+  cn.sky.bloom.Lens.draw(Lens.java:411)
+  cn.sky.bloom.Session.frame(Session.java:530)
+  cn.sky.bloom.Session$$ExternalSyntheticLambda5.onFrameAvailable(D8$$SyntheticClass:0)
+  android.graphics.SurfaceTexture$1.handleMessage(SurfaceTexture.java:211)
+  android.os.Handler.dispatchMessage(Handler.java:106)
+  android.os.Looper.loop(Looper.java:223)
+  android.os.HandlerThread.run(HandlerThread.java:67)
+matchedThreadCount=1
+newTempCount=0
+newOwnedMediaCount=1
+mediaId=19 pending=0 bytes=418716 modified=1798487269

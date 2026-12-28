@@ -1,0 +1,15 @@
+{
+  "width": 1280,
+  "height": 640,
+  "codec": "h264+aac",
+  "audioPeakS16": 18336,
+  "videoFrames": 24,
+  "distinctDecodedHashes": 24,
+  "avEndSkewMs": 20.59,
+  "videoSeconds": 12.131,
+  "observedFPS": 1.9,
+  "p50IntervalMs": 481.62,
+  "p95IntervalMs": 542.98,
+  "worstIntervalMs": 1638.28,
+  "sha256": "aa706b664205cf18bcba93d6a8d9cbeaf5aff961db72cfb44ea6c12d39b7f577"
+}

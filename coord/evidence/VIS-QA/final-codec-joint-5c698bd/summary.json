@@ -1,0 +1,45 @@
+{
+  "singleCaseDiagnosticOnly": false,
+  "finalLandscapePairOnly": true,
+  "candidateFullMatrix": false,
+  "releaseGate": "HOLD",
+  "device": "AOSP Android 30 emulator, synthetic camera; NOT PHYSICAL",
+  "cases": [
+    {
+      "width": 1280,
+      "height": 640,
+      "codec": "h264+aac",
+      "audioPeakS16": 21391,
+      "videoFrames": 24,
+      "distinctDecodedHashes": 24,
+      "avEndSkewMs": 8.89,
+      "videoSeconds": 12.352,
+      "observedFPS": 1.86,
+      "p50IntervalMs": 479.51,
+      "p95IntervalMs": 514.98,
+      "worstIntervalMs": 2043.1,
+      "sha256": "63b0197b1e8d7b702487c0d5f5289b4a6a17d122c1f6e198ae775c23aebf09f5",
+      "galleryID": 18,
+      "case": "standard-landscape"
+    },
+    {
+      "width": 1280,
+      "height": 640,
+      "codec": "h264+aac",
+      "audioPeakS16": 18336,
+      "videoFrames": 24,
+      "distinctDecodedHashes": 24,
+      "avEndSkewMs": 20.59,
+      "videoSeconds": 12.131,
+      "observedFPS": 1.9,
+      "p50IntervalMs": 481.62,
+      "p95IntervalMs": 542.98,
+      "worstIntervalMs": 1638.28,
+      "sha256": "aa706b664205cf18bcba93d6a8d9cbeaf5aff961db72cfb44ea6c12d39b7f577",
+      "galleryID": 19,
+      "case": "high-landscape"
+    }
+  ],
+  "failures": [],
+  "limits": "Decoded gallery/media integrity smoke; measured cadence is not a physical FPS, semantic A/V sync or thermal acceptance."
+}

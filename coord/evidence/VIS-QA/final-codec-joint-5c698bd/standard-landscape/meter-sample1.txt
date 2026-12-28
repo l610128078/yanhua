@@ -1,0 +1,32 @@
+saveTid=2545 framesTarget=546183 exportOffset=0 submitted=335872 parallel=true active=outputDequeue0us partialWallNs=189053 doneAtNs=0
+units=nanoseconds cpu=save-thread-only completed-stages-only binUpperUs=[50, 100, 250, 500, 1000, 2000, 5000, 10000, 25000, 50000, 100000, 250000, 9223372036854775807]
+setup count=1 wall=637134301 cpu=5207964 min=637134301 max=637134301 bins=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
+inputDequeue5000us count=468 wall=3495867192 cpu=12774811 min=10249 max=174502807 bins=[211, 41, 12, 5, 5, 0, 16, 97, 43, 20, 15, 3, 0]
+pcmRenderOrRead count=328 wall=2152346025 cpu=361869945 min=1883 max=395068141 bins=[299, 1, 0, 2, 1, 2, 4, 1, 6, 2, 0, 8, 2]
+mic count=328 wall=491242 cpu=514064 min=631 max=64971 bins=[327, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+pcmPut count=328 wall=111003778 cpu=15080017 min=7063 max=61987202 bins=[316, 7, 0, 0, 0, 1, 1, 1, 0, 1, 1, 0, 0]
+outputDequeue0us count=467 wall=2156057955 cpu=24781894 min=12273 max=108518932 bins=[225, 96, 21, 7, 4, 10, 15, 25, 36, 18, 8, 2, 0]
+outputDequeue10000us count=0 wall=0 cpu=0 min=0 max=0 bins=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+closeAndMuxStop count=0 wall=0 cpu=0 min=0 max=0 bins=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+getInBufferClear count=328 wall=71193168 cpu=14819202 min=10360 max=38449037 bins=[276, 40, 6, 2, 0, 1, 0, 1, 1, 1, 0, 0, 0]
+queuePCM count=328 wall=3355972181 cpu=21007284 min=66504 max=201868672 bins=[0, 50, 112, 19, 4, 11, 13, 28, 52, 22, 14, 3, 0]
+queueEOS count=0 wall=0 cpu=0 min=0 max=0 bins=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+formatAddStart count=1 wall=28469789 cpu=653169 min=28469789 max=28469789 bins=[0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0]
+getOutBuffer count=324 wall=14576498 cpu=12315525 min=13135 max=2031706 bins=[258, 58, 6, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0]
+muxWrite count=324 wall=812411413 cpu=10060430 min=24145 max=92871423 bins=[86, 127, 43, 12, 7, 2, 17, 16, 4, 4, 6, 0, 0]
+releaseOutBuffer count=325 wall=1924681693 cpu=11701652 min=16141 max=142598128 bins=[171, 36, 17, 9, 3, 8, 12, 27, 22, 9, 7, 4, 0]
+releaseCodec count=0 wall=0 cpu=0 min=0 max=0 bins=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+releaseMux count=0 wall=0 cpu=0 min=0 max=0 bins=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+loopPairs=467 in5000Actual=467 postEosInputSkip=0 out0Actual=467 out10000Actual=0 inEOS=0 outEOS=0 inputBytes=1343488 outputBytesDataOnly=180792 writablePackets=324
+inputCapacityBytes=4096 buffers=328
+unrepresentedCapacityKindsOccurrences=0
+jointCols=count,inWallNs,inCpuNs,outWallNs,outCpuNs,inGe5ms,inGe10ms,inGe100ms,outGe5ms,outGe10ms,outGe100ms
+joint in=gotPCM out=tryAgain requestedOutUs=0 [56, 1534332, 984986, 10652372, 1042497, 0, 0, 0, 1, 0, 0]
+joint in=gotPCM out=format requestedOutUs=0 [1, 7249117, 75001, 56265, 46397, 1, 0, 0, 0, 0, 0]
+joint in=gotPCM out=config requestedOutUs=0 [1, 4989647, 56896, 116849, 96791, 0, 0, 0, 0, 0, 0]
+joint in=gotPCM out=data requestedOutUs=0 [269, 876310780, 8121436, 1378630659, 17561814, 37, 20, 1, 58, 39, 1]
+joint in=tryAgain out=tryAgain requestedOutUs=0 [85, 834551377, 1731757, 183897993, 1926857, 85, 17, 0, 7, 6, 0]
+joint in=tryAgain out=data requestedOutUs=0 [55, 1771135179, 1724514, 582703817, 4107538, 55, 44, 2, 23, 19, 1]
+observedThread tid=2485 name=SkyCamera clockHz=100 userTicks=64 sysTicks=1605
+observedThread tid=2545 name=Thread-2 clockHz=100 userTicks=42 sysTicks=7
+observedThread tid=2551 name=SkyBloomMixExpo clockHz=100 userTicks=29 sysTicks=2

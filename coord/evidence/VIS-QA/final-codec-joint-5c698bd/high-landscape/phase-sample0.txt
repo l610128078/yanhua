@@ -1,0 +1,24 @@
+probe=sample0 elapsedMs=2438
+availableProcessors=2
+threadId=266 name=SkyCamera state=RUNNABLE
+  android.opengl.EGL14.eglSwapBuffers(Native Method)
+  cn.sky.bloom.Lens.draw(Lens.java:411)
+  cn.sky.bloom.Session.frame(Session.java:530)
+  cn.sky.bloom.Session$$ExternalSyntheticLambda5.onFrameAvailable(D8$$SyntheticClass:0)
+  android.graphics.SurfaceTexture$1.handleMessage(SurfaceTexture.java:211)
+  android.os.Handler.dispatchMessage(Handler.java:106)
+  android.os.Looper.loop(Looper.java:223)
+  android.os.HandlerThread.run(HandlerThread.java:67)
+threadId=277 name=Thread-2 state=RUNNABLE
+  android.media.MediaCodec.native_queueInputBuffer(Native Method)
+  android.media.MediaCodec.queueInputBuffer(MediaCodec.java:2559)
+  cn.sky.bloom.Sound.encode(Sound.java:231)
+  cn.sky.bloom.Movie.save(Movie.java:113)
+  cn.sky.bloom.Main.lambda$ask$22$cn-sky-bloom-Main(Main.java:470)
+  cn.sky.bloom.Main$$ExternalSyntheticLambda6.run(D8$$SyntheticClass:0)
+  java.lang.Thread.run(Thread.java:923)
+matchedThreadCount=2
+temp=sky44944307134272421.mp4 bytes=123237 modifiedMs=1798487245000
+temp=snd8970419079778209601.mp4 bytes=29424 modifiedMs=1798487248000
+newTempCount=2
+newOwnedMediaCount=0

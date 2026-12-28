@@ -1,0 +1,10 @@
+{
+  "case": "standard-landscape",
+  "galleryID": 18,
+  "uri": "content://media/external/video/media/18",
+  "isPending": false,
+  "bytes": 399655,
+  "sha256": "63b0197b1e8d7b702487c0d5f5289b4a6a17d122c1f6e198ae775c23aebf09f5",
+  "retentionDays": 1,
+  "scope": "synthetic disposable AVD; ordered final landscape diagnostics; altered profiling tree not eligible for release"
+}
