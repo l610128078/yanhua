@@ -438,7 +438,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
         });
   }
 
-  void ask(Movie m) {
+  void ask(Movie m, ArSaveWindow window) {
     if (isFinishing() || isDestroyed()) {
       m.cleanup();
       return;
@@ -467,7 +467,15 @@ public class Main extends Activity implements SurfaceHolder.Callback {
               new Thread(
                       () -> {
                         try {
-                          m.save(this);
+                          ArSaveWindow.Arm arm=window.observation;
+                          window.enter();
+                          try {
+                            if(arm!=null)arm.saveEnterNs=SystemClock.elapsedRealtimeNanos();
+                            m.save(this);
+                          } finally {
+                            if(arm!=null)arm.saveExitNs=SystemClock.elapsedRealtimeNanos();
+                            window.leave();
+                          }
                           m.cleanup();
                           runOnUiThread(() -> reset("已保存到相册"));
                         } catch (Exception e) {
@@ -475,7 +483,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
                           runOnUiThread(
                               () -> {
                                 Toast.makeText(this, "保存失败，请检查剩余空间后重试", 1).show();
-                                ask(m);
+                                ask(m,window);
                               });
                         }
                       })

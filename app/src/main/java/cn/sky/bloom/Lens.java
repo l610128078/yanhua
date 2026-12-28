@@ -243,6 +243,9 @@ class Lens {
   }
 
   HorizonMask horizon(int[] options,float[] physical,float horizontal,float vertical,long now){
+    return horizon(options,physical,horizontal,vertical,now,null);
+  }
+  HorizonMask horizon(int[] options,float[] physical,float horizontal,float vertical,long now,ArSaveWindow.Arm measure){
     active=null;groundSample=null;groundView=null;
     int mode=HorizonMask.mode(options);
     boolean needGround=!GiantShow.solo(options)&&(GroundShow.active(options)||GroundEffects.enabled(options));
@@ -276,13 +279,17 @@ class Lens {
         glActiveTexture(GL_TEXTURE0);glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,texture);
         glUseProgram(camera);glUniform1f(restore,0);glUniform1f(cameraOpening,1);glUniform3f(cameraDetail,0,0,0);glUniformMatrix4fv(cameraMatrix,1,false,matrix,0);
         drawQuad(cameraA,quad,4,16);
+        long rb=measure==null?0:android.os.SystemClock.elapsedRealtimeNanos();
         skyPixels.clear();glReadPixels(0,0,MASK_SIZE,MASK_SIZE,GL_RGBA,GL_UNSIGNED_BYTE,skyPixels);
+        if(measure!=null){measure.reads.incrementAndGet();measure.readWallNs.addAndGet(android.os.SystemClock.elapsedRealtimeNanos()-rb);}
         final byte[] tiny=new byte[MASK_SIZE*MASK_SIZE*4];skyPixels.position(0);skyPixels.get(tiny);
         final float[] sampled=physical.clone();
         final int generation=framingGeneration;
         final SkyResult prior=old;
         skyBusy=true;
         skyWorker.execute(()->{
+          long cpu0=0;
+          if(measure!=null){measure.starts.incrementAndGet();cpu0=android.os.Debug.threadCpuTimeNanos();}
           try{
             boolean featureless=Foreground.featurelessLowLight(tiny,MASK_SIZE);
             ByteBuffer pixels=featureless?null:Foreground.estimate(tiny,MASK_SIZE,sampled[6]*Math.signum(horizontal),sampled[7]);
@@ -310,7 +317,7 @@ class Lens {
             }
             if(!skyClosed&&generation==framingGeneration)skyResult=result;
           }catch(RuntimeException e){android.util.Log.w("Sky","Skyline estimate skipped",e);}
-          finally{skyBusy=false;}
+          finally{if(measure!=null){measure.workerCpuNs.addAndGet(android.os.Debug.threadCpuTimeNanos()-cpu0);measure.ends.incrementAndGet();}skyBusy=false;}
         });
       }catch(RuntimeException e){
         // Rebuild a failed sampling target instead of losing AUTO until restart.

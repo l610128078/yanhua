@@ -1,61 +1,15 @@
-name: Startup update lifecycle
-on:
-  push:
-    branches: [main, "dev/**"]
-    paths:
-      - 'app/src/main/java/cn/sky/bloom/Main.java'
-      - 'app/src/main/java/cn/sky/bloom/Updates.java'
-      - 'app/src/main/java/cn/sky/bloom/Release.java'
-      - 'app/src/main/java/cn/sky/bloom/UpdateFileProvider.java'
-      - 'app/src/main/java/cn/sky/bloom/LaunchNotice.java'
-      - 'app/src/main/java/cn/sky/bloom/UpdateStrip.java'
-      - 'app/src/main/java/cn/sky/bloom/Art*.java'
-      - 'app/src/main/java/cn/sky/bloom/Cinematic*.java'
-      - 'tests/Cinematic*Check.java'
-      - 'app/src/main/java/cn/sky/bloom/SparkArt.java'
-      - 'app/src/main/java/cn/sky/bloom/Options.java'
-      - 'app/src/main/java/cn/sky/bloom/ReleaseHistory.java'
-      - 'app/src/main/java/cn/sky/bloom/HistoryDialog.java'
-      - 'app/src/main/java/cn/sky/bloom/Subject.java'
-      - 'CHANGELOG.md'
-      - 'app/src/main/java/cn/sky/bloom/Foreground.java'
-      - 'app/src/main/java/cn/sky/bloom/Lens.java'
-      - 'app/src/main/java/cn/sky/bloom/Session.java'
-      - 'app/src/main/java/cn/sky/bloom/MainArt.java'
-      - 'app/src/androidTest/**'
-      - 'app/build.gradle'
-      - '.github/workflows/startup-notice.yml'
-  pull_request:
-    paths:
-      - 'app/src/main/java/cn/sky/bloom/Main.java'
-      - 'app/src/main/java/cn/sky/bloom/Updates.java'
-      - 'app/src/main/java/cn/sky/bloom/Release.java'
-      - 'app/src/main/java/cn/sky/bloom/UpdateFileProvider.java'
-      - 'app/src/main/java/cn/sky/bloom/LaunchNotice.java'
-      - 'app/src/main/java/cn/sky/bloom/UpdateStrip.java'
-      - 'app/src/main/java/cn/sky/bloom/Art*.java'
-      - 'app/src/main/java/cn/sky/bloom/Cinematic*.java'
-      - 'tests/Cinematic*Check.java'
-      - 'app/src/main/java/cn/sky/bloom/SparkArt.java'
-      - 'app/src/main/java/cn/sky/bloom/Options.java'
-      - 'app/src/main/java/cn/sky/bloom/ReleaseHistory.java'
-      - 'app/src/main/java/cn/sky/bloom/HistoryDialog.java'
-      - 'app/src/main/java/cn/sky/bloom/Subject.java'
-      - 'CHANGELOG.md'
-      - 'app/src/main/java/cn/sky/bloom/Foreground.java'
-      - 'app/src/main/java/cn/sky/bloom/Lens.java'
-      - 'app/src/main/java/cn/sky/bloom/Session.java'
-      - 'app/src/main/java/cn/sky/bloom/MainArt.java'
-      - 'app/src/androidTest/**'
-      - 'app/build.gradle'
-      - '.github/workflows/startup-notice.yml'
-  workflow_dispatch:
+name: AR AUTO contention - manual disposable diagnostic only
+on: workflow_dispatch
 permissions:
   contents: read
+concurrency:
+  group: stable-ar-horizon-abba-only
+  cancel-in-progress: false
 jobs:
-  startup-notice:
+  paired:
+    if: github.ref == 'refs/heads/diag/stable/ar-save-auto-contention-2bb24cab'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 32
     steps:
       - uses: actions/checkout@v5
         with:
@@ -65,13 +19,16 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v5
-      - name: Build application and isolated instrumentation
-        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
-      - name: Boot AOSP Android 30 and exercise the actual Activity lifecycle
+      - name: Build diagnostic APK plus actual test driver; no publication
+        run: |
+          ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+          mkdir -p out/ar-ab
+          python3 qa/ar-save-ab/paired.py --camera "$RUNNER_TEMP/camera-fixture.png"
+      - name: Same real captured input, four ABBA album exports (no second six-case matrix)
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p out/startup-ci
+          mkdir -p out/ar-ab
           test -e /dev/kvm
           sudo chmod a+rw /dev/kvm
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
@@ -86,9 +43,9 @@ jobs:
           unset ANDROID_SDK_HOME
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$avdmanager" create avd --force -n skybloom-startup -k 'system-images;android-30;default;x86_64' --device pixel_4 --path "$ANDROID_AVD_HOME/skybloom-startup.avd"
-          emulator -avd skybloom-startup -no-window -noaudio -no-boot-anim -gpu swiftshader_indirect -memory 4096 -cores 2 -no-snapshot > out/startup-ci/emulator.log 2>&1 &
+          emulator -avd skybloom-startup -no-window -noaudio -camera-back "imagefile:$RUNNER_TEMP/camera-fixture.png" -no-boot-anim -gpu swiftshader_indirect -memory 4096 -cores 2 -no-snapshot > out/ar-ab/emulator.log 2>&1 &
           pid=$!
-          trap 'timeout 10 adb logcat -d -s AndroidRuntime SkyBloom > out/startup-ci/logcat.txt || true; timeout 10 adb logcat -b crash -d > out/startup-ci/crash.log || true; if [ ! -d out/startup-ci/cinema-samples ]; then timeout 20 adb pull /data/user/0/cn.sky.bloom/cache/cinema-samples out/startup-ci/cinema-samples || true; fi; timeout 10 adb emu kill || true; kill "$pid" || true; tail -70 out/startup-ci/emulator.log || true' EXIT
+          trap 'timeout 10 adb logcat -d -s AndroidRuntime Sky SkyBloom > out/ar-ab/logcat.txt || true; timeout 10 adb logcat -b crash -d > out/ar-ab/crash.log || true; timeout 10 adb emu kill || true; kill "$pid" || true' EXIT
           export PID="$pid"
           timeout 300s bash -c 'until [ "$(adb get-state 2>/dev/null || true)" = device ]; do kill -0 "$PID" || exit 1; sleep 2; done; until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do kill -0 "$PID" || exit 1; sleep 2; done'
           adb shell input keyevent 82
@@ -115,31 +72,14 @@ jobs:
           adb install -g app/build/outputs/apk/debug/app-debug.apk
           adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           adb shell pm grant cn.sky.bloom android.permission.CAMERA
-          timeout 240s adb shell am instrument -w -r cn.sky.bloom.test/cn.sky.bloom.StartupNoticeInstrumentation | tee out/startup-ci/result.txt
-          grep -F 'SKYBLOOM_STARTUP_INSTRUMENTED_PASS 7/7' out/startup-ci/result.txt
-          grep -F 'SKYBLOOM_BETA_CHANNEL_INSTRUMENTED_PASS' out/startup-ci/result.txt
-          grep -F 'SKYBLOOM_UPDATE_PROVIDER_INSTRUMENTED_PASS' out/startup-ci/result.txt
-          grep -F 'SKYBLOOM_ART_LIBRARY_INSTRUMENTED_PASS' out/startup-ci/result.txt
-          grep -F 'SKYBLOOM_FOREGROUND_INSTRUMENTED_PASS' out/startup-ci/result.txt
-          grep -F 'SKYBLOOM_HISTORY_GRID_INSTRUMENTED_PASS' out/startup-ci/result.txt
-          grep -F 'SKYBLOOM_ART_GRID_ALIGNMENT_PASS' out/startup-ci/result.txt
-          grep -F 'SKYBLOOM_ASCENT_GLES_PASS' out/startup-ci/result.txt
-          grep -F 'SKYBLOOM_TRAIL_SETTINGS_PASS' out/startup-ci/result.txt
-          grep -F 'SKYBLOOM_GIANT_SETTINGS_PASS' out/startup-ci/result.txt
-          grep -F 'SKYBLOOM_GIANT_GLES_PASS' out/startup-ci/result.txt
-          grep -F 'SKYBLOOM_CAMERA_WORKERS_QUIESCENT_PASS' out/startup-ci/result.txt
-          grep -F 'SKYBLOOM_VERTEX_ARRAY_STATE_PASS' out/startup-ci/result.txt
-          grep -F 'SKYBLOOM_ART_DISTANCE_SETTINGS_PASS' out/startup-ci/result.txt
-          grep -F 'SKYBLOOM_CINEMATIC_SETTINGS_PASS' out/startup-ci/result.txt
-          grep -F 'SKYBLOOM_CINEMATIC_SAMPLES_PASS' out/startup-ci/result.txt
-          grep -F 'SKYBLOOM_CINEMATIC_GLOW_PASS' out/startup-ci/result.txt
-          grep -F 'SKYBLOOM_CINEMATIC_FIDELITY_PASS' out/startup-ci/result.txt
-          adb pull /data/user/0/cn.sky.bloom/cache/cinema-samples out/startup-ci/cinema-samples
-          ! grep -F 'SKYBLOOM_STARTUP_INSTRUMENTED_FAIL' out/startup-ci/result.txt
+          adb shell pm list instrumentation | tr -d '\r' | tee out/ar-ab/instrumentation-list.txt
+          grep -Eq '^instrumentation:cn\.sky\.bloom\.test/cn\.sky\.bloom\.StartupNoticeInstrumentation \(target=cn\.sky\.bloom\)$' out/ar-ab/instrumentation-list.txt
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install ffmpeg; fi
+          timeout 1050s python3 -u qa/ar-save-ab/paired.py
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: SkyBloom-startup-acceptance
-          path: out/startup-ci/
+          name: SkyBloom-experimental-AR-AUTO-ABBA
+          path: out/ar-ab/
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 1

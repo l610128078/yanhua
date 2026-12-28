@@ -16,6 +16,7 @@ class Session implements SensorEventListener {
   CameraDevice device;
   Lens lens;
   Movie movie;
+  final ArSaveWindow saveWindow = new ArSaveWindow();
   Show show;
   Opening opening;
   Sound demo;
@@ -484,7 +485,12 @@ class Session implements SensorEventListener {
       int n = 0;
       float horizontal=(settings[10]==1?-lens.fx:lens.fx)*scale,vertical=lens.fy*scale;
       float[] physical=sensed==null?Show.upright(0,0):sensed;
-      HorizonMask currentMask=lens.horizon(settings,physical,horizontal,vertical,now);
+      boolean exporting=saveWindow.inFlight.get()>0;
+      ArSaveWindow.Arm measure=exporting?saveWindow.observation:null;
+      if(measure!=null)measure.accepted(cameraStamp);
+      boolean skip=saveWindow.skip(exporting,measure,HorizonMask.mode(settings),ready,movie!=null,
+          show!=null,demo!=null,opening!=null,ui.calibrating);
+      HorizonMask currentMask=skip?null:lens.horizon(settings,physical,horizontal,vertical,now,measure);
       int[] fit=ScreenLayout.fit(screenWidth,screenHeight,lens.frame.width,lens.frame.height);
       ui.calibrationLine(physical,horizontal,vertical,fit[0],fit[1]);
       if(!ready){
@@ -528,6 +534,7 @@ class Session implements SensorEventListener {
         }
       }
       lens.draw(false,show,n,0);
+      if(measure!=null)measure.swaps.incrementAndGet();
       if(audio!=null){
         audio.commitFrame((now-start)*1e-9f);
         if(demo!=null){
@@ -610,7 +617,7 @@ class Session implements SensorEventListener {
       lens.detach();
       m.finish();
       applyScreenSize();
-      ui.runOnUiThread(() -> ui.ask(m));
+      ui.runOnUiThread(() -> ui.ask(m,saveWindow));
     } catch (Exception e) {
       m.cleanup();
       ui.update(this, 0, "未录到有效画面，请重试");

@@ -71,14 +71,15 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     }
   }
 
-  @Override public void onCreate(Bundle args){super.onCreate(args);start();}
+  boolean arAb;
+  @Override public void onCreate(Bundle args){super.onCreate(args);arAb=args!=null&&"1".equals(args.getString("arAb"));start();}
   @Override public Activity newActivity(ClassLoader loader,String className,Intent intent)
       throws InstantiationException,IllegalAccessException,ClassNotFoundException {
     Activity a=super.newActivity(loader,className,intent);
     if(a instanceof Main){
       Main m=(Main)a;
       // Instance-only seam; the production constructor still uses Updates.read.
-      m.startupReader=probe;main=m;
+      if(!arAb)m.startupReader=probe;main=m;
     }else if(a instanceof Options)options=(Options)a;
     return a;
   }
@@ -591,6 +592,13 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     Bundle report=new Bundle();
     try{
       app=getTargetContext().getApplicationContext();
+      if(arAb){
+        Main a=(Main)startActivitySync(new Intent(app,Main.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK));
+        new ArSaveAB(this,a).execute();
+        runOnMainSync(a::finish);awaitCameraWorkers();
+        ForegroundInstrumented.run(this::stage); // original AUTO/OFF/ground/rotation GL controls, after timing
+        report.putString("stream","AR_ABBA_ALL_PASS (diagnostic only)");finish(Activity.RESULT_OK,report);return;
+      }
       stage("ordinary AR MP4 VFR tail: 33/300/600 ms native controls");
       MovieTailInstrumented.run(this);
       require("cn.sky.bloom".equals(app.getPackageName()),"Expected normal application id, not review APK");
