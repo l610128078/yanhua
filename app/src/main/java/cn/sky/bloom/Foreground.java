@@ -5,11 +5,37 @@ import java.nio.ByteBuffer;
 /** Camera-only, bottom-up RGBA. Grow sky from the upper field, stopping at
  * silhouette edges. Similar-coloured patches inside buildings are not seeds. */
 final class Foreground {
+  private static final int[][] GAP_DIRECTIONS={{1,0},{-1,0},{0,1},{0,-1}};
   static boolean foliage(int r,int g,int b){return g>r+6&&g>b+4;}
   static int difference(byte[] p,int a,int b){
     int k=a*4,j=b*4;
     return Math.max(Math.abs((p[k]&255)-(p[j]&255)),Math.max(
         Math.abs((p[k+1]&255)-(p[j+1]&255)),Math.abs((p[k+2]&255)-(p[j+2]&255))));
+  }
+
+  // No visible silhouette means there is no evidence for a foreground mask.
+  // A hand covering the lens often yields a smooth very-dark reddish gradient;
+  // the same conservative rule also handles a featureless dark sky. Do not
+  // trigger on real sharp outlines, foliage texture, or bright scenes.
+  static boolean featurelessLowLight(byte[] p,int n){
+    if(n<12||p.length<n*n*4)return false;
+    int total=n*n,bright=0,edges=0,texture=0;
+    int edgeLimit=Math.max(4,n/6),textureLimit=Math.max(5,total/50);
+    for(int i=0;i<total;i++){
+      int k=4*i,r=p[k]&255,g=p[k+1]&255,b=p[k+2]&255;
+      if(((r+2*g+b)/4>90||Math.max(r,Math.max(g,b))>150)&&++bright>total/50)return false;
+      if(i%n!=0){
+        int d=difference(p,i,i-1);
+        if(d>=9&&++edges>edgeLimit)return false;
+        if(d>=4&&++texture>textureLimit)return false;
+      }
+      if(i>=n){
+        int d=difference(p,i,i-n);
+        if(d>=9&&++edges>edgeLimit)return false;
+        if(d>=4&&++texture>textureLimit)return false;
+      }
+    }
+    return true;
   }
 
   // The display may be locked during recording. Choose the up-facing edge
@@ -47,6 +73,7 @@ final class Foreground {
 
   static ByteBuffer estimate(byte[] pixels,int n){
     if(n<12||pixels.length<n*n*4)throw new IllegalArgumentException("sample");
+    if(featurelessLowLight(pixels,n))return null;
     int total=n*n;
     int[] histogram=new int[32];
     int eligible=0,blueSky=0;
@@ -120,7 +147,7 @@ final class Foreground {
 
     for(int root=total/2;root<total;root++){
       if(state[root]!=3&&!(dayBlue&&state[root]==1&&daylight(pixels,root)))continue;
-      int size=1,high=0,left=n,right=0,low=n,top=0,similar=0;
+      int size=1,high=0,left=n,right=0,low=n,top=0,similar=0,border=0,leafBorder=0;
       queue[0]=root;state[root]=(byte)(state[root]==3?6:5);
       for(int k=0;k<size;k++){
         int i=queue[k],x=i%n,y=i/n;
@@ -130,13 +157,18 @@ final class Foreground {
         if(dayBlue?daylight(pixels,i):Math.abs((pixels[4*i+1]&255)-green)<=Math.max(2,tolerance/3))similar++;
         for(int step:steps){
           int j=i+step;
-          if(j<0||j>=total||(state[j]!=1&&state[j]!=3)||
-              (step==-1&&x==0)||(step==1&&x==n-1)||difference(pixels,i,j)>edge)continue;
+          if(j<0||j>=total||(step==-1&&x==0)||(step==1&&x==n-1))continue;
+          if(state[j]==0){int p=4*j;border++;if(foliage(pixels[p]&255,pixels[p+1]&255,pixels[p+2]&255))leafBorder++;}
+          if((state[j]!=1&&state[j]!=3)||difference(pixels,i,j)>edge)continue;
           state[j]=(byte)(state[j]==3?6:5);queue[size++]=j;
         }
       }
       boolean opening=size>=total/16&&high>=total/40&&similar*2>=size&&
           right-left>=n/6&&top-low>=n/6&&size*2>=(right-left+1)*(top-low+1);
+      // Small true sky holes within a leafy crown can be fully enclosed by
+      // greenery. Require a sky colour match and a mostly green boundary;
+      // dark/grey facade windows do not meet this evidence gate.
+      opening|=size>=4&&high*2>=size&&similar*2>=size&&border>=4&&leafBorder*4>=border*3;
       if(opening){
         end+=size;
         for(int k=0;k<size;k++)state[queue[k]]=2;
@@ -144,6 +176,39 @@ final class Foreground {
     }
     if(end<total/64)return leaves(pixels,n);
     if(end==total)return null;
+    // Leafless branches and sparse leaves can enclose small genuine sky
+    // pockets. Reopen sky-coloured cells bounded by thin silhouettes in two
+    // independent directions; do not let colour alone reopen a distant window.
+    int gaps=0;
+    for(int i=total/2;i<total;i++){
+      if(state[i]!=3&&state[i]!=6)continue;
+      int x=i%n,y=i/n,horizontal=0,vertical=0;
+      for(int[] direction:GAP_DIRECTIONS){
+        int dx=direction[0],dy=direction[1];
+        boolean crossed=false;
+        for(int d=1;d<=4;d++){
+          int xx=x+d*dx,yy=y+d*dy;if(xx<0||xx>=n||yy<0||yy>=n)break;
+          int j=yy*n+xx;
+          if(state[j]==0){crossed=true;continue;}
+          if(crossed&&state[j]==2&&difference(pixels,i,j)<=Math.max(7,tolerance)){
+            if(dx!=0)horizontal++;else vertical++;
+          }
+          break;
+        }
+      }
+      if(horizontal>0&&vertical>0){queue[gaps++]=i;}
+    }
+    for(int k=0;k<gaps;k++)state[queue[k]]=2;
+    for(int k=0;k<gaps;k++){
+      int i=queue[k];
+      for(int step:steps){
+        int j=i+step;
+        if(j<total/2||j>=total||(state[j]!=3&&state[j]!=6)||
+            (step==-1&&i%n==0)||(step==1&&j%n==0)||difference(pixels,i,j)>edge)continue;
+        state[j]=2;queue[gaps++]=j;
+      }
+    }
+    end+=gaps;
     // Retain sky through thin branches without reopening isolated windows.
     for(int i=0;i<total;i++)if(state[i]==3||state[i]==6){
       int x=i%n,y=i/n;

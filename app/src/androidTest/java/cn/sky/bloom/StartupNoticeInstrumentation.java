@@ -47,7 +47,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
       KeyPairGenerator generator=KeyPairGenerator.getInstance("RSA");
       generator.initialize(2048);key=generator.generateKeyPair();
       String sha=Release.digest("fixture only, no APK".getBytes(StandardCharsets.UTF_8));
-      String properties="versionCode=40\nversionName=1.14.7\nnotes=仅限隔离验收\nsha256="+sha+"\n";
+      String properties="versionCode=41\nversionName=1.14.8\nnotes=仅限隔离验收\nsha256="+sha+"\n";
       Release unsigned=new Release(properties);
       Signature signer=Signature.getInstance("SHA256withRSA");
       signer.initSign(key.getPrivate());signer.update(unsigned.signingBytes());
@@ -157,12 +157,12 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
   private void history(Options o)throws Exception{
     runOnMainSync(()->o.openSettingsPage(SettingSections.ABOUT,0));
     click("本次更新日志");
-    await(()->windowText("当前安装版本 v1.14.6")&&windowText("移动镜头"),8000,"Current actual version notes absent");
+    await(()->windowText("当前安装版本 v1.14.7")&&windowText("卡片对齐"),8000,"Current actual version notes absent");
     click("‹ 返回");
     click("历史版本更新日志");
-    await(()->windowText("v1.14.5"),8000,"Prior version is not first visible");
-    actionOnDescription("v1.14.5，展开更新内容",AccessibilityNodeInfo.ACTION_CLICK);
-    await(()->windowText("调整前景遮挡"),8000,"Previous release must expand");
+    await(()->windowText("v1.14.6"),8000,"Prior version is not first visible");
+    actionOnDescription("v1.14.6，展开更新内容",AccessibilityNodeInfo.ACTION_CLICK);
+    await(()->windowText("移动镜头"),8000,"Previous release must expand");
     await(()->enterText(getUiAutomation().getRootInActiveWindow(),"v1.14.3"),8000,"Cannot filter history");
     await(()->windowText("共 1 个历史版本")&&windowText("v1.14.3"),8000,"Exact version filter");
     actionOnDescription("v1.14.3，展开更新内容",AccessibilityNodeInfo.ACTION_CLICK);
@@ -170,7 +170,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     click("‹ 返回");
     try(java.io.InputStreamReader reader=new java.io.InputStreamReader(app.getAssets().open(ReleaseHistory.ASSET),StandardCharsets.UTF_8)){
       java.util.List<ReleaseHistory.Entry> records=ReleaseHistory.read(reader);
-      require(ReleaseHistory.current(records,39)!=null&&ReleaseHistory.previous(records,39).get(0).code==38&&records.get(records.size()-1).code==1,"Packaged full history through 1.0");
+      require(ReleaseHistory.current(records,40)!=null&&ReleaseHistory.previous(records,40).get(0).code==39&&records.get(records.size()-1).code==1,"Packaged full history through 1.0");
     }
   }
   private boolean enterText(AccessibilityNodeInfo n,String value){
@@ -192,6 +192,47 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
       a.rgb[i]=picture?(i%2==0?0xff2200:0x11ff00):0xffffff;
     }
     return a;
+  }
+  private void gridAlignment(Options o){
+    AtomicReference<Throwable> failure=new AtomicReference<>();
+    runOnMainSync(()->{try{
+      ArtCollection fixture=new ArtCollection();
+      fixture.add("新年快乐",syntheticArt(false));
+      fixture.add("一份更长的测试文字烟花",syntheticArt(false));
+      fixture.main(0,true);
+      for(int width:new int[]{320,600}){
+        int cols=ScreenLayout.flowerColumns(width);
+        ArtEditor.TileRow row=o.editor.tileRow();
+        ArtEditor.Tile a=o.editor.new Tile(0,fixture.entries.get(0)),b=o.editor.new Tile(1,fixture.entries.get(1));
+        row.addTile(a);row.addTile(b);
+        for(int j=2;j<cols;j++)row.addView(new View(o),o.editor.tileParams());
+        a.paint(fixture);b.paint(fixture);
+        // Test the real layout classes at two row widths and 1.5x text size.
+        for(int scale=0;scale<2;scale++){
+          if(scale==1)for(ArtEditor.Tile tile:new ArtEditor.Tile[]{a,b})
+            for(android.widget.TextView v:new android.widget.TextView[]{tile.title,tile.detail,tile.settings})
+              v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,v.getTextSize()*1.5f);
+          for(int state=0;state<3;state++){
+            if(state==0){fixture.main(0,true);fixture.enabled=true;fixture.set(0,true);}
+            if(state==1){fixture.main(1,true);fixture.enabled=false;}
+            if(state==2){fixture.enabled=true;fixture.set(0,false);fixture.main(1,false);}
+            a.paint(fixture);b.paint(fixture);
+            row.measure(View.MeasureSpec.makeMeasureSpec(o.dp(width),View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
+            row.layout(0,0,row.getMeasuredWidth(),row.getMeasuredHeight());
+            require(a.view.getTop()==b.view.getTop()&&a.view.getBottom()==b.view.getBottom(),"Tile row heights differ");
+            require(a.title.getTop()==b.title.getTop()&&a.title.getBottom()==b.title.getBottom(),"Title rows differ");
+            require(a.detail.getTop()==b.detail.getTop()&&a.detail.getBottom()==b.detail.getBottom(),"Status rows differ");
+            require(a.settings.getTop()==b.settings.getTop()&&a.settings.getBottom()==b.settings.getBottom(),"Settings buttons are not aligned");
+            require(a.settings.getHeight()>=o.dp(48)&&b.settings.getHeight()>=o.dp(48),"Settings touch target shrank");
+            require(a.detail.getHeight()>=a.detail.getLayout().getHeight()+a.detail.getCompoundPaddingTop()+a.detail.getCompoundPaddingBottom()
+                &&b.detail.getHeight()>=b.detail.getLayout().getHeight()+b.detail.getCompoundPaddingTop()+b.detail.getCompoundPaddingBottom(),
+                "Status content clipped width="+width+" scale="+scale+" state="+state+" a="+a.detail.getHeight()+"/"+a.detail.getLayout().getHeight()+" b="+b.detail.getHeight()+"/"+b.detail.getLayout().getHeight());
+          }
+        }
+      }
+    }catch(Throwable error){failure.set(error);}});
+    if(failure.get()!=null)throw new AssertionError("Grid alignment",failure.get());
   }
   private void artLibrary() throws Exception {
     android.content.SharedPreferences p=app.getSharedPreferences("sparkArt",0);
@@ -218,6 +259,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     int images=0,texts=0;
     for(ArtCollection.Entry e:c.entries)if(e.art.color)images++;else texts++;
     require(texts==2&&images==2&&c.activeCount()==4,"two texts and two pictures coexist");
+    gridAlignment(o);
     // Real grid tile actions: tap toggles only one work; long press previews
     // without changing selection; direct per-work settings are accessible.
     actionOnDescription("OLD，已选",AccessibilityNodeInfo.ACTION_CLICK);
@@ -295,7 +337,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     try{
       app=getTargetContext().getApplicationContext();
       require("cn.sky.bloom".equals(app.getPackageName()),"Expected normal application id, not review APK");
-      require(Updates.installed(app).getLongVersionCode()==39,"Expected candidate version 39");
+      require(Updates.installed(app).getLongVersionCode()==40,"Expected candidate version 40");
       // Isolate the update flow from the separate first-run show. This is
       // an existing local preference in a disposable emulator install.
       require(app.getSharedPreferences("show",0).edit().putBoolean(Opening.SEEN,true)
@@ -383,7 +425,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
       require(checks==7,"Expected seven independent checks");
       artLibrary();
       ForegroundInstrumented.run();
-      report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_PASS "+checks+"/7\nSKYBLOOM_ART_LIBRARY_INSTRUMENTED_PASS legacy migration, append text/image, per-entry duration, unique main roles, coexistence, disable/pause/enable and reopen\nSKYBLOOM_FOREGROUND_INSTRUMENTED_PASS synthetic camera, actual GLES screen and second EGL output, day/night, holes, OFF and framing invalidation\nSKYBLOOM_HISTORY_GRID_INSTRUMENTED_PASS offline current/previous logs, grid tap/long press/settings, manual crop preview\n");
+      report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_PASS "+checks+"/7\nSKYBLOOM_ART_LIBRARY_INSTRUMENTED_PASS legacy migration, append text/image, per-entry duration, unique main roles, coexistence, disable/pause/enable and reopen\nSKYBLOOM_FOREGROUND_INSTRUMENTED_PASS synthetic camera, actual GLES screen and second EGL output, day/night, holes, OFF and framing invalidation\nSKYBLOOM_HISTORY_GRID_INSTRUMENTED_PASS offline current/previous logs, grid tap/long press/settings, manual crop preview\nSKYBLOOM_ART_GRID_ALIGNMENT_PASS two widths, 1.5x text, main/pause/unselected, title/status/buttons\n");
       finish(Activity.RESULT_OK,report);
     }catch(Throwable error){
       report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_FAIL "+android.util.Log.getStackTraceString(error)+"\n");

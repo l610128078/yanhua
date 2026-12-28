@@ -96,7 +96,7 @@ final class CityLayer {
       radius = site.size * (.62f + .76f * rand()) * (kind == 0 ? .48f : 1)
           * (design==null?1:design.sizeFactor());
       float originalLife=(kind == 0 ? .80f + .58f*rand() : 1.68f + 1.16f*rand())
-          * (.84f+.16f*show.tail);
+          * (.84f+.16f*show.trailLifetime());
       life=design==null?originalLife:design.seconds;
       transmission=(float)Math.exp(-Math.max(0,distance-150)*(factor<=1?.00036f:.00025f));
       phase = rand();
@@ -170,7 +170,7 @@ final class CityLayer {
       int step=design==null?Quality.cityStep(show.quality,distance,bound):1;
       if(design==null&&factor>1&&distance>550&&show.loadPressure>.40f)step=Math.max(step,show.loadPressure>.72f?3:2);
       float df=.052f*2.65f*(1-f);
-      boolean hasTail=design==null&&t>.10f&&(show.quality==Quality.HIGH?n>5:show.quality==Quality.LOW?n>19:n>13);
+      boolean hasTail=design==null&&t>.10f&&(show.quality==Quality.HIGH?n>5:show.quality==Quality.LOW?n>19:n>(show.tail>1.5f?5:13));
       float previous=hasTail?1-(float)Math.exp(-2.65f*Math.max(0,t-.11f*show.tail)):0;
       for(int j=0;j<n;j+=step) {
         int i=j*5;
@@ -186,7 +186,7 @@ final class CityLayer {
         show.stroke(px,py,pz,spark,color,1.65f*v,0,vx*df,vy*df,vz*df-.12f*t);
         if(hasTail&&j%(show.quality==Quality.LOW?3:2)==0) {
           show.stroke(x+vx*previous+drift*show.origin[0],y+vy*previous+drift*show.origin[3],
-              z+vz*previous-fall, .82f, Realism.tailColor(color,.4f), .52f*v,0,vx*df,vy*df,vz*df);
+              z+vz*previous-fall, .82f*show.trailWidth, Realism.tailColor(color,.4f), .52f*v*show.trailBrightness,0,vx*df,vy*df,vz*df);
         }
       }
     }

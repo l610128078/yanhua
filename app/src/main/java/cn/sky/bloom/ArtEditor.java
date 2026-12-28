@@ -129,6 +129,90 @@ final class ArtEditor {
     dialog.setContentView(root);dialog.setOnDismissListener(d->{if(libraryDialog==dialog){libraryDialog=null;libraryTiles.clear();groupActions.clear();libraryScroll=null;libraryList=null;libraryTitle=null;resume=null;}});
     dialog.show();if(dialog.getWindow()!=null)dialog.getWindow().setLayout(-1,-1);root.requestApplyInsets();refreshLibrary(collection(prefs));
   }
+  // Measure each cell at its actual column width before aligning each field
+  // to the tallest natural height in that row. No fixed pixel or font assumption.
+  final class TileRow extends LinearLayout {
+    final ArrayList<Tile> cells=new ArrayList<>();
+    TileRow(){super(ArtEditor.this.host);setBaselineAligned(false);}
+    void addTile(Tile tile){cells.add(tile);addView(tile.view,tileParams());}
+    int naturalSize(int mode,int offered){return mode==MeasureSpec.UNSPECIFIED?host.getResources().getDisplayMetrics().widthPixels:offered;}
+    int naturalFieldHeight(TextView field,int width){
+      // TextView can keep an old Layout when the status changes in a fixed
+      // height cell. Reflow the current text at the exact final text width.
+      int pad=field.getCompoundPaddingTop()+field.getCompoundPaddingBottom();
+      int inner=Math.max(1,width-field.getCompoundPaddingLeft()-field.getCompoundPaddingRight());
+      CharSequence value=field.getText();
+      android.text.StaticLayout.Builder builder=android.text.StaticLayout.Builder.obtain(value,0,value.length(),field.getPaint(),inner)
+          .setIncludePad(field.getIncludeFontPadding())
+          .setLineSpacing(field.getLineSpacingExtra(),field.getLineSpacingMultiplier())
+          .setBreakStrategy(field.getBreakStrategy()).setHyphenationFrequency(field.getHyphenationFrequency())
+          .setUseLineSpacingFromFallbacks(field.isFallbackLineSpacing());
+      if(field.getMaxLines()>0)builder.setMaxLines(field.getMaxLines());
+      if(field.getEllipsize()!=null)builder.setEllipsize(field.getEllipsize()).setEllipsizedWidth(inner);
+      int expected=builder.build().getHeight()+pad;
+      return Math.max(field.getMeasuredHeight(),Math.max(field.getMinHeight(),expected));
+    }
+    @Override protected void onMeasure(int widthSpec,int heightSpec){
+      int width=naturalSize(MeasureSpec.getMode(widthSpec),MeasureSpec.getSize(widthSpec));
+      int count=getChildCount(), space=width-getPaddingLeft()-getPaddingRight();
+      for(int i=0;i<count;i++){LinearLayout.LayoutParams p=(LinearLayout.LayoutParams)getChildAt(i).getLayoutParams();space-=p.leftMargin+p.rightMargin;}
+      space=Math.max(0,space);
+      for(Tile cell:cells){
+        for(TextView field:new TextView[]{cell.title,cell.detail,cell.settings}){
+          field.getLayoutParams().height=ViewGroup.LayoutParams.WRAP_CONTENT;
+          field.forceLayout();
+        }
+        cell.view.forceLayout();
+      }
+      int titleHeight=0,detailHeight=0,settingsHeight=0;
+      // Assign column widths before the text measures; weight-based LinearLayout
+      // can otherwise first measure text at the wrong width or old row height.
+      for(int i=0;i<count;i++){
+        View child=getChildAt(i);
+        int column=space*(i+1)/count-space*i/count;
+        child.measure(MeasureSpec.makeMeasureSpec(column,MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(0,MeasureSpec.UNSPECIFIED));
+      }
+      for(Tile cell:cells){
+        int inner=cell.view.getMeasuredWidth()-cell.view.getPaddingLeft()-cell.view.getPaddingRight();
+        titleHeight=Math.max(titleHeight,naturalFieldHeight(cell.title,inner));
+        detailHeight=Math.max(detailHeight,naturalFieldHeight(cell.detail,inner));
+        settingsHeight=Math.max(settingsHeight,naturalFieldHeight(cell.settings,inner));
+      }
+      for(Tile cell:cells){
+        cell.title.getLayoutParams().height=titleHeight;
+        cell.detail.getLayoutParams().height=detailHeight;
+        cell.settings.getLayoutParams().height=settingsHeight;
+        cell.title.forceLayout();cell.detail.forceLayout();cell.settings.forceLayout();
+        cell.view.forceLayout();
+      }
+      int height=0;
+      for(int i=0;i<count;i++){
+        View child=getChildAt(i);
+        int column=space*(i+1)/count-space*i/count;
+        child.measure(MeasureSpec.makeMeasureSpec(column,MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(0,MeasureSpec.UNSPECIFIED));
+        LinearLayout.LayoutParams p=(LinearLayout.LayoutParams)child.getLayoutParams();
+        height=Math.max(height,p.topMargin+child.getMeasuredHeight()+p.bottomMargin);
+      }
+      setMeasuredDimension(resolveSize(width,widthSpec),resolveSize(height+getPaddingTop()+getPaddingBottom(),heightSpec));
+    }
+    @Override protected void onLayout(boolean changed,int l,int t,int r,int b){
+      boolean rtl=getLayoutDirection()==View.LAYOUT_DIRECTION_RTL;
+      int x=rtl?r-l-getPaddingRight():getPaddingLeft();
+      for(int i=0;i<getChildCount();i++){
+        View child=getChildAt(i);
+        LinearLayout.LayoutParams p=(LinearLayout.LayoutParams)child.getLayoutParams();
+        int w=child.getMeasuredWidth(),y=getPaddingTop()+p.topMargin;
+        int left=rtl?x-p.rightMargin-w:x+p.leftMargin;
+        child.layout(left,y,left+w,y+child.getMeasuredHeight());
+        x+=rtl?-(p.leftMargin+w+p.rightMargin):p.leftMargin+w+p.rightMargin;
+      }
+    }
+  }
+  TileRow tileRow(){return new TileRow();}
+  LinearLayout.LayoutParams tileParams(){
+    LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1);
+    p.setMargins(dp(3),dp(3),dp(3),dp(3));return p;
+  }
   void refreshLibrary(ArtCollection c){
     if(libraryDialog==null||!libraryDialog.isShowing())return;
     // Keep the current scroll position and existing tiles when only selections,
@@ -146,10 +230,10 @@ final class ArtEditor {
         TextView heading=host.row((images?"图片":"文字")+"烟花 · "+indices.size()+" 个",16,0xffa7bbdf);heading.setPadding(dp(6),dp(10),0,dp(10));line.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
         TextView group=button("整组选取",0xffffce92,()->toggleGroup(images));group.setTag(images);line.addView(group);groupActions.add(group);libraryList.addView(line);
         for(int row=0;row<indices.size();row+=cols){
-          LinearLayout tiles=new LinearLayout(host);
+          TileRow tiles=tileRow();
           for(int j=0;j<cols;j++){
-            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.setMargins(dp(3),dp(3),dp(3),dp(3));
-            if(row+j<indices.size()){int index=indices.get(row+j);Tile tile=new Tile(index,c.entries.get(index));libraryTiles.add(tile);tiles.addView(tile.view,p);}
+            LinearLayout.LayoutParams p=tileParams();
+            if(row+j<indices.size()){int index=indices.get(row+j);Tile tile=new Tile(index,c.entries.get(index));libraryTiles.add(tile);tiles.addTile(tile);}
             else tiles.addView(new View(host),p);
           }libraryList.addView(tiles);
         }
@@ -171,7 +255,7 @@ final class ArtEditor {
   final class Tile {
     final int index;final String label;final SparkArt art;final LinearLayout view;final TextView title,detail,settings;
     Tile(int i,ArtCollection.Entry item){
-      index=i;label=item.label;art=item.art;view=new LinearLayout(host);view.setOrientation(1);view.setGravity(Gravity.CENTER);view.setPadding(dp(4),dp(4),dp(4),dp(4));view.setFocusable(true);
+      index=i;label=item.label;art=item.art;view=new LinearLayout(host);view.setOrientation(1);view.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);view.setPadding(dp(4),dp(4),dp(4),dp(4));view.setFocusable(true);
       view.setOnClickListener(v->toggle(index));view.setOnLongClickListener(v->{viewWork(index);return true;});
       view.addView(new Glyph(art),new LinearLayout.LayoutParams(-1,dp(88)));
       title=host.row("",13,-1);title.setGravity(Gravity.CENTER);title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);title.setPadding(dp(2),dp(5),dp(2),0);title.setMinHeight(dp(34));view.addView(title,new LinearLayout.LayoutParams(-1,-2));
@@ -186,6 +270,10 @@ final class ArtEditor {
       String state=e.main?(e.art.color?"主图案":"主文字"):"";
       detail.setText((e.enabled?e.seconds+" 秒":"未混放")+(state.isEmpty()?"":" · "+state+"常驻")+(c.enabled?"":" · 暂停"));detail.setTextColor(chosen?0xff453221:0xffbfcce7);
       view.setContentDescription(e.label.replace('\n',' ')+"，"+(chosen?"已选":"未选")+(c.enabled?"":"，全局暂停")+"，"+e.seconds+"秒"+(state.isEmpty()?"":"，"+state)+"，短按选择，长按预览");
+      // Fixed-height fields can change text without invalidating the parent.
+      // Every paint is caused by a library edit, so request this row reflow.
+      view.requestLayout();
+      if(view.getParent() instanceof TileRow)((TileRow)view.getParent()).requestLayout();
     }
   }
   final class Glyph extends View {

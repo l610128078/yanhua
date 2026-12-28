@@ -15,7 +15,7 @@ final class SettingSections {
   };
   static final int[][] KEYS={
     {40,20,0,21,4,1,3},
-    {11,2,13,14,15,38,39,5,12,7,18},
+    {11,2,13,14,15,38,39,5,48,12,7,18},
     {41,42,43,44,32,33,34,35},
     {22,25,26,27,28,29,30,31,8,9,10,36,37},
     {23,47,6,24,19},
@@ -32,7 +32,7 @@ final class SettingSections {
     if(j==Opening.SAVE)visible=a[Opening.KEY]==1;
     if(j>GroundShow.MODE&&j<=GroundShow.PATTERN)visible=GroundShow.active(a);
     if(GroundShow.mode(a)==GroundShow.ONLY){
-      if(j==0||j==1||j==2||j==11||j==13||j==14||j==15||j==20||j==21||j==31||j==32||j==38||j==39)visible=false;
+      if(j==0||j==1||j==2||j==11||j==13||j==14||j==15||j==20||j==21||j==31||j==32||j==38||j==39||j==5||j==48)visible=false;
     }
     if(GroundShow.mode(a)==3&&j>=32&&j<=35)visible=false;
     return visible;

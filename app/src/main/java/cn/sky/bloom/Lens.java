@@ -279,7 +279,8 @@ class Lens {
         skyBusy=true;
         skyWorker.execute(()->{
           try{
-            ByteBuffer pixels=Foreground.estimate(tiny,MASK_SIZE,sampled[6]*Math.signum(horizontal),sampled[7]);
+            boolean featureless=Foreground.featurelessLowLight(tiny,MASK_SIZE);
+            ByteBuffer pixels=featureless?null:Foreground.estimate(tiny,MASK_SIZE,sampled[6]*Math.signum(horizontal),sampled[7]);
             boolean related=prior!=null&&prior.pixels!=null&&now-prior.time<320000000L&&prior.matches(sampled,horizontal,vertical,now);
             float[] alignment=new float[9];
             if(related)Foreground.warp(alignment,prior.pose,prior.fx,prior.fy,sampled,horizontal,vertical);
@@ -288,7 +289,7 @@ class Lens {
             GroundPlane floor=needGround?GroundPlane.sample(tiny,pixels,MASK_SIZE,sampled,horizontal,vertical):null;
             if(floor!=null)floor.mark(pixels);
             // Bridge one missed sample without extending the old timestamp.
-            if(pixels==null&&related&&now-prior.time<215000000L){
+            if(pixels==null&&!featureless&&related&&now-prior.time<215000000L){
               // Drop station permissions immediately, even when keeping an
               // aerial mask through a single inconclusive camera sample.
               SkyResult held=new SkyResult(prior.pixels,prior.pose,prior.fx,prior.fy,prior.time,generation);
