@@ -39,6 +39,20 @@ final class ForegroundCheck {
     require(Foreground.estimate(new byte[N*N*4],N)==null,"black frame stays unknown");
     byte[] clear=new byte[N*N*4];for(int y=0;y<N;y++)for(int x=0;x<N;x++)pixel(clear,x,y,0x789bc0);
     require(Foreground.estimate(clear,N)==null,"pure sky has no occluders");
+    byte[] street=new byte[4*N*N];
+    for(int y=0;y<N;y++)for(int x=0;x<N;x++){
+      int sky=(60+x/3)<<16|(118+y/3)<<8|228;
+      int color=y<92?0xcacaca:sky;
+      if(x>28&&x<60&&y>32&&y<61)color=sky; // a sky-coloured window below roof
+      if(x==90&&y>104)color=0x1b3021;
+      pixel(street,x,y,color);
+    }
+    ByteBuffer day=Foreground.estimate(street,N);
+    require(day!=null&&alpha(day,40,45)==255&&alpha(day,80,88)==255,"window and roof");
+    require(alpha(day,45,140)==0&&alpha(day,128,110)==0&&alpha(day,90,126)==255,"blue gradient and thin trunk");
+    for(int y=0;y<N;y++)for(int x=0;x<N;x++)pixel(street,x,y,y>60?0x256126:0x8091dc);
+    ByteBuffer canopy=Foreground.estimate(street,N);
+    require(canopy!=null&&alpha(canopy,20,100)==255&&alpha(canopy,20,18)==0,"canopy covers top");
     System.out.println("PASS foreground local RGB, bright and dark walls, dim sky, foliage holes, gradient, warp, unknown frame");
   }
 }

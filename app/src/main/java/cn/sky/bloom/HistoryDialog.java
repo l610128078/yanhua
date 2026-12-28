@@ -39,9 +39,29 @@ final class HistoryDialog {
     if(!available)list.addView(a.row("暂时无法读取本地更新日志。",16,0xffffce92));
     else if(history){
       List<ReleaseHistory.Entry> old=ReleaseHistory.previous(entries,code);
-      list.addView(a.row("共 "+old.size()+" 个历史版本 · 点击展开查看",14,0xffbfcce7));
-      if(old.isEmpty())list.addView(a.row("暂无更早的版本记录。",16,0xffbfcce7));
+      android.widget.EditText filter=new android.widget.EditText(a);
+      filter.setHint("搜索版本号或更新内容");filter.setSingleLine(true);
+      filter.setTextColor(-1);filter.setHintTextColor(0xffbfcce7);filter.setMinHeight(a.dp(48));
+      filter.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+      list.addView(filter);
+      TextView summary=a.row("共 "+old.size()+" 个历史版本 · 点击展开查看",14,0xffbfcce7);
+      list.addView(summary);
+      int first=list.getChildCount();
       for(ReleaseHistory.Entry entry:old)add(a,list,entry,true);
+      if(old.isEmpty()){filter.setVisibility(View.GONE);summary.setText("暂无更早的版本记录。");}
+      filter.addTextChangedListener(new android.text.TextWatcher(){
+        public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+        public void onTextChanged(CharSequence s,int start,int before,int count){}
+        public void afterTextChanged(android.text.Editable text){
+          String query=text.toString();int found=0;
+          for(int i=0;i<old.size();i++){
+            boolean match=old.get(i).matches(query);
+            list.getChildAt(first+i).setVisibility(match?View.VISIBLE:View.GONE);
+            if(match)found++;
+          }
+          summary.setText(found==0?"没有匹配的历史版本":"共 "+found+" 个历史版本 · 点击展开查看");
+        }
+      });
     }else{
       ReleaseHistory.Entry entry=ReleaseHistory.current(entries,code);
       if(entry==null)list.addView(a.row("当前版本暂无更新日志。",16,0xffbfcce7));
@@ -51,7 +71,11 @@ final class HistoryDialog {
       if(Build.VERSION.SDK_INT>=30){android.graphics.Insets safe=w.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());root.setPadding(safe.left,safe.top,safe.right,safe.bottom);}
       else root.setPadding(w.getSystemWindowInsetLeft(),w.getSystemWindowInsetTop(),w.getSystemWindowInsetRight(),w.getSystemWindowInsetBottom());return w;
     });
-    dialog.setContentView(root);dialog.show();if(dialog.getWindow()!=null)dialog.getWindow().setLayout(-1,-1);root.requestApplyInsets();
+    dialog.setContentView(root);
+    if(dialog.getWindow()!=null)dialog.getWindow().setSoftInputMode(
+        android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN|
+        android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+    dialog.show();if(dialog.getWindow()!=null)dialog.getWindow().setLayout(-1,-1);root.requestApplyInsets();
   }
   static void add(Options a,LinearLayout list,ReleaseHistory.Entry entry,boolean collapse){
     LinearLayout card=new LinearLayout(a);card.setOrientation(1);card.setBackground(Options.bg(0xff202b42,a.dp(14)));card.setPadding(a.dp(16),a.dp(4),a.dp(16),a.dp(6));

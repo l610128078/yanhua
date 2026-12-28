@@ -47,7 +47,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
       KeyPairGenerator generator=KeyPairGenerator.getInstance("RSA");
       generator.initialize(2048);key=generator.generateKeyPair();
       String sha=Release.digest("fixture only, no APK".getBytes(StandardCharsets.UTF_8));
-      String properties="versionCode=38\nversionName=1.14.5\nnotes=仅限隔离验收\nsha256="+sha+"\n";
+      String properties="versionCode=39\nversionName=1.14.6\nnotes=仅限隔离验收\nsha256="+sha+"\n";
       Release unsigned=new Release(properties);
       Signature signer=Signature.getInstance("SHA256withRSA");
       signer.initSign(key.getPrivate());signer.update(unsigned.signingBytes());
@@ -157,16 +157,20 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
   private void history(Options o)throws Exception{
     runOnMainSync(()->o.openSettingsPage(SettingSections.ABOUT,0));
     click("本次更新日志");
-    await(()->windowText("当前安装版本 v1.14.4")&&windowText("关于与更新新增本次更新日志"),8000,"Current actual version notes absent");
+    await(()->windowText("当前安装版本 v1.14.5")&&windowText("调整前景遮挡"),8000,"Current actual version notes absent");
     click("‹ 返回");
     click("历史版本更新日志");
-    await(()->windowText("v1.14.3"),8000,"Prior version is not first visible");
+    await(()->windowText("v1.14.4"),8000,"Prior version is not first visible");
+    actionOnDescription("v1.14.4，展开更新内容",AccessibilityNodeInfo.ACTION_CLICK);
+    await(()->windowText("关于与更新新增本次更新日志"),8000,"Previous release must expand");
+    await(()->enterText(getUiAutomation().getRootInActiveWindow(),"v1.14.3"),8000,"Cannot filter history");
+    await(()->windowText("共 1 个历史版本")&&windowText("v1.14.3"),8000,"Exact version filter");
     actionOnDescription("v1.14.3，展开更新内容",AccessibilityNodeInfo.ACTION_CLICK);
     await(()->windowText("每份自定义作品独立设置"),8000,"Expanded previous notes absent");
     click("‹ 返回");
     try(java.io.InputStreamReader reader=new java.io.InputStreamReader(app.getAssets().open(ReleaseHistory.ASSET),StandardCharsets.UTF_8)){
       java.util.List<ReleaseHistory.Entry> records=ReleaseHistory.read(reader);
-      require(ReleaseHistory.current(records,37)!=null&&ReleaseHistory.previous(records,37).get(0).code==36&&records.get(records.size()-1).code==1,"Packaged full history through 1.0");
+      require(ReleaseHistory.current(records,38)!=null&&ReleaseHistory.previous(records,38).get(0).code==37&&records.get(records.size()-1).code==1,"Packaged full history through 1.0");
     }
   }
   private boolean enterText(AccessibilityNodeInfo n,String value){
@@ -250,7 +254,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     require(!ArtEditor.collection(p).entries.get(0).main&&ArtEditor.collection(p).entries.get(1).main,"Only one main per kind");
     sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
     runOnMainSync(()->o.editor.work(0));
-    click("暂不燃放");
+    click("退出普通混放");
     await(()->ArtEditor.collection(p).activeCount()==3,8000,"Single work disable did not apply");
     sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
     require(ArtEditor.collection(p).entries.size()==4,"Disable must not delete");
@@ -259,6 +263,9 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     await(()->ArtEditor.load(app)==null,8000,"Global pause not applied");
     require(ArtEditor.collection(p).entries.size()==4,"Pause lost works");
     runOnMainSync(()->o.editor.menu());
+    click("恢复暂停前的选择");
+    await(()->ArtEditor.collection(p).activeCount()==3,8000,"Restore prior selection only");
+    require(!ArtEditor.collection(p).entries.get(0).enabled&&ArtEditor.collection(p).main(false)!=null,"Restore lost main or re-enabled disabled work");
     click("启用全部作品");
     await(()->ArtEditor.collection(p).activeCount()==4,8000,"Enable all did not apply");
     runOnMainSync(o::finish);
@@ -279,7 +286,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     try{
       app=getTargetContext().getApplicationContext();
       require("cn.sky.bloom".equals(app.getPackageName()),"Expected normal application id, not review APK");
-      require(Updates.installed(app).getLongVersionCode()==37,"Expected candidate version 37");
+      require(Updates.installed(app).getLongVersionCode()==38,"Expected candidate version 38");
       // Isolate the update flow from the separate first-run show. This is
       // an existing local preference in a disposable emulator install.
       require(app.getSharedPreferences("show",0).edit().putBoolean(Opening.SEEN,true)

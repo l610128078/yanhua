@@ -70,6 +70,17 @@ final class MainArtCheck {
       require(s.frame(shell.time+seconds*.73f,s.origin,1.8f,2.7f)>150,"late frame beyond old cutoff if long");
       require(s.frame(shell.time+seconds*1.04f+.3f,s.origin,1.8f,2.7f)==0,"finite burnout");
     }
+    // A narrow artwork should favour the actual strip of visible sky,
+    // even when the rectangular bounding box would straddle a roof.
+    int[] planOptions=ArtMixCheck.settings(1,2,0,0);
+    Show planShow=new Show(planOptions,Show.upright(0,Show.elevation(planOptions)),null);
+    planShow.m=planShow.origin;planShow.fx=2;planShow.fy=2;
+    java.nio.ByteBuffer matte=java.nio.ByteBuffer.allocate(64*64*4);
+    for(int i=0;i<4096;i++)if(i/64<33)matte.put(i*4+3,(byte)255);
+    planShow.foreground=new Foreground.View(matte,64,new float[]{1,0,0,0,1,0,0,0,1});
+    SparkArt line=ArtMixCheck.art(false,0);Arrays.fill(line.y,0);
+    MainArt.Plan picked=MainArt.plan(planShow,false,false,line);
+    require(picked.level>0&&MainArt.projectionScore(planShow,picked,line)>.9,"place strokes above roof before launch");
     int portrait=testPersistent(2.0f,1.2f),landscape=testPersistent(1.8f,3.0f),mirror=testPersistent(-2.0f,1.2f);
     int[] groundOptions=ArtMixCheck.settings(1,2,0,0);groundOptions[GroundShow.MODE]=GroundShow.ONLY;
     Show ground=new Show(groundOptions,Show.upright(0,.25),null);ground.setMainArt(text,image);

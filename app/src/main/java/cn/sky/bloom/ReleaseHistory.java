@@ -17,6 +17,11 @@ final class ReleaseHistory {
   static final class Entry {
     final String version,status,notes;final long code;
     Entry(String v,long c,String s,String n){version=v;code=c;status=s;notes=n;}
+    boolean matches(String query){
+      String term=query.trim().toLowerCase(java.util.Locale.ROOT);
+      return title().toLowerCase(java.util.Locale.ROOT).contains(term)
+          ||notes.toLowerCase(java.util.Locale.ROOT).contains(term);
+    }
     String title(){return "v"+version+(status.isEmpty()?"":" "+status);}
   }
   static List<Entry> read(Reader source)throws IOException{
