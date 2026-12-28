@@ -46,6 +46,7 @@ class Show {
   private static final float[] TRAIL_DENSITIES={.55f,.78f,1f,1.4f,1.85f};
   final int trailDensity,ascentDensity,ascentRatio;
   GiantShow giant;
+  NewYear newYear;
   final float ascentTail,ascentWidth,ascentBrightness;
   final float thickness,trailWidth,trailBrightness;
   float zoomDetail;
@@ -84,6 +85,7 @@ class Show {
   static double elevation(int[] o) {
     if(GiantShow.solo(o))return GiantShow.PITCH;
     if(GroundShow.mode(o)==GroundShow.ONLY)return GroundShow.elevation(o);
+    if(Presets.newYear(o))return Math.toRadians(25);
     if(Presets.active(o)==Presets.all[4] && Density.level(o)>0 && Observation.mode(o)==Observation.GROUND) return Math.toRadians(21);
     return Math.atan2(mainRise(o),targetRange(o));
   }
@@ -1087,6 +1089,11 @@ class Show {
       if(t<=giant.endTime())giant.draw(t);
     }
     if(GroundShow.mode(opt)==GroundShow.ONLY)return finishFrame();
+    if(profile!=null&&profile.pattern==6&&previewDesign==null){
+      if(newYear==null)newYear=new NewYear(this);
+      newYear.frame(t);
+      return finishFrame();
+    }
     if(mainArt!=null)mainArt.launch(this,t);
     if (t >= next) {
       int n = new int[] {1, 3, 6}[opt[1]];

@@ -38,8 +38,10 @@ final class Presets {
     new Profile("纽约 · 独立日","色彩鲜艳的城市烟花连续绽放",0,2,2,0,2,1,3,3,3,0,4,1,1,4,6,18,20,24,25,42),
     new Profile("马德拉 · 全城跨年","远近都有烟花，天际线一直亮着",0,2,2,0,2,2,2,2,4,0,5,1,1,2,6,12,14,26,34),
     new Profile("佛罗里达 · 童话夜空","暖色花球、爱心和童话图案",4,1,1,0,1,2,2,2,1,0,2,1,1,4,10,41,43,44,45,47),
-    new Profile("蒙特利尔 · 国际烟花大赛","不同配色交替，烟花连绵不断",1,2,2,0,1,2,3,3,2,0,4,1,2,4,7,11,18,23,25,32,36)
+    new Profile("蒙特利尔 · 国际烟花大赛","不同配色交替，烟花连绵不断",1,2,2,0,1,2,3,3,2,0,4,1,2,4,7,11,18,23,25,32,36),
+    new Profile("2027 · 三羊开泰","金色倒数、新年快乐、三羊跃空、双尾流星与彩色大柳。32 秒循环，建议横屏。",6,2,1,0,2,2,2,2,0,0,0,1,1,2,4,6,12)
   };
+  static boolean newYear(int[] o){return active(o)!=null&&active(o).pattern==6;}
   static Profile active(int[] o) {
     int n=o.length>PRESET?o[PRESET]:0;
     return n>0 && n<=all.length?all[n-1]:null;
@@ -48,6 +50,10 @@ final class Presets {
   static void apply(int[] o,int id) {
     if(id==0){o[PRESET]=0;return;}
     Profile p=all[id-1];
+    if(p.pattern==6){
+      if(GiantShow.solo(o))o[GiantShow.KEY]=0;
+      if(GroundShow.mode(o)==GroundShow.ONLY)o[GroundShow.MODE]=GroundShow.ORIGINAL;
+    }
     Flowers.save(o,p.mask);
     o[PRESET]=id; o[1]=p.layout; o[2]=p.distance; o[3]=p.color; o[4]=p.pace;
     o[5]=p.tail; o[11]=p.size; o[12]=p.thick; o[13]=p.coverage; o[14]=p.pitch;
