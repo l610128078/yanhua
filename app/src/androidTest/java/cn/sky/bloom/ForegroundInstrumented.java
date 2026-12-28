@@ -63,6 +63,38 @@ final class ForegroundInstrumented {
       return peak;
     }finally{image.close();}
   }
+  static int litPixels(ImageReader reader){
+    long deadline=SystemClock.uptimeMillis()+4000;Image image=null;
+    while(image==null&&SystemClock.uptimeMillis()<deadline){image=reader.acquireLatestImage();if(image==null)SystemClock.sleep(15);}
+    require(image!=null,"Giant EGL frame not delivered");
+    try{
+      Image.Plane plane=image.getPlanes()[0];ByteBuffer bytes=plane.getBuffer();int lit=0;
+      // Sample the central 80%; dark, uniform synthetic camera cannot create bright pixels.
+      int stride=Math.max(1,Math.min(image.getWidth(),image.getHeight())/N);
+      for(int y=image.getHeight()/10;y<image.getHeight()*9/10;y+=stride)
+        for(int x=image.getWidth()/10;x<image.getWidth()*9/10;x+=stride){
+          int j=y*plane.getRowStride()+x*plane.getPixelStride();
+          if(Math.max(bytes.get(j)&255,Math.max(bytes.get(j+1)&255,bytes.get(j+2)&255))>35)lit++;
+        }
+      return lit;
+    }finally{image.close();}
+  }
+  static void giant(Lens lens,ImageReader screen,ImageReader video,int[] opts){
+    int[] o=opts.clone();o[GiantShow.KEY]=4;o[GiantShow.SIZE]=1;o[6]=0;o[18]=0;o[GroundShow.MODE]=GroundShow.BOTH;
+    o[HorizonMask.KEY]=HorizonMask.OFF;
+    float[] p=Show.upright(0,GiantShow.PITCH);
+    camera(lens,Color.rgb(3,5,9),0,0,false);
+    lens.horizon(o,p,lens.fx,lens.fy,SystemClock.elapsedRealtimeNanos());
+    Show s=new Show(o,p,null);s.frame(0,p,lens.fx,lens.fy);
+    lens.draw(false,null,0,0);int base=litPixels(screen);
+    lens.draw(true,null,0,SystemClock.elapsedRealtimeNanos());int baseVideo=litPixels(video);
+    int n=s.frame(s.giant.burst+2.5f,p,lens.fx,lens.fy);
+    require(n>1000&&s.totalShells==1&&s.city==null&&s.ground==null,"Single giant scene, actual particles");
+    lens.draw(false,s,n,0);int a=litPixels(screen);
+    lens.draw(true,s,n,SystemClock.elapsedRealtimeNanos());int b=litPixels(video);
+    require(a>base+100&&b>baseVideo+100,"Giant not painted: "+base+" -> "+a+", "+baseVideo+" -> "+b);
+    require(s.frame(s.giant.endTime()+1,p,lens.fx,lens.fy)==0&&s.totalShells==1,"No giant loop");
+  }
   static void ascent(Lens lens,ImageReader screen,ImageReader video,int[] opts){
     opts[HorizonMask.KEY]=HorizonMask.OFF;
     opts[Density.KEY]=6;opts[Density.FAR_KEY]=1;opts[Density.CUSTOM_KEY]=40;opts[6]=0;
@@ -147,6 +179,7 @@ final class ForegroundInstrumented {
         opts[HorizonMask.KEY]=HorizonMask.AUTO;
       }
       ascent(lens,screen,video,opts);
+      giant(lens,screen,video,opts);
       // Frame geometry changes invalidate old results before the worker returns.
       lens.resizeScreen(N,N,90,opts,false);
       require(lens.active==null&&lens.skyResult==null,"rotation retained stale matte");

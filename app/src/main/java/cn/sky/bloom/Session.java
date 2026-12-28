@@ -27,9 +27,10 @@ class Session implements SensorEventListener {
   // Keep UI work bounded; the fade is sampled from the same cinematic clock.
   // Stop and non-aerial modes clear immediately, regardless of the throttle.
   void updateOpeningGuide(long now,float time,float vertical,boolean dragging){
-    float alpha=opening==null||exitAt!=0?0:opening.guideAlpha(time,pose,vertical,dragging);
-    int step=Math.round(alpha*20);
-    String text=step==0?"":opening.guideText(time,pose,vertical,dragging);
+    boolean giant=show!=null&&show.giant!=null&&exitAt==0;
+    String text=giant?show.giant.guideText(time,pose,dragging):opening==null||exitAt!=0?"":opening.guideText(time,pose,vertical,dragging);
+    float alpha=giant?(text.isEmpty()?0:1):opening==null||exitAt!=0?0:opening.guideAlpha(time,pose,vertical,dragging);
+    int step=Math.round(alpha*20);if(step==0)text="";
     if(step==0){clearOpeningGuide();return;}
     if(now<nextOpeningGuide && text.equals(lastOpeningGuide))return;
     if(step==lastOpeningAlpha && text.equals(lastOpeningGuide))return;
@@ -45,6 +46,7 @@ class Session implements SensorEventListener {
 
   boolean beginDemo(){
     android.content.SharedPreferences prefs=ui.getSharedPreferences("show",0);
+    if(GiantShow.active(settings))return false;
     if(!Opening.autoPlay(prefs.getBoolean(Opening.SEEN,false),prefs.getBoolean(Opening.REPLAY,false)))return false;
     try{
       demo=new Sound(ui,settings);
@@ -467,6 +469,7 @@ class Session implements SensorEventListener {
         if(GroundShow.mode(settings)==GroundShow.ONLY){
           guide="地面烟花 · "+(Math.abs(diff)<=5?"已对准":(diff>0?"抬高 ":"降低 ")+Math.abs(diff)+"°");
         }
+        if(GiantShow.active(settings))guide=GiantShow.names[GiantShow.kind(settings)]+" · "+(Math.abs(diff)<=4?"已对准":(diff>0?"↑ 抬高 ":"↓ 降低 ")+Math.abs(diff)+"°");
         if(dragging)guide="手指视角 · "+guide;
         String hint = guide + "　·　轻触点火";
         if (ready && movie == null && demo==null)
@@ -496,8 +499,8 @@ class Session implements SensorEventListener {
           int[] active=demo!=null?Opening.demoOptions(settings):settings;
           show=new Show(active,pose,audio);
           if(demo==null){show.designs=designs;show.setMainArt(mainText,mainPicture);}
-          opening=active[Opening.KEY]==1?new Opening(show):null;
-          if(demo!=null)opening.showcase();
+          opening=!GiantShow.active(active)&&active[Opening.KEY]==1?new Opening(show):null;
+          if(demo!=null&&opening!=null)opening.showcase();
           now=SystemClock.elapsedRealtimeNanos();
           start=now;
           audio.startAt(start);
@@ -541,7 +544,7 @@ class Session implements SensorEventListener {
           }
           movie.drain(false);
           lens.draw(true,show,n,now-videoStart+1000000000L);
-          if(now-videoStart>180000000000L){stop();return;}
+          if(now-videoStart>180000000000L||show!=null&&show.giant!=null&&(now-start)*1e-9f>=show.giant.endTime()){stop();return;}
         }
         if(show!=null)show.reportFrameCost((SystemClock.elapsedRealtimeNanos()-now)*1e-6f);
       }

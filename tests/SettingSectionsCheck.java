@@ -12,7 +12,7 @@ class SettingSectionsCheck {
     for(int[] group:SettingSections.KEYS)for(int k:group)check(seen.add(k),"duplicate "+k);
     check(seen.equals(expected),"missing setting");
     check(!SettingSections.hasPage(SettingSections.HOME)&&!SettingSections.hasPage(7),"invalid page");
-    int[] a=new int[53];
+    int[] a=new int[56];
     for(int mode=0;mode<4;mode++){
       a[GroundShow.MODE]=mode;
       check(SettingSections.visible(GroundShow.MODE,a),"mode unreachable");
@@ -20,7 +20,7 @@ class SettingSectionsCheck {
       check(SettingSections.visible(0,a)==(mode!=GroundShow.ONLY),"air picker state");
       check(SettingSections.visible(34,a)==(mode!=3),"ground smoke state");
       check(SettingSections.visible(21,a)==(mode!=GroundShow.ONLY),"density state");
-      for(int key=Show.TRAIL_DENSITY_KEY;key<=Show.ASCENT_DENSITY_KEY;key++)check(SettingSections.visible(key,a)==(mode!=GroundShow.ONLY),"trail settings state");
+      for(int key=Show.TRAIL_DENSITY_KEY;key<=Show.ASCENT_RATIO_KEY;key++)check(SettingSections.visible(key,a)==(mode!=GroundShow.ONLY),"trail settings state");
       check(SettingSections.visible(23,a)&&SettingSections.visible(19,a),"media settings hidden");
     }
     a[GroundShow.MODE]=0;
@@ -33,6 +33,6 @@ class SettingSectionsCheck {
     a[HorizonMask.KEY]=HorizonMask.MANUAL;
     check(SettingSections.visible(HorizonMask.OFFSET,a),"manual horizon");
     a[Density.KEY]=6;check(SettingSections.visible(Density.CUSTOM_KEY,a)&&SettingSections.visible(Density.FAR_KEY,a),"city detail");
-    System.out.println("All 51 settings routed exactly once; conditional visibility and category boundaries verified");
+    System.out.println("All 54 settings routed exactly once; conditional visibility and category boundaries verified");
   }
 }
