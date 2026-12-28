@@ -138,12 +138,16 @@ final class GroundShow {
       if(!s.supported(x,y,z))return;
       if(s.volume>0&&s.sound!=null)sound(now,age);
       float fade=Math.min(1,(4.1f-age)*1.35f);
-      if(GroundEffects.light(s.opt))s.dot(x,y,z+.28f*scale,3.8f*scale,tint,.19f*fade,1);
+      if(GroundEffects.light(s.opt)){
+        float glow=.19f*fade;
+        if(s.cinema.enabled)glow=CinematicSmoke.groundGlow(true,true,age,4.1f,glow);
+        s.dot(x,y,z+.28f*scale,3.8f*scale,tint,glow,1);
+      }
       if(s.smokeMode>0 && GroundEffects.smoke(s.opt))
         for(int j=0;j<(s.smokeMode==2?6:3);j++){
           float u=(age+j*.43f)%2.6f;
-          s.cloud(x+s.wind*u*.48f,y,z+scale*(.6f+u*1.2f),scale*(2+u*1.7f),0xcbb9ac,
-            fade*.105f*(1-u/2.6f),j*.17f);
+          s.cinemaCloud(x+s.wind*u*.48f,y,z+scale*(.6f+u*1.2f),scale*(2+u*1.7f),0xcbb9ac,
+            fade*.105f*(1-u/2.6f),j*.17f,u,2.6f,true,0x827b76);
         }
       int n=s.quality==Quality.LOW?108:s.quality==Quality.HIGH?320:200;
       int trails=s.quality==Quality.LOW?2:3+s.opt[5];

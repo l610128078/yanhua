@@ -193,6 +193,9 @@ final class GiantShow {
   float endTime(){return Math.max(finishTime(),AudioTiming.at(s.opt,burst,distance)+(Mix.field(s.opt)?10.8f:1.8f));}
   float rise(float now){float u=clamp((now-start)/(burst-start));return ground+(z-ground)*(u*(1.5f-.5f*u));}
   void draw(float now){
+    CinematicGiant.Frame film=CinematicGiant.forExisting(this,s.cinema.enabled,now);
+    boolean filmColor=Observation.value(s.opt,COLOR,0,colors.length)!=0;
+    boolean paletteChosen=s.cinema.palette!=CinematicPalette.ORIGINAL;
     boolean field=Mix.field(s.opt);
     float pan=FieldAudio.spread((s.m[0]*x+s.m[3]*y+s.m[6]*z)/distance,s.fx);
     float gain=s.volume*Math.min(1.2f,(float)Math.sqrt(900/Math.max(1,distance)));
@@ -209,7 +212,19 @@ final class GiantShow {
       for(int i=0;i<n;i++){
         float t=now-i*step;if(t<start)break;
         float p=rise(t),prev=rise(Math.max(start,t-step));if(p-ground<6&&!s.supported(x,y,ground))break;
-        s.stroke(x,y,p,Math.min(5,1.5f+distance/800)*1.65f,kind==19?0xe3f4ff:0xffab58,fade*1.12f*(1-i/(float)n)*1.1f,0,0,0,p-prev);
+        float width=Math.min(5,1.5f+distance/800)*1.65f,energy=fade*1.12f*(1-i/(float)n)*1.1f;
+        int tint=kind==19?0xe3f4ff:0xffab58;
+        if(film.active){
+          energy*=film.ascentGain;tint=s.cinema.color(tint,0,filmColor);
+          if(!paletteChosen)tint=film.coreColor(tint,filmColor);
+          if(i>0){
+            CinematicTrail.sample(true,CinematicTrail.Style.ASCENT,i/(float)n,t,
+                CinematicStyle.id(start,0,i),width,energy,tint,s.cinema.cool(tint,filmColor),
+                filmColor,s.wind/5f,0,.22f,s.cinema.trail);
+            width=s.cinema.trail.width;energy=s.cinema.trail.intensity;tint=s.cinema.trail.rgb;
+          }
+        }
+        s.stroke(x,y,p,width,tint,energy,0,0,0,p-prev);
       }
       return;
     }
@@ -220,9 +235,21 @@ final class GiantShow {
       s.audioCue(AudioTiming.at(s.opt,now,distance),FieldAudio.GIANT_ROLL,gain*.65f,pan,1);
     }
     float flash=(float)Math.exp(-t*9);
-    s.dot(x,y,z,radius*.28f,0xffd19b,.75f*flash,1);
-    s.dot(x,y,z,radius*.065f,0xffe9cd,2.4f*flash,0);
-    if(s.smokeMode>0&&t>0){float opacity=(s.smokeMode==2?.11f:.07f)*(1-t/life);s.cloud(x+(s.wind* t*.40f),y,z-radius*.06f*t/life,radius*(.20f+.45f*t/life),0xb39b91,opacity,.5f);}
+    int halo=0xffd19b,core=0xffe9cd;
+    if(film.active){
+      flash*=film.coreGain;halo=s.cinema.color(halo,0,filmColor);core=s.cinema.color(core,0,filmColor);
+      if(!paletteChosen){halo=film.coreColor(halo,filmColor);core=film.coreColor(core,filmColor);}
+      if(s.smokeMode>0&&flash>.015f&&s.cinema.lightCount<CinematicSmoke.MAX_LIGHTS)
+        s.cinema.lights[s.cinema.lightCount++]=new CinematicSmoke.Light(x,y,z,halo,flash,radius);
+    }
+    s.dot(x,y,z,radius*.28f,halo,.75f*flash,1);
+    s.dot(x,y,z,radius*.065f,core,2.4f*flash,0);
+    if(s.smokeMode>0&&t>0){
+      float opacity=(s.smokeMode==2?.11f:.07f)*(1-t/life);
+      if(film.active)s.cinemaCloud(x+s.wind*t*.40f,y,z-radius*.06f*t/life,radius*(.20f+.45f*t/life),
+          0xb39b91,opacity,.5f,t,life,false,0x535963);
+      else s.cloud(x+(s.wind*t*.40f),y,z-radius*.06f*t/life,radius*(.20f+.45f*t/life),0xb39b91,opacity,.5f);
+    }
     int samples=peony?0:Math.min(28,(quality==Quality.LOW?6:quality==Quality.HIGH?16:11));
     samples=Math.min(samples,Math.max(1,pointBudget/count-1));
     float span=(willow?2.15f:.75f)*Show.lengthFactor(Observation.value(s.opt,TAIL,1,tails.length));
@@ -232,8 +259,10 @@ final class GiantShow {
       if(kind==30&&layer[i]>0)delay=.42f*layer[i];
       float individualLife=life*(.82f+.17f*seed[i]);
       if(t>=individualLife)continue;
+      float history=film.active?CinematicTrail.historySpan(CinematicTrail.Style.GIANT_CROWN,span,
+          Math.max(0,t-delay),true):span;
       for(int j=0;j<=samples;j++){
-        float q=t-j*span/Math.max(1,samples);if(q<0)break;
+        float q=t-j*history/Math.max(1,samples);if(q<0)break;
         float rate=(peony?1.7f:1.28f)*(.90f+.20f*seed[i]);
         float progress=1-(float)Math.exp(-q*rate);
         float local=q<delay?0:1-(float)Math.exp(-(q-delay)*1.9f);
@@ -254,8 +283,26 @@ final class GiantShow {
         if(j>0)v*=.63f;
         float size=Math.min(4.5f,1+distance/900)*(j==0?2.35f:1.45f);
         int c=color(i,age);
-        float speed=radius*(j==0?.045f:span/Math.max(1,samples)*.76f)*(delay==0?rate*(1-progress):q<delay?0:1.9f*(1-local));
-        s.stroke(px,py,pz,size,c,v*(j==0?2.1f:1.22f),0,
+        float energy=v*(j==0?2.1f:1.22f);
+        if(film.active){
+          float tip=j/(float)Math.max(1,samples);long id=CinematicStyle.id(start,seed[i],i);
+          energy*=j==0?film.head(seed[i]):film.trail(tip);
+          // The secondary accent re-lights a stable subset of existing branch
+          // heads. No extra points; the small local accent is bounded and
+          // follows the authored envelope, not camera time or frame index.
+          if(j==0&&(Float.floatToIntBits(seed[i])&3)==0)
+            energy*=1+Math.max(0,Math.min(.25f,(film.headGain-1.04f)*5));
+          c=s.cinema.color(c,age,filmColor);
+          if(!paletteChosen)c=film.sparkColor(c,filmColor,tip);
+          if(j>0){
+            CinematicTrail.sample(true,CinematicTrail.Style.GIANT_CROWN,tip,q,id,size,energy,c,
+                s.cinema.cool(c,filmColor),filmColor,s.wind/5f,0,.75f,s.cinema.trail);
+            px+=basis[0]*s.cinema.trail.offsetX;py+=basis[3]*s.cinema.trail.offsetX;pz+=s.cinema.trail.offsetY;
+            size=s.cinema.trail.width;energy=s.cinema.trail.intensity;c=s.cinema.trail.rgb;
+          }
+        }
+        float speed=radius*(j==0?.045f:history/Math.max(1,samples)*.76f)*(delay==0?rate*(1-progress):q<delay?0:1.9f*(1-local));
+        s.stroke(px,py,pz,size,c,energy,0,
             peony?0:speed*(basis[0]*coords[k]+basis[3]*coords[k+1]),peony?0:speed*(basis[3]*coords[k]-basis[0]*coords[k+1]),
             peony?0:speed*coords[k+2]-radius*.012f*q/life);
       }

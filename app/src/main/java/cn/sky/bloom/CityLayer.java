@@ -232,11 +232,25 @@ final class CityLayer {
         float vx=stars[i]*radius,vy=stars[i+1]*radius,vz=stars[i+2]*radius;
         float px=x+vx*f+drift*show.origin[0],py=y+vy*f+drift*show.origin[3],pz=z+vz*f-fall;
         int color = sparkColor(j);
+        boolean style=show.cinema.ordinary(design),explicit=show.opt[3]!=0;
+        if(style){int flower=kind==2?2:kind==3?4:1;
+          v*=CinematicBloom.weight(true,flower,Float.floatToIntBits(time),j,
+              (float)Math.sqrt(stars[i]*stars[i]+stars[i+1]*stars[i+1]+stars[i+2]*stars[i+2]),t,life*stars[i+3]);
+          color=show.cinema.color(color,a,explicit);
+        }
         float spark=kind==0?1.45f:1.38f;
         show.stroke(px,py,pz,spark,color,1.65f*v,0,vx*df,vy*df,vz*df-.12f*t);
         if(hasTail&&j%stride==0) {
+          float width=.82f*show.trailWidth,energy=.52f*v*show.trailBrightness;
+          int tint=Realism.tailColor(color,.4f);
+          if(style){
+            CinematicTrail.sample(true,CinematicStyle.trailStyle(kind==2?2:1,kind==2),.4f,t,
+                CinematicStyle.id(time,seed,j),width,energy,tint,show.cinema.cool(tint,explicit),
+                explicit,show.wind/5f,0,.22f,show.cinema.trail);
+            width=show.cinema.trail.width;energy=show.cinema.trail.intensity;tint=show.cinema.trail.rgb;
+          }
           show.stroke(x+vx*previous+drift*show.origin[0],y+vy*previous+drift*show.origin[3],
-              z+vz*previous-fall, .82f*show.trailWidth, Realism.tailColor(color,.4f), .52f*v*show.trailBrightness,0,vx*df,vy*df,vz*df);
+              z+vz*previous-fall,width,tint,energy,0,vx*df,vy*df,vz*df);
         }
       }
     }
@@ -295,10 +309,10 @@ final class CityLayer {
       int color=red<<16|green<<8|blue;
       float drift=(show.wind+.9f)*t*.66f;
       float opacity=(show.smokeMode==2?.12f:.07f)*decay*transmission;
-      show.cloud(x+drift*show.origin[0],y+drift*show.origin[3],z+t*.6f,
-          radius*.66f+12+t*3f,color,opacity,phase);
-      if(show.quality!=Quality.LOW&&show.loadPressure<.60f)show.cloud(x+radius*.36f+drift*show.origin[0],y-radius*.25f+drift*show.origin[3],z+t*.9f-4,
-          radius*.73f+8+t*2.7f,color,opacity*.71f,1-phase);
+      show.cinemaCloud(x+drift*show.origin[0],y+drift*show.origin[3],z+t*.6f,
+          radius*.66f+12+t*3f,color,opacity,phase,t,life,false,0x53535a);
+      if(show.quality!=Quality.LOW&&show.loadPressure<.60f)show.cinemaCloud(x+radius*.36f+drift*show.origin[0],y-radius*.25f+drift*show.origin[3],z+t*.9f-4,
+          radius*.73f+8+t*2.7f,color,opacity*.71f,1-phase,t,life,false,0x53535a);
     }
   }
 

@@ -246,7 +246,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     await(()->Options.load(o)[key]==value,8000,"Setting not saved "+label);
   }
   private void trailSettings(Options o){
-    require(Options.def.length==ArtDistance.SIZE&&Options.labels.length==ArtDistance.SIZE&&Options.choices.length==ArtDistance.SIZE,"All settings arrays align");
+    require(Options.def.length==CinematicStyle.SIZE&&Options.labels.length==CinematicStyle.SIZE&&Options.choices.length==CinematicStyle.SIZE,"All settings arrays align");
     runOnMainSync(()->o.openSettingsPage(SettingSections.AIR,0));
     trailSetting(o,"拖尾密度","极密",Show.TRAIL_DENSITY_KEY,4);
     trailSetting(o,"升空尾迹长度","特长",Show.ASCENT_LENGTH_KEY,4);

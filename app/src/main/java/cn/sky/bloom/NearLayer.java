@@ -56,7 +56,7 @@ final class NearLayer {
       }
       if(GroundEffects.smoke(s.opt)&&s.smokeMode>0){
         float alpha=Math.max(0,1-age/3.3f)*.11f;
-        s.cloud(x+s.wind*age*.42f,y,z+.6f+age*.8f,2+age*1.8f,0xb9a18c,alpha,phase);
+        s.cinemaCloud(x+s.wind*age*.42f,y,z+.6f+age*.8f,2+age*1.8f,0xb9a18c,alpha,phase,age,3.3f,true,0x827b76);
       }
       if(age>2.45f)return;
       int count=s.quality==Quality.LOW?12:s.quality==Quality.HIGH?36:24;

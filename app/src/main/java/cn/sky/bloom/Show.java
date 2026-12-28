@@ -21,6 +21,7 @@ class Show {
     return groundView.allows(fx*(m[0]*x+m[3]*y+m[6]*z)/d,fy*(m[1]*x+m[4]*y+m[7]*z)/d);
   }
   final int smokeMode;
+  final CinematicStyle cinema;
   final Presets.Profile profile;
   final Random random = new Random();
   final Shell[] flashes=new Shell[12];
@@ -152,6 +153,7 @@ class Show {
   Show(int[] o, float[] rotation, Sound s) {
     opt = o;
     quality=Quality.level(o);
+    cinema=new CinematicStyle(o);
     cityMode=Density.cityEnabled(o);
     density=Math.min(5,Density.level(o)); // Keep original full-density foreground exactly as before.
     smokeMode=Presets.smoke(o); profile=Presets.active(o);
@@ -254,6 +256,20 @@ class Show {
     float norm = (float) Math.sqrt(sx * sx + sy * sy);
     float scale = norm > 3 ? 3 / norm : 1;
     points.put(sx * scale).put(sy * scale);
+  }
+
+  void cinemaHead(float a,float b,float c,float size,int rgb,float strength,float dx,float dy,float dz,
+      boolean glow,boolean core,int family,float age,long id){
+    int slots=cinema.slots(1+(glow?1:0)+(core?1:0),id&Long.MAX_VALUE,glow,core);
+    CinematicSpark.Frame frame=cinema.spark;
+    CinematicSpark.sample(frame,true,false,family,quality,slots,age,size,rgb,strength,0,id);
+    // Replace only the already budgeted old glow/core, not primary points.
+    for(int k=0;k<frame.count;k++){
+      int layer=frame.layer[k];
+      if(layer==CinematicSpark.BODY)stroke(a,b,c,frame.size[k],frame.color[k],frame.gain[k],0,dx,dy,dz);
+      else if(layer==CinematicSpark.CORE||layer==CinematicSpark.HALO)
+        dot(a,b,c,frame.size[k],frame.color[k],frame.gain[k],layer==CinematicSpark.HALO?1:0);
+    }
   }
 
   SparkArt[] designs;
@@ -519,7 +535,7 @@ class Show {
       }
       if(GroundEffects.smoke(opt)&&smokeMode>0&&age<3.6f&&range<850){
         float fadeSmoke=(1-age/3.6f)*(float)Math.exp(-age*.45f);
-        cloud(gx+wind*age*.4f,gy,groundZ+.5f+age*.9f,2+age*1.9f,0xb7a08c,fadeSmoke*.13f*scale,lean*.07f);
+        cinemaCloud(gx+wind*age*.4f,gy,groundZ+.5f+age*.9f,2+age*1.9f,0xb7a08c,fadeSmoke*.13f*scale,lean*.07f,age,3.6f,true,0x827b76);
       }
     }
 
@@ -630,7 +646,17 @@ class Show {
           float previous=Math.max(-delay,q-step);
           float v=1-i/(float)samples;
           float strength=fade*transmission*ascentBrightness*(i==0?1.12f:(.70f+.30f*sin(i*7.47f+lean+t*12))*v*v*.93f);
-          stroke(a,b,c,depthScale*(i==0?1.5f:1.02f)*ascentWidth,0xffad58,
+          float width=depthScale*(i==0?1.5f:1.02f)*ascentWidth;
+          int tint=0xffad58;
+          if(cinema.ordinary(design)&&i>0){
+            CinematicTrail.sample(true,CinematicTrail.Style.ASCENT,i/(float)samples,q,
+                CinematicStyle.id(time,lean,i),width,strength,tint,cinema.cool(tint,opt[3]!=0),
+                opt[3]!=0,wind/5f,0,.22f,cinema.trail);
+            width=cinema.trail.width;strength=cinema.trail.intensity;tint=cinema.trail.rgb;
+          }else if(cinema.ordinary(design)){
+            tint=cinema.color(tint,0,opt[3]!=0);
+          }
+          stroke(a,b,c,width,tint,
               strength,0,a-launchX(previous),b-launchY(previous),c-launchZ(previous));
           if(i==0)dot(a,b,c,5*depthScale,0xff8742,.13f*fade*transmission,1);
         }
@@ -642,6 +668,8 @@ class Show {
       dot(x, y, z, 24 * scale, 0xffefc9, 2.7f * flash, 1);
       if(curtain){silverRain(t);return;}
       boolean willow = longTail(type);
+      boolean style=cinema.ordinary(design),explicit=opt[3]!=0;
+      CinematicTrail.Style material=style?CinematicStyle.trailStyle(type,willow):null;
       int ideal = (int) ((willow ? 39 : 23) * tail);
       // Reductions remain useful even when the quality cap had already
       // limited the default count. Increases never exceed that quality cap.
@@ -660,8 +688,19 @@ class Show {
           if (willow && age<1.26f && seed>.44f && type!=13 && type!=14 && distance<850 && quality!=Quality.LOW) {
             float drift=wind*t*.76f, fade=(1.26f-age)/.26f;
             float end=z+star[j+2]-4.45f*t*t+4.7f*t;
-            if(end>groundZ)dot(x+star[j]+drift*origin[0],y+star[j+1]+drift*origin[3],end,
-              1.45f,0xff8131,fade*.32f*transmission*(.6f+.4f*sin(seed*159+t*14)),0);
+            if(end>groundZ){
+              float a=x+star[j]+drift*origin[0],b=y+star[j+1]+drift*origin[3];
+              float strength=fade*.32f*transmission*(.6f+.4f*sin(seed*159+t*14));
+              if(style&&!explicit){
+                long id=CinematicStyle.id(time,seed,i);
+                CinematicSpark.Frame frame=cinema.spark;
+                CinematicSpark.sample(frame,true,false,CinematicSpark.GOLD_WILLOW,quality,1,
+                    age,1.45f,cinema.color(0xff8131,1,false),0,strength*5,id);
+                for(int k=0;k<frame.count;k++)if(frame.layer[k]==CinematicSpark.DUST)
+                  dot(a+origin[0]*frame.offsetX[k],b+origin[3]*frame.offsetX[k],end+frame.offsetY[k],
+                      frame.size[k],frame.color[k],frame.gain[k],0);
+              }else dot(a,b,end,1.45f,0xff8131,strength,0);
+            }
           }
           continue;
         }
@@ -706,6 +745,14 @@ class Show {
         float rise=design==null?4.7f:ArtHold.shellRise(life);
         float breeze=wind*(.68f+.24f*seed+.18f*star[j+2]/radius);
         if(willow)color=Realism.tailColor(color,Math.max(0,(age-.55f)*1.85f));
+        long styleId=style?CinematicStyle.id(time,seed,i):0;
+        if(style){
+          float radial=(float)Math.sqrt(star[j]*star[j]+star[j+1]*star[j+1]+star[j+2]*star[j+2])/Math.max(.001f,radius);
+          bright*=CinematicBloom.weight(true,type,Float.floatToIntBits(time),i,radial,t,star[j+3]);
+          color=cinema.color(color,age,explicit);
+          float available=child!=null&&t>=wait?t-wait:t;
+          history=CinematicTrail.historySpan(material,history,available,true);
+        }
         for (int k = 0; k <= count; k++) {
           float u = k / (float) count, q = t - u * (.028f + history * u);
           if (q < 0) break;
@@ -778,9 +825,15 @@ class Show {
             c-=elapsed*elapsed*(2+seed*2);
           }
           if (k == 0) {
-            if(quality!=Quality.LOW||distance<500)
-              dot(a,b,c,8.6f*thickness,color,.17f*bright,1);
+            boolean oldGlow=quality!=Quality.LOW||distance<500;
+            boolean oldCore=(design==null||!design.color)&&(quality!=Quality.LOW||distance<650||(i/starStep)%2==0);
             float speed = drag * (1 - f) * .022f;
+            if(style&&!explicit){
+              cinemaHead(a,b,c,2.02f,color,1.95f*bright,
+                  star[j]*speed+curlDX,star[j+1]*speed+curlDY,star[j+2]*speed+.022f*vertical+curlDZ,
+                  oldGlow,oldCore,willow?CinematicSpark.GOLD_WILLOW:CinematicSpark.GENERIC,age,styleId);
+            }else{
+            if(oldGlow)dot(a,b,c,8.6f*thickness,color,.17f*bright,1);
             stroke(
                 a,
                 b,
@@ -792,8 +845,8 @@ class Show {
                 star[j] * speed+curlDX,
                 star[j + 1] * speed+curlDY,
                 star[j + 2] * speed + (.022f*vertical)+curlDZ);
-            if((design==null||!design.color)&&(quality!=Quality.LOW||distance<650||(i/starStep)%2==0))
-              dot(a,b,c,.78f,0xfff8de,1.08f*bright,0);
+            if(oldCore)dot(a,b,c,.78f,0xfff8de,1.08f*bright,0);
+            }
             if (type == 4 && strobe > .88f && t > .65f)
               dot(a, b, c, 4, 0xfff4ca, 1.42f * bright, 0);
           } else {
@@ -808,13 +861,22 @@ class Show {
                     * (willow ? 1.43f : .87f);
             float step = (.028f + 2 * history * u) / count;
             float speed = drag * (1 - f) * step * 1.15f;
+            float width=1.65f*(1-.63f*u)*trailWidth,energy=heat*trailBrightness;
+            int tint=Realism.tailColor(color,u);
+            if(style){
+              CinematicTrail.sample(true,material,u,q,styleId,width,energy,tint,
+                  cinema.cool(tint,explicit),explicit,wind/5f,0,.55f,cinema.trail);
+              a+=origin[0]*cinema.trail.offsetX;b+=origin[3]*cinema.trail.offsetX;
+              c+=cinema.trail.offsetY;
+              width=cinema.trail.width;energy=cinema.trail.intensity;tint=cinema.trail.rgb;
+            }
             stroke(
                 a,
                 b,
                 c,
-                1.65f * (1 - .63f * u) * trailWidth,
-                Realism.tailColor(color,u),
-                heat * trailBrightness,
+                width,
+                tint,
+                energy,
                 0,
                 star[j] * speed+curlDX*step/.022f,
                 star[j + 1] * speed+curlDY*step/.022f,
@@ -826,8 +888,21 @@ class Show {
   }
 
   /** A separate, alpha-composited layer; softly illuminated, lingering world-space clouds. */
+  void cinemaCloud(float x,float y,float z,float size,int color,float opacity,float seed,
+      float age,float life,boolean ground,int neutral){
+    if(!cinema.enabled){cloud(x,y,z,size,color,opacity,seed);return;}
+    if(smokePoints.remaining()<8)return;
+    CinematicSmoke.Puff puff=new CinematicSmoke.Puff(age,life,x,y,z,seed,wind/5f,0,neutral,opacity);
+    CinematicSmoke.Sample sample=ground
+        ?CinematicSmoke.ground(true,smokeMode>0,GroundEffects.smoke(opt),puff,cinema.lights,cinema.lightCount,1)
+        :CinematicSmoke.air(true,smokeMode>0,puff,cinema.lights,cinema.lightCount,1);
+    if(!sample.visible)return;
+    float drift=size*sample.driftX;
+    cloud(x+drift*origin[0],y+drift*origin[3],z+size*(sample.lift+sample.driftY),
+        size*sample.radiusScale*sample.spreadScale,sample.rgb,sample.opacity,sample.seed);
+  }
   void cloud(float x,float y,float z,float size,int color,float opacity,float seed) {
-    if(opacity<.003f||smokePoints.remaining()<8) return;
+    if((cinema.enabled?!(opacity>0):opacity<.003f)||smokePoints.remaining()<8) return;
     float depth=-(m[2]*x+m[5]*y+m[8]*z);
     if(depth<5)return;
     float a=fx*(m[0]*x+m[3]*y+m[6]*z)/depth;
@@ -836,7 +911,7 @@ class Show {
     if(Math.abs(a)>1+r||Math.abs(b)>1+r)return;
     opacity*=riseVisibility(b,z);
     if(horizon!=null)opacity*=horizon.visibility(a,b,depth,eye);
-    if(opacity<.003f)return;
+    if(cinema.enabled?!(opacity>0):opacity<.003f)return;
     smokePoints.put(a).put(b).put(r).put((color>>16&255)/255f).put((color>>8&255)/255f)
       .put((color&255)/255f).put(opacity).put(seed);
   }
@@ -868,8 +943,9 @@ class Show {
       int j=((i*67)%h.n)*5;float seed=h.star[j+4];
       float size=(24+seed*36+dusk*6.8f)*Math.max(.72f,h.scale);
       float gust=drift+dusk*(1.7f*sin(seed*39+dusk*.56f)+.8f*seed);
-      cloud(h.x+h.star[j]*spread+gust*origin[0],h.y+h.star[j+1]*spread+gust*origin[3],
-        h.z+h.star[j+2]*spread+buoyancy*(.4f+seed),size,color,opacity*(.61f+seed*.74f),seed+dusk*.016f);
+      cinemaCloud(h.x+h.star[j]*spread+gust*origin[0],h.y+h.star[j+1]*spread+gust*origin[3],
+        h.z+h.star[j+2]*spread+buoyancy*(.4f+seed),size,color,opacity*(.61f+seed*.74f),seed+dusk*.016f,
+        dusk,smokeLife(),false,0x313540);
     }
   }
 
@@ -1105,6 +1181,8 @@ class Show {
       shells.add(new Shell(t + .7f + rand() * .65f, 0, 0, heading + wave * 1.7, 0));
   }
 
+  boolean cinemaGlowAllowed(){return cinema.enabled&&designs==null&&mainArt==null&&previewDesign==null;}
+  void reportCinematicCost(long frameNs,long targetNs){cinema.cost(quality,frameNs,targetNs);}
   void reportFrameCost(float milliseconds){
     // Only render quality reacts to sustained device load. Do not collapse the
     // independent city scheduling just because one rendering frame is slow.
@@ -1118,6 +1196,7 @@ class Show {
     fx = horizontal;
     fy = vertical;
     mainArtPoints=0;
+    if(cinema.enabled)cinema.lightCount=0;
     if(GiantShow.solo(opt)){
       groundPoints=groundSmoke=0;
       drawGiants(t);return finishFrame();
@@ -1231,6 +1310,15 @@ class Show {
         if(index<flashes.length)flashes[index]=light;
         if(flashCount<flashes.length)flashCount++;
       }
+      if(cinema.enabled){
+        int limit=cinema.budget.stage>=CinematicBudget.LEAN?4:CinematicSmoke.MAX_LIGHTS;
+        cinema.lightCount=Math.min(limit,cinema.lightCount);
+        for(int k=0;k<flashCount&&cinema.lightCount<limit;k++){
+          Shell light=flashes[k];
+          cinema.lights[cinema.lightCount++]=new CinematicSmoke.Light(light.x,light.y,light.z,
+              cinema.color(light.col,0,opt[3]!=0),light.flashPower,130);
+        }
+      }
       if(city!=null)city.smoke(t);
       for(Shell s:shells) drawSmoke(s,t);
       colorMist(t);
@@ -1264,7 +1352,9 @@ class Show {
   int finishFrame(){
     int n = points.position() / 8;
     points.flip();
-    smokeCount=smokePoints.position()/8; smokePoints.flip();
+    smokeCount=smokePoints.position()/8;
+    if(cinema.enabled)cinema.capSmoke(smokePoints,smokeCount,Math.abs(fy/fx));
+    smokePoints.flip();
     return n;
   }
 }

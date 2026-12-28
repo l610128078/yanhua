@@ -26,6 +26,7 @@ class Lens {
     }
   }
   float detail,reveal=1,brightness=1;
+  private CinematicGlowLayer cinemaGlow,cinemaGlowVideo;
   final int cameraWidth,cameraHeight;
   float cameraFocal;
   static final int MASK_SIZE=160;
@@ -422,6 +423,14 @@ class Lens {
       drawPointBuffer(cloudLocations,show.smokePoints,smokeStart,smoke);
     }
     if (n > 0) {
+      if(show.cinemaGlowAllowed()&&show.cinema.glow()){
+        if(video&&cinemaGlowVideo==null)cinemaGlowVideo=new CinematicGlowLayer();
+        if(!video&&cinemaGlow==null)cinemaGlow=new CinematicGlowLayer();
+        CinematicGlowLayer layer=video?cinemaGlowVideo:cinemaGlow;
+        if(layer.draw(lights,lightLocations,show.points,first,n,
+            video?0:(width-w)/2,video?0:(height-h)/2,w,h,ground?null:show.horizon,
+            brightness,show.cinema.glowStrength()))return;
+      }
       glEnable(GL_BLEND);
       glBlendColor(0,0,0,brightness);
       glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE);
@@ -445,6 +454,10 @@ class Lens {
       glUniform1f(restore,0);
     }
 
+  boolean cinematicGlowUsed(boolean video){
+    CinematicGlowLayer layer=video?cinemaGlowVideo:cinemaGlow;
+    return layer!=null&&layer.used;
+  }
   void detach() {
     current(screen);
     if (record != null) {
@@ -454,6 +467,8 @@ class Lens {
   }
 
   void close() {
+    if(cinemaGlow!=null){cinemaGlow.close();cinemaGlow=null;}
+    if(cinemaGlowVideo!=null){cinemaGlowVideo.close();cinemaGlowVideo=null;}
     skyClosed=true;skyWorker.shutdownNow();
     input.release();
     image.release();
