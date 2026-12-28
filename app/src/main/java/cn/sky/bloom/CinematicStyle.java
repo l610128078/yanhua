@@ -58,6 +58,40 @@ final class CinematicStyle {
     if(flower==6)return CinematicTrail.Style.PALM;
     return willow?CinematicTrail.Style.WILLOW:CinematicTrail.Style.CHRYSANTHEMUM;
   }
+  // Retain a substantial share of an already fading willow mark: the
+  // optional temporal envelope must not erase the old tail a second time.
+  static float willowWeight(float shaped,float age){
+    float t=Math.max(0,Math.min(1,Float.isFinite(age)?age:0));
+    float keep=.58f+.14f*t;
+    return keep+(1-keep)*Math.max(0,Math.min(1,shaped));
+  }
+  static float willowTail(float original,float shaped){
+    return .70f*original+.30f*shaped;
+  }
+  static float willowWidth(float original,float shaped){
+    return .75f*original+.25f*shaped;
+  }
+  static float willowHeadStrength(float original,int slots,boolean glow,boolean core,int quality){
+    if(quality<Quality.STANDARD||slots<=1)return original;
+    // The replacement occupies at most the old head/body/core/halo slots.
+    // Re-use their original brightness budget, not new emitted particles.
+    float energy=original;
+    if(core)energy+=original*(1.08f/1.95f);
+    if(glow&&slots>=3)energy+=original*(.17f/1.95f);
+    return energy;
+  }
+  static boolean relightBranch(int index,float seed){
+    int bits=index*0x9e3779b9^Float.floatToIntBits(seed);
+    bits^=bits>>>16;bits*=0x7feb352d;bits^=bits>>>15;
+    return (bits&7)==0;
+  }
+  static float branchAccent(float age){
+    // A narrow, smooth, low-amplitude visual accent on existing branch heads.
+    // No new event, phase, lifetime, sample or geometry.
+    float t=age<=.31f?(age-.26f)/.05f:(.36f-age)/.05f;
+    t=Float.isFinite(t)?Math.max(0,Math.min(1,t)):0;
+    return 1+.36f*t*t*(3-2*t);
+  }
   static long id(float time,float seed,int ordinal){
     return ((long)Float.floatToIntBits(time)<<32)^(Float.floatToIntBits(seed)&0xffffffffL)^((long)ordinal*0x9e3779b9L);
   }

@@ -65,6 +65,21 @@ final class CinematicStyleCheck {
     ok(style.budget.stage>0,"pressure reappears after resume");
     style.reset(Quality.HIGH);ok(style.budget.stage==0,"explicit reset");
   }
+  static void fidelity(){
+    ok(CinematicStyle.willowWeight(.10f,.69f)>.60f&&CinematicStyle.willowWeight(1,.31f)==1,
+        "willow material cannot multiply away the already-fading old spark");
+    ok(CinematicStyle.willowTail(.8f,.1f)>.55f&&CinematicStyle.willowWidth(2,.4f)>1.5f,
+        "existing willow trail keeps readable material without extra samples");
+    float original=1.95f,head=CinematicStyle.willowHeadStrength(original,3,true,true,Quality.HIGH);
+    ok(head>original&&head<=original+1.08f+.17f+.0001f,"head replacement uses only old head/core/halo energy");
+    ok(CinematicStyle.willowHeadStrength(original,1,true,true,Quality.STANDARD)==original,
+        "one slot does not steal the unavailable decoration energy");
+    ok(CinematicStyle.branchAccent(.31f)>1.3f&&CinematicStyle.branchAccent(.25f)==1&&CinematicStyle.branchAccent(.37f)==1,
+        "narrow branch-local pulse, no extra lifetime");
+    int selected=0;
+    for(int i=0;i<1024;i++)if(CinematicStyle.relightBranch(i,.317f))selected++;
+    ok(selected>70&&selected<220,"fixed sparse branch subset");
+  }
   static void giant(){
     int[] a=opts(false,0),b=opts(true,0);
     for(int[] o:new int[][]{a,b}){o[GiantShow.KEY]=4;o[GiantShow.SIZE]=1;o[GiantShow.MODE]=0;o[GiantShow.SPARKS]=4;}
@@ -73,6 +88,13 @@ final class CinematicStyleCheck {
     old.frame(0,pose,1.6f,1.9f);film.frame(0,pose,1.6f,1.9f);
     GiantShow g=old.giant,h=film.giant;
     ok(g.count==h.count&&Arrays.equals(g.coords,h.coords)&&g.burst==h.burst&&g.life==h.life,"giant baseline geometry and timing preserved");
+    float[] x=new float[3],y=new float[3];int tracked=0;
+    for(int i=0;i<g.count;i++){
+      boolean visible=g.displayHead(i,g.burst+g.life*.31f,x),same=h.displayHead(i,h.burst+h.life*.31f,y);
+      ok(visible==same&&(!visible||Arrays.equals(x,y)),"tracked branch world coordinate identical");
+      if(visible&&CinematicStyle.relightBranch(i,g.seed[i]))tracked++;
+    }
+    ok(tracked>0&&!g.displayHead(0,g.burst+g.life,x),"ROI references existing living branches only");
     int different=0;
     for(int i=1;i<100;i++){
       float t=g.burst+g.life*i/100f;
@@ -82,5 +104,5 @@ final class CinematicStyleCheck {
     }
     ok(different>50,"giant actual CPU display changes");
   }
-  public static void main(String[] args){comparison();smokeAndBudget();giant();System.out.println("PASS CinematicStyleCheck "+checks+" runtime assertions; legacy/palette/image/scene/giant/smoke/caps/pressure (CPU samples)");}
+  public static void main(String[] args){comparison();smokeAndBudget();fidelity();giant();System.out.println("PASS CinematicStyleCheck "+checks+" runtime assertions; legacy/palette/image/scene/giant/smoke/caps/pressure (CPU samples)");}
 }

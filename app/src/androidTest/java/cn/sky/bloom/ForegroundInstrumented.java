@@ -156,9 +156,9 @@ final class ForegroundInstrumented {
   // existing virtual scene controls are used. Artifacts are disposable test data.
   static final class Picture {
     final int[] pixels;
-    final int lit,peak;
+    final int lit,peak,width,height;
     final double luminance;
-    Picture(int[] pixels,int lit,int peak,double luminance){this.pixels=pixels;this.lit=lit;this.peak=peak;this.luminance=luminance;}
+    Picture(int[] pixels,int lit,int peak,double luminance,int width,int height){this.pixels=pixels;this.lit=lit;this.peak=peak;this.luminance=luminance;this.width=width;this.height=height;}
   }
   static Picture sampleImage(ImageReader reader,java.io.File file){
     long deadline=SystemClock.uptimeMillis()+6000;Image image=null;
@@ -179,12 +179,150 @@ final class ForegroundInstrumented {
         require(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,output),"sample PNG write");
       }catch(java.io.IOException error){throw new AssertionError("sample PNG",error);}
       finally{bitmap.recycle();}
-      return new Picture(pixels,lit,peak,light/(double)pixels.length);
+      return new Picture(pixels,lit,peak,light/(double)pixels.length,w,h);
     }finally{image.close();}
   }
   static int differing(Picture a,Picture b){
     require(a.pixels.length==b.pixels.length,"same capture dimensions");
     int n=0;for(int i=0;i<a.pixels.length;i++)if(delta(a.pixels[i],b.pixels[i])>8)n++;return n;
+  }
+  private static int[] fidelityOptions(int[] basis,boolean giant,boolean film){
+    int[] o=basis.clone();o[0]=2;o[1]=0;o[2]=2;o[3]=0;o[6]=0;o[15]=0;o[18]=1;o[13]=0;
+    o[Density.KEY]=0;o[GroundShow.MODE]=GroundShow.ORIGINAL;
+    o[GiantShow.KEY]=giant?4:0;o[GiantShow.SIZE]=1;o[GiantShow.MODE]=0;o[GiantShow.MASK]=0;
+    o[CinematicStyle.MODE]=film?1:0;o[CinematicStyle.PALETTE]=0;return o;
+  }
+  private static Show fidelityShow(int[] o,float[] pose){
+    Show show=new Show(o,pose,null);show.random.setSeed(781920);show.artRandom.setSeed(82);
+    show.cityRandom.setSeed(218);show.next=Float.MAX_VALUE;return show;
+  }
+  // Native closer viewing changes only the projection, not the firework's
+  // world position/size, seed or event timeline; both samples use the same camera.
+  static void willowNear(Lens lens,ImageReader screen,ImageReader video,int[] basis,
+      java.io.File dir,java.util.function.Consumer<String> stage){
+    final float[] phases={.17f,.31f,.69f,.86f};
+    Picture[][] old=new Picture[phases.length][2];
+    final float fx=lens.fx*4,fy=lens.fy*4;
+    for(boolean film:new boolean[]{false,true}){
+      int[] o=fidelityOptions(basis,false,film);
+      float[] pose=Show.upright(0,Show.elevation(o));
+      Show show=fidelityShow(o,pose);
+      Show.Shell shell=show.new Shell(0,0,0,0,450,1,2);show.shells.add(shell);
+      checkedHorizon(lens,o,pose,lens.fx,lens.fy,SystemClock.elapsedRealtimeNanos());
+      for(int i=0;i<phases.length;i++){
+        int count=show.frame(shell.time+shell.life*phases[i],pose,fx,fy);
+        require(count>0&&count<=70000,"near willow existing point budget");
+        for(int k=0;k<2;k++){
+          boolean second=k==1;String name="willow-near-"+(film?"cinema":"original")+"-"+i+(second?"-second":"-screen");
+          checkedDraw(lens,second,show,count,SystemClock.elapsedRealtimeNanos());
+          Picture pic=sampleImage(second?video:screen,new java.io.File(dir,name+".png"));
+          require(pic.lit>0,"native near willow visible "+name);
+          if(!film)old[i][k]=pic;
+          else{
+            require(lens.cinematicGlowUsed(second),"real near willow light layer "+name);
+            float ratio=pic.lit/(float)Math.max(1,old[i][k].lit);
+            // A regression guard against the previous severe late extinction.
+            // The independent image reviewer judges actual fidelity and cooling.
+            if(i>=2&&old[i][k].lit>40)require(ratio>=.60f,"near willow late marks lost "+name+" ratio="+ratio);
+            stage.accept("fidelity near willow phase="+phases[i]+" target="+k+" litRatio="+ratio+
+                " originalMean="+old[i][k].luminance+" cinemaMean="+pic.luminance);
+          }
+        }
+      }
+    }
+  }
+  private static float[] branchPixel(GiantShow g,int index,float now,float[] pose,float fx,float fy,int w,int h){
+    float[] p=new float[3];
+    if(!g.displayHead(index,now,p))return null;
+    float depth=-(pose[2]*p[0]+pose[5]*p[1]+pose[8]*p[2]);if(depth<=5)return null;
+    float x=fx*(pose[0]*p[0]+pose[3]*p[1]+pose[6]*p[2])/depth;
+    float y=fy*(pose[1]*p[0]+pose[4]*p[1]+pose[7]*p[2])/depth;
+    if(Math.abs(x)>.88f||Math.abs(y)>.88f)return null;
+    return new float[]{(x+1)*w*.5f,(1-y)*h*.5f};
+  }
+  private static int[] isolatedBranches(GiantShow g,float[] pose,float fx,float fy,int w,int h){
+    float now=g.burst+g.life*.31f;float[][] points=new float[g.count][];
+    for(int i=0;i<g.count;i++)points[i]=branchPixel(g,i,now,pose,fx,fy,w,h);
+    float[] separation=new float[g.count];java.util.List<Integer> candidates=new java.util.ArrayList<>();
+    for(int i=0;i<g.count;i++){
+      if(points[i]==null||!CinematicStyle.relightBranch(i,g.seed[i]))continue;
+      float min=Float.MAX_VALUE;
+      for(int j=0;j<g.count;j++)if(i!=j&&points[j]!=null){
+        float dx=points[i][0]-points[j][0],dy=points[i][1]-points[j][1];
+        min=Math.min(min,dx*dx+dy*dy);
+      }
+      separation[i]=min;candidates.add(i);
+    }
+    // Select by geometry and fixed ID before any pixels are read, never by
+    // brightness. Multiple well-separated tracked living branch heads.
+    candidates.sort((i,j)->{int cmp=Float.compare(separation[j],separation[i]);return cmp!=0?cmp:Integer.compare(i,j);});
+    int n=Math.min(8,candidates.size());require(n>=2,"visible deterministic tracked crown subset");
+    int[] selected=new int[n];for(int i=0;i<n;i++)selected[i]=candidates.get(i);return selected;
+  }
+  private static float roi(Picture pic,float[] position){
+    if(position==null)return Float.NaN;
+    int x=Math.round(position[0]),y=Math.round(position[1]);float[] best=new float[5];
+    if(x<4||y<4||x>=pic.width-4||y>=pic.height-4)return Float.NaN;
+    for(int j=y-3;j<=y+3;j++)for(int i=x-3;i<=x+3;i++){
+      int rgb=pic.pixels[j*pic.width+i];
+      float value=Math.max(rgb>>16&255,Math.max(rgb>>8&255,rgb&255));
+      for(int k=0;k<best.length;k++)if(value>best[k]){float old=best[k];best[k]=value;value=old;}
+    }
+    float sum=0;for(float v:best)sum+=v;return sum/best.length;
+  }
+  static void crownPulse(Lens lens,ImageReader screen,ImageReader video,int[] basis,
+      java.io.File dir,java.util.function.Consumer<String> stage){
+    float[] phases={.23f,.25f,.27f,.29f,.31f,.33f,.35f,.37f,.39f};
+    float[] pose=Show.upright(0,GiantShow.PITCH);float fx=lens.fx,fy=lens.fy;
+    int[] originalOpts=fidelityOptions(basis,true,false);
+    Show original=fidelityShow(originalOpts,pose);original.frame(0,pose,fx,fy);
+    GiantShow g=original.giant;int[] ids=isolatedBranches(g,pose,fx,fy,screen.getWidth(),screen.getHeight());
+    float[][][] metric=new float[2][phases.length][ids.length];
+    try(java.io.PrintWriter csv=new java.io.PrintWriter(new java.io.File(dir,"crown-tracked-roi.csv"),"UTF-8")){
+      csv.println("mode,target,phase,branch_id,projected_x,projected_y,top5_peak_mean");
+      for(int mode=0;mode<2;mode++){
+        boolean film=mode==1;
+        int[] o=fidelityOptions(basis,true,film);
+        Show show=film?fidelityShow(o,pose):original;
+        if(film)show.frame(0,pose,fx,fy);
+        GiantShow event=show.giant;
+        require(event.distance==g.distance&&event.radius==g.radius&&event.life==g.life&&
+            java.util.Arrays.equals(event.coords,g.coords)&&java.util.Arrays.equals(event.seed,g.seed),
+            "crown pulse same event geometry and seed");
+        checkedHorizon(lens,o,pose,fx,fy,SystemClock.elapsedRealtimeNanos());
+        for(int i=0;i<phases.length;i++){
+          float time=event.burst+event.life*phases[i];
+          int count=show.frame(time,pose,fx,fy);require(count>0&&count<=70000,"crown pulse point budget");
+          for(int k=0;k<2;k++){
+            if(k==1&&i!=2&&i!=4&&i!=6)continue;boolean second=k==1;
+            String name="crown-pulse-"+(film?"cinema":"original")+"-"+i+(second?"-second":"-screen");
+            checkedDraw(lens,second,show,count,SystemClock.elapsedRealtimeNanos());
+            if(film)require(lens.cinematicGlowUsed(second),"actual tracked crown glow");
+            Picture pic=sampleImage(second?video:screen,new java.io.File(dir,name+".png"));
+            for(int j=0;j<ids.length;j++){
+              float[] point=branchPixel(event,ids[j],time,pose,fx,fy,pic.width,pic.height);
+              float val=roi(pic,point);
+              if(k==0)metric[mode][i][j]=val;
+              csv.printf(java.util.Locale.ROOT,"%s,%s,%.2f,%d,%.3f,%.3f,%.3f%n",
+                  film?"cinema":"original",second?"second":"screen",phases[i],ids[j],
+                  point==null?Float.NaN:point[0],point==null?Float.NaN:point[1],val);
+            }
+          }
+        }
+      }
+      int visiblePeaks=0;
+      for(int j=0;j<ids.length;j++){
+        float[] cinema=new float[phases.length],normal=new float[phases.length];
+        for(int i=0;i<phases.length;i++){cinema[i]=metric[1][i][j];normal[i]=metric[0][i][j];}
+        int peak=3;for(int i=4;i<=5;i++)if(cinema[i]>cinema[peak])peak=i;
+        float before=Math.max(cinema[1],cinema[2]),after=Math.max(cinema[6],cinema[7]);
+        if(cinema[peak]>before+1.5f&&cinema[peak]>after+1.5f&&cinema[peak]>normal[peak]+1)visiblePeaks++;
+        stage.accept("fidelity crown tracked branch="+ids[j]+" original="+java.util.Arrays.toString(normal)+
+            " cinema="+java.util.Arrays.toString(cinema));
+      }
+      stage.accept("fidelity crown measured local peaks="+visiblePeaks+"/"+ids.length);
+      require(visiblePeaks>0,"no perceptible tracked crown branch-local peak in actual pixels");
+    }catch(java.io.IOException error){throw new AssertionError("tracked branch CSV",error);}
   }
   static void cinematicSamples(java.io.File dir,java.util.function.Consumer<String> stage){
     require(dir.mkdirs()||dir.isDirectory(),"create synthetic sample directory");
@@ -233,6 +371,10 @@ final class ForegroundInstrumented {
         }
         require(changed>=3,"actual cinematic comparison unchanged "+(giant?"crown":"willow")+" "+changed);
       }
+      stage.accept("cinema fidelity native near willow");
+      willowNear(lens,screen,video,basis,dir,stage);
+      stage.accept("cinema fidelity tracked crown time series");
+      crownPulse(lens,screen,video,basis,dir,stage);
       // The guard is mathematical and actual pixels: a dense projected group
       // with alpha below the legacy cutoff must still visibly contribute.
       int[] dense=basis.clone();dense[CinematicStyle.MODE]=1;

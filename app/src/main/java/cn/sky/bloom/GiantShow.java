@@ -192,6 +192,24 @@ final class GiantShow {
   float finishTime(){return burst+life+.5f;}
   float endTime(){return Math.max(finishTime(),AudioTiming.at(s.opt,burst,distance)+(Mix.field(s.opt)?10.8f:1.8f));}
   float rise(float now){float u=clamp((now-start)/(burst-start));return ground+(z-ground)*(u*(1.5f-.5f*u));}
+  /** Read the existing virtual gold-crown branch head for a matched display QA ROI.
+   * No copy of the event, no random calls and no new trajectory. Other kinds
+   * deliberately do not expose a sample. */
+  boolean displayHead(int index,float now,float[] out){
+    if(kind!=4||index<0||index>=count||out==null||out.length<3)return false;
+    float q=now-burst,individualLife=life*(.82f+.17f*seed[index]);
+    if(!(q>=0&&q<individualLife))return false;
+    int k=index*3;
+    float rate=1.28f*(.90f+.20f*seed[index]),progress=1-(float)Math.exp(-q*rate);
+    float ox=offset[k]*progress+coords[k]*progress,
+        oy=offset[k+1]*progress+coords[k+1]*progress,oz=offset[k+2]*progress+coords[k+2]*progress;
+    float u=q/life,fall=.28f*u+.56f*u*u*(.78f+.44f*seed[index]);
+    out[0]=x+radius*(basis[0]*ox+basis[3]*oy)+s.wind*q*.4f;
+    out[1]=y+radius*(basis[3]*ox-basis[0]*oy);
+    out[2]=z+radius*(oz-fall);
+    return out[2]>=ground;
+  }
+
   void draw(float now){
     CinematicGiant.Frame film=CinematicGiant.forExisting(this,s.cinema.enabled,now);
     boolean filmColor=Observation.value(s.opt,COLOR,0,colors.length)!=0;
@@ -290,8 +308,8 @@ final class GiantShow {
           // The secondary accent re-lights a stable subset of existing branch
           // heads. No extra points; the small local accent is bounded and
           // follows the authored envelope, not camera time or frame index.
-          if(j==0&&(Float.floatToIntBits(seed[i])&3)==0)
-            energy*=1+Math.max(0,Math.min(.25f,(film.headGain-1.04f)*5));
+          if(j==0&&CinematicStyle.relightBranch(i,seed[i]))
+            energy*=CinematicStyle.branchAccent(t/life);
           c=s.cinema.color(c,age,filmColor);
           if(!paletteChosen)c=film.sparkColor(c,filmColor,tip);
           if(j>0){

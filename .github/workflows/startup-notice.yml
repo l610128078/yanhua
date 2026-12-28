@@ -133,6 +133,7 @@ jobs:
           grep -F 'SKYBLOOM_CINEMATIC_SETTINGS_PASS' out/startup-ci/result.txt
           grep -F 'SKYBLOOM_CINEMATIC_SAMPLES_PASS' out/startup-ci/result.txt
           grep -F 'SKYBLOOM_CINEMATIC_GLOW_PASS' out/startup-ci/result.txt
+          grep -F 'SKYBLOOM_CINEMATIC_FIDELITY_PASS' out/startup-ci/result.txt
           adb pull /data/user/0/cn.sky.bloom/cache/cinema-samples out/startup-ci/cinema-samples
           ! grep -F 'SKYBLOOM_STARTUP_INSTRUMENTED_FAIL' out/startup-ci/result.txt
       - uses: actions/upload-artifact@v6
