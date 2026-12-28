@@ -1,6 +1,13 @@
 # 天幕烟花 Android 开发交接
 
-## 最新发布 · v1.14.12（2026-12-28）
+## 最新发布 · v1.14.13（2026-12-28）
+
+- [正式 Release v1.14.13](https://github.com/l610128078/yanhua/releases/tag/v1.14.13)，cn.sky.bloom versionCode 46、Android 10+，APK 5,453,845 字节，SHA256 `7da088ee34c9ca4b6edb9cc4b26c758ff2032c21e553dbbf6a67326e1c5ecda4`；原证书 `45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211`。
+- [PR #89](https://github.com/l610128078/yanhua/pull/89) head `3252c448c2f598da24c8595fbd792ff27f6e995b`，merge `054e33ef19363ccbbce41d0a28c08688ac5c9b88` 同 tree `a82f00da36abd3eeb9800ba88d1be1ab70e0f8b1`。Android 52301511299/52301495128、AOSP 52301511317/52301495080，实际7/7与既有marker通过。独立全量脚本、SDK构建、原签名及内置CHANGELOG一致；276 blob核对，仅Windows脚本CRLF归一化。
+- SalvoCheck 验证30款同时齐放、普通混放、五档爆开火星密度、四轮重叠预算与57款花型六分类完整性。九款跨年花型归入原有类别，保留原完整秀。真机极近构图、密集混放、录像混音、低配性能和覆盖升级仍待实测。
+- 发布 PR #90 双CI 52303787925/52303795517，tag `a13051d664b657ade8141d522d9180c2363d9a48`，Publish 52304268054 成功，官方与三个CDN实际下载大小、SHA256均一致。独立激活签名清单 `13a8c6e8b3321b35ac8a7d90b67a761ed0fc4cca`。CHANGELOG.md 是生产构建输入，不修改已签名版本。
+
+## 历史正式发布 · v1.14.12（2026-12-28）
 
 - [正式 Release v1.14.12](https://github.com/l610128078/yanhua/releases/tag/v1.14.12)，cn.sky.bloom versionCode 45、Android 10+，APK 5,355,476 字节，SHA256 `c1a4d6d980bdf801ff1557e14a959f263464452f82a3e0b1b9d3563bf73238a0`；原证书 `45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211`。
 - [PR #86](https://github.com/l610128078/yanhua/pull/86) head `ef67c223c38d4fa05eb23b782353729d6b4af594`，source merge `766cc1e0473eff0494e9da0c642478d218fbc8ce` 同一 tree `670b72a5d5c485536553380988c4390753507529`。Android 52295771635/52295756248，AOSP 52295771681/job161730077349 实际7/7和既有 marker 均通过；独立全量脚本、SDK构建、原签名、内置CHANGELOG字节一致。
