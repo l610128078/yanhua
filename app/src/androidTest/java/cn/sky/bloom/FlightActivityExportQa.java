@@ -36,6 +36,27 @@ final class FlightActivityExportQa {
     while(SystemClock.uptimeMillis()<end){if(ok.getAsBoolean())return;SystemClock.sleep(100);}
     throw new AssertionError(why);
   }
+  // Diagnostic only: the acceptance conditions, real clock and timeouts stay exactly the same.
+  private static String describe(FlightActivity f,long began,String label){
+    FlightRecorderState.Snapshot t=f.recordingSnapshot();
+    return "P0_ACTUAL_DIAG "+label+" elapsedMs="+(SystemClock.elapsedRealtime()-began)+
+      " generation="+t.generation+" phase="+t.phase+" frames="+t.frames+" limit="+t.limitFrames+
+      " size="+t.width+"x"+t.height+" starts="+f.successfulRecordingStarts+
+      " replays="+f.replayCount+" rendered="+f.renderedFrames+" reason="+t.reason;
+  }
+  private static void observeUntil(FlightActivity f,long began,String label,BooleanSupplier ok,long maxMillis,Consumer<String> stage){
+    long end=SystemClock.uptimeMillis()+maxMillis,last=-1;
+    FlightRecorderState.Phase phase=null;
+    for(;;){
+      long time=SystemClock.uptimeMillis();FlightRecorderState.Snapshot t=f.recordingSnapshot();
+      if(t.phase!=phase){phase=t.phase;last=time;stage.accept(describe(f,began,label));}
+      else if(time-last>=1000){last=time;android.util.Log.i("SkyBloom",describe(f,began,label));}
+      if(ok.getAsBoolean()){stage.accept(describe(f,began,label+": condition reached"));return;}
+      if(time>=end)throw new AssertionError(label+" timeout "+describe(f,began,label));
+      SystemClock.sleep(100);
+    }
+  }
+
   private static boolean ui(Instrumentation i,BooleanSupplier b){
     AtomicReference<Boolean> val=new AtomicReference<>(false);
     i.runOnMainSync(()->val.set(b.getAsBoolean()));return val.get();
@@ -141,16 +162,17 @@ final class FlightActivityExportQa {
         return f.hasWindowFocus()&&f.getResources().getConfiguration().orientation==(portrait?Configuration.ORIENTATION_PORTRAIT:Configuration.ORIENTATION_LANDSCAPE)
            &&g!=null&&g.getHeight()>0&&g.getWidth()>0&&(portrait?g.getHeight()>g.getWidth():g.getWidth()>g.getHeight());
       })&&f.renderedFrames>=3&&f.landmarkFrames>0&&f.particleFrames>0,60000,"actual orientation/scene failed");
-      stage.accept("actual Activity long-press replay record "+label);
+      long began=SystemClock.elapsedRealtime();
+      stage.accept("actual Activity long-press replay record "+label+"; prior exact scripted 900-frame scene ~69s landscape/~68s portrait, real clock remains strict");
       i.runOnMainSync(()->{View v=recordView(f.findViewById(android.R.id.content));check(v!=null&&v.isShown()&&v.isLongClickable()&&v.performLongClick(),"visible Activity long press failed");});
-      waitFor(()->f.successfulRecordingStarts>0&&f.replayCount>0&&f.recordingSnapshot().limitFrames==900,90000,"actual Activity encoder did not prepare 900-frame clip");
-      waitFor(()->f.recordingSnapshot().frames>=120||!f.recordingSnapshot().busy(),120000,"actual recording did not advance");
-      check(f.recordingSnapshot().busy()&&f.recordingSnapshot().phase==FlightRecorderState.Phase.RECORDING,"recording failed before screenshot");
+      observeUntil(f,began,label+" encoder prepare",()->f.successfulRecordingStarts>0&&f.replayCount>0&&f.recordingSnapshot().limitFrames==900,90000,stage);
+      observeUntil(f,began,label+" first 120 frames or terminal",()->f.recordingSnapshot().frames>=120||!f.recordingSnapshot().busy(),120000,stage);
+      check(f.recordingSnapshot().busy()&&f.recordingSnapshot().phase==FlightRecorderState.Phase.RECORDING,"recording failed before screenshot; "+describe(f,began,label));
       check(ui(i,f::hasWindowFocus),"virtual Activity is not active; do not capture");
       jpeg(new File(out,label+"-ui.jpg"),i.getUiAutomation().takeScreenshot());
-      waitFor(()->!f.recordingSnapshot().busy(),420000,"actual Activity did not finish/save");
+      observeUntil(f,began,label+" actual finish/save",()->!f.recordingSnapshot().busy(),420000,stage);
       FlightRecorderState.Snapshot s=f.recordingSnapshot();
-      check(s.phase==FlightRecorderState.Phase.SAVED&&s.frames==900&&s.limitFrames==900,"Activity terminal state "+s.phase+" frames="+s.frames+" "+s.reason);
+      check(s.phase==FlightRecorderState.Phase.SAVED&&s.frames==900&&s.limitFrames==900,"Activity terminal state "+describe(f,began,label));
       check(s.width==(portrait?1080:1920)&&s.height==(portrait?1920:1080),"Activity snapshot output dimensions");
       waitFor(()->ui(i,()->{View v=recordView(f.findViewById(android.R.id.content));return v instanceof android.widget.TextView&&"录制".contentEquals(((android.widget.TextView)v).getText());}),15000,"Activity did not return to record-idle UI");
       Set<Long> created=newRows(app,rows);

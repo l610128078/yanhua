@@ -1,4 +1,4 @@
-name: Independent virtual Activity gallery QA
+name: Independent virtual Activity gallery QA - targeted terminal diagnosis
 on:
   push:
     branches: ['ai/fpv/P0-QA/fpv-qa-1a2bd5617cb-acecb7']
@@ -41,7 +41,7 @@ jobs:
           echo no | "$avdmanager" create avd --force -n skybloom-startup -k 'system-images;android-30;default;x86_64' --device pixel_4 --path "$ANDROID_AVD_HOME/skybloom-startup.avd"
           emulator -avd skybloom-startup -no-window -noaudio -no-boot-anim -gpu swiftshader_indirect -memory 4096 -cores 2 -no-snapshot > out/p0qa/emulator.log 2>&1 &
           pid=$!
-          trap 'timeout 10 adb logcat -d -s AndroidRuntime SkyBloom > out/p0qa/logcat.txt || true; timeout 10 adb logcat -b crash -d > out/p0qa/crash.log || true; timeout 10 adb emu kill || true; kill "$pid" || true; tail -70 out/p0qa/emulator.log || true' EXIT
+          trap 'timeout 10 adb logcat -d -s AndroidRuntime SkyBloom SkyFlightRecorder Sky > out/p0qa/logcat.txt || true; timeout 10 adb logcat -b crash -d > out/p0qa/crash.log || true; timeout 10 adb emu kill || true; kill "$pid" || true; tail -70 out/p0qa/emulator.log || true' EXIT
           export PID="$pid"
           timeout 300s bash -c 'until [ "$(adb get-state 2>/dev/null || true)" = device ]; do kill -0 "$PID" || exit 1; sleep 2; done; until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do kill -0 "$PID" || exit 1; sleep 2; done'
           adb shell input keyevent 82
