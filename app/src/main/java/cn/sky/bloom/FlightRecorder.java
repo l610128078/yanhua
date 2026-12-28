@@ -5,6 +5,7 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.media.MediaCodec;
 import android.media.MediaCodecInfo;
+import android.media.MediaCodecList;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.media.MediaMuxer;
@@ -29,6 +30,7 @@ import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 import javax.microedition.khronos.egl.EGL10;
 import static android.opengl.GLES20.*;
+import static cn.sky.bloom.FlightRecorderState.StartStage.*;
 
 /**
  * Virtual scene only. The host must call start/draw/stop/surfaceLost on its GL thread.
@@ -46,6 +48,36 @@ final class FlightRecorder {
   interface PendingRowObserver { void inserted(Uri row,long generation); }
   private static final class CleanupFailure extends IOException {
     CleanupFailure(String what,Throwable cause){super(what,cause);}
+  }
+  private static final class StartFailure extends IOException {
+    final FlightRecorderState.StartStage stage; final int code;
+    StartFailure(FlightRecorderState.StartStage stage,int code,Throwable cause){
+      super(stage.name(),cause);this.stage=stage;this.code=code;
+    }
+    String diagnostic(){return FlightRecorderState.startFailure(stage,code);}
+  }
+  private static int startCode(Throwable failure){
+    if(failure instanceof MediaCodec.CodecException)return ((MediaCodec.CodecException)failure).getErrorCode();
+    if(failure instanceof IllegalArgumentException)return 1;
+    if(failure instanceof IllegalStateException)return 2;
+    if(failure instanceof IOException)return 3;
+    if(failure instanceof SecurityException)return 4;
+    return 5;
+  }
+  private static StartFailure at(FlightRecorderState.StartStage stage,Throwable failure){
+    if(failure instanceof StartFailure)return (StartFailure)failure;
+    return new StartFailure(stage,startCode(failure),failure);
+  }
+  private static StartFailure diagnostic(Throwable cause,FlightRecorderState.StartStage fallback){
+    for(int i=0;cause!=null&&i<4;i++,cause=cause.getCause())
+      if(cause instanceof StartFailure)return (StartFailure)cause;
+    return new StartFailure(fallback,0,null);
+  }
+  private static StartFailure eglFailure(FlightRecorderState.StartStage stage){
+    return new StartFailure(stage,EGL14.eglGetError(),null);
+  }
+  private static StartFailure glFailure(FlightRecorderState.StartStage stage,int code){
+    return new StartFailure(stage,code,null);
   }
   private static final int RECORDABLE_ANDROID=0x3142;
   private static final long STALL_NS=8_000_000_000L, MAX_AUDIO_ENCODE_NS=120_000_000_000L;
@@ -111,16 +143,23 @@ final class FlightRecorder {
     if(token==0)return 0;
     notice(null);
     Video video=null;Target target=null;
+    FlightRecorderState.StartStage stage=AUDIO_CLOCK;
     try{
       if(previewSound!=null&&(!Float.isFinite(audioSeconds)||audioSeconds<0||
           (double)audioSeconds*Mix.RATE>Integer.MAX_VALUE-Mix.RATE*181L))
-        throw new IOException("invalid audio clock");
+        throw new StartFailure(AUDIO_CLOCK,1,null);
       int audioOrigin=previewSound==null?0:Math.round(audioSeconds*Mix.RATE);
       FlightRecorderState.Snapshot snap=state.snapshot();
-      video=new Video(context,snap.width,snap.height);
-      target=new Target(video.surface,snap.width,snap.height);
+      stage=EGL_CURRENT;
+      if(EGL14.EGL_NO_DISPLAY.equals(EGL14.eglGetCurrentDisplay())||
+          EGL14.EGL_NO_CONTEXT.equals(EGL14.eglGetCurrentContext())||
+          EGL14.EGL_NO_SURFACE.equals(EGL14.eglGetCurrentSurface(EGL14.EGL_DRAW)))
+        throw eglFailure(EGL_CURRENT);
+      stage=CACHE_FILE;video=new Video(context,snap.width,snap.height);
+      stage=EGL_CURRENT;target=new Target(video.surface,snap.width,snap.height);
+      stage=STATE_READY;
       active=new Active(token,video,target,previewSound,audioOrigin);
-      if(!state.ready(token,clock.nowNs()))throw new IOException("recording start cancelled");
+      if(!state.ready(token,clock.nowNs()))throw new StartFailure(STATE_READY,1,null);
       notice(null);
       return token;
     }catch(Exception failure){
@@ -129,7 +168,9 @@ final class FlightRecorder {
       boolean clean=!(failure instanceof CleanupFailure);
       clean=closeTarget(target)&&clean;
       if(video!=null)clean=video.discard()&&clean;
-      active=null;state.fail(token,"无法准备 1080p 录像");
+      active=null;String why=diagnostic(failure,stage).diagnostic();
+      android.util.Log.w("SkyFlightRecorder",why); // fixed stage + numeric code, no vendor message or path
+      state.fail(token,why);
       if(!clean)state.cleanupFailed(token);
       notice(null);
       return 0;
@@ -328,22 +369,78 @@ final class FlightRecorder {
     final MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
     boolean started,codecRunning,closed,closeOk=true;int track=-1,samples;long base=-1,last=-1;
     Video(Context c,int w,int h)throws Exception{
-      file=File.createTempFile("fpv-video-",".mp4",c.getCacheDir());
+      try{file=File.createTempFile("fpv-video-",".mp4",c.getCacheDir());}
+      catch(Exception failure){throw at(CACHE_FILE,failure);}
       try{
-        MediaFormat f=MediaFormat.createVideoFormat("video/avc",w,h);
-        f.setInteger(MediaFormat.KEY_COLOR_FORMAT,MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
-        f.setInteger(MediaFormat.KEY_BIT_RATE,BIT_RATE);
-        f.setInteger(MediaFormat.KEY_FRAME_RATE,FlightRecorderState.FPS);
-        f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL,1);
-        f.setInteger(MediaFormat.KEY_MAX_B_FRAMES,0);
-        codec=MediaCodec.createEncoderByType("video/avc");
-        codec.configure(f,null,null,MediaCodec.CONFIGURE_FLAG_ENCODE);
-        surface=codec.createInputSurface();codec.start();codecRunning=true;
-        mux=new MediaMuxer(file.getPath(),MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+        prepareCodec(w,h);
+        try{mux=new MediaMuxer(file.getPath(),MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);}
+        catch(Exception failure){throw at(MUX_CREATE,failure);}
       }catch(Exception failure){
         if(!discard())throw new CleanupFailure("video constructor rollback",failure);
         throw failure;
       }
+    }
+    private static MediaFormat format(int w,int h){
+      MediaFormat f=MediaFormat.createVideoFormat("video/avc",w,h);
+      f.setInteger(MediaFormat.KEY_COLOR_FORMAT,MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
+      f.setInteger(MediaFormat.KEY_BIT_RATE,BIT_RATE);
+      f.setInteger(MediaFormat.KEY_FRAME_RATE,FlightRecorderState.FPS);
+      f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL,1);
+      // Default zero B frames matches the existing app's Movie encoder. Omit the
+      // optional KEY_MAX_B_FRAMES to permit codecs rejecting that optional key.
+      // Actual output still must pass the strict ordered frame/PTS checks.
+      return f;
+    }
+    private void prepareCodec(int w,int h)throws Exception{
+      StartFailure first;
+      String attempted=null;
+      FlightRecorderState.StartStage phase=CODEC_CREATE;
+      try{
+        codec=MediaCodec.createEncoderByType("video/avc");
+        attempted=codec.getName();phase=CODEC_CONFIGURE;
+        codec.configure(format(w,h),null,null,MediaCodec.CONFIGURE_FLAG_ENCODE);
+        phase=CODEC_SURFACE;surface=codec.createInputSurface();
+        phase=CODEC_START;codec.start();codecRunning=true;return;
+      }catch(Exception failure){
+        first=at(phase,failure);
+        rollbackCodec(first);
+      }
+      // Some devices' default AVC encoder cannot use this exact orientation or
+      // Surface input. Transparent fallback only to a different supported AVC
+      // surface codec at identical dimensions, FPS, bitrate and strict PTS.
+      int attempts=0;
+      try{
+        for(MediaCodecInfo info:new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos()){
+          if(attempts>=4)break;
+          if(!info.isEncoder()||info.getName().equals(attempted))continue;
+          MediaCodecInfo.CodecCapabilities caps;
+          try{caps=info.getCapabilitiesForType("video/avc");}
+          catch(IllegalArgumentException unsupported){continue;}
+          boolean surfaceInput=false;
+          for(int color:caps.colorFormats)if(color==MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)surfaceInput=true;
+          if(!surfaceInput||!caps.getVideoCapabilities().areSizeAndRateSupported(w,h,FlightRecorderState.FPS))continue;
+          attempts++;phase=CODEC_CREATE;
+          try{
+            codec=MediaCodec.createByCodecName(info.getName());phase=CODEC_CONFIGURE;
+            codec.configure(format(w,h),null,null,MediaCodec.CONFIGURE_FLAG_ENCODE);
+            phase=CODEC_SURFACE;surface=codec.createInputSurface();
+            phase=CODEC_START;codec.start();codecRunning=true;
+            android.util.Log.w("SkyFlightRecorder","AVC default unavailable; exact-resolution alternative selected");
+            return;
+          }catch(Exception failure){
+            StartFailure retry=at(phase,failure);
+            rollbackCodec(retry);
+            android.util.Log.w("SkyFlightRecorder",retry.diagnostic());
+          }
+        }
+      }catch(CleanupFailure failure){throw failure;}
+      catch(Exception ignored){/* retain original, bounded diagnostic */}
+      throw first;
+    }
+    private void rollbackCodec(StartFailure failure)throws CleanupFailure{
+      boolean good=safeRelease(codec,codecRunning);codec=null;codecRunning=false;
+      good=safeRelease(surface)&&good;surface=null;
+      if(!good){closeOk=false;throw new CleanupFailure("encoder setup rollback",failure);}
     }
     void drain(boolean end,Cancel cancel)throws Exception{
       if(end)codec.signalEndOfInputStream();
@@ -392,7 +489,7 @@ final class FlightRecorder {
     }
     boolean close(){
       if(closed)return closeOk;
-      closed=true;closeOk=false;boolean good=true;
+      closed=true;boolean good=closeOk;closeOk=false;
       if(started)good=safeStop(mux)&&good;
       started=false;
       good=safeRelease(mux)&&good;mux=null;
@@ -420,44 +517,81 @@ final class FlightRecorder {
       this.w=w;this.h=h;
       display=EGL14.eglGetCurrentDisplay();ctx=EGL14.eglGetCurrentContext();
       if(display.equals(EGL14.EGL_NO_DISPLAY)||ctx.equals(EGL14.EGL_NO_CONTEXT))
-        throw new IOException("GL context missing");
+        throw eglFailure(EGL_CURRENT);
       vertices.put(new float[]{-1,-1,0,0,1,-1,1,0,-1,1,0,1,1,1,1,1}).rewind();
+      FlightRecorderState.StartStage phase=EGL_CONFIG_ID;
       try{
-        int[] cfgId={0},n={0},recordable={0},limit={0};
-        if(!EGL14.eglQueryContext(display,ctx,EGL14.EGL_CONFIG_ID,cfgId,0))
-          throw new IOException("EGL configuration missing");
-        EGLConfig[] cfg=new EGLConfig[1];
-        if(!EGL14.eglChooseConfig(display,new int[]{EGL14.EGL_CONFIG_ID,cfgId[0],EGL14.EGL_NONE},0,cfg,0,1,n,0)
-            ||n[0]<1||cfg[0]==null||!EGL14.eglGetConfigAttrib(display,cfg[0],RECORDABLE_ANDROID,recordable,0)
-            ||recordable[0]!=1)throw new IOException("EGL recording unsupported");
-        record=EGL14.eglCreateWindowSurface(display,cfg[0],codecSurface,new int[]{EGL14.EGL_NONE},0);
-        if(record==null||record.equals(EGL14.EGL_NO_SURFACE))throw new IOException("EGL encoder surface failed");
+        EGLSurface draw=EGL14.eglGetCurrentSurface(EGL14.EGL_DRAW),read=EGL14.eglGetCurrentSurface(EGL14.EGL_READ);
+        if(draw.equals(EGL14.EGL_NO_SURFACE)||read.equals(EGL14.EGL_NO_SURFACE))throw eglFailure(EGL_CURRENT);
+        int[] cfgId={0},n={0},limit={0};
+        // Use the actual current surface's config ID; eglQueryContext's
+        // config query is unreliable in some ANGLE/guest EGL implementations.
+        if(!EGL14.eglQuerySurface(display,draw,EGL14.EGL_CONFIG_ID,cfgId,0)){
+          EGL14.eglGetError(); // reset failed query before the context fallback
+          if(!EGL14.eglQueryContext(display,ctx,EGL14.EGL_CONFIG_ID,cfgId,0))throw eglFailure(EGL_CONFIG_ID);
+        }
+        // Select from configurations explicitly advertised as recordable; do
+        // not rely on EGL_RECORDABLE_ANDROID being individually queryable.
+        // Match the exact preview config ID (no different color layout and no
+        // nonrecordable fallback even for a driver reporting multiple configs).
+        phase=EGL_CONFIG_LIST;
+        int[] attrs={EGL14.EGL_SURFACE_TYPE,EGL14.EGL_WINDOW_BIT,EGL14.EGL_RENDERABLE_TYPE,
+            EGL14.EGL_OPENGL_ES2_BIT,RECORDABLE_ANDROID,1,EGL14.EGL_NONE};
+        if(!EGL14.eglChooseConfig(display,attrs,0,null,0,0,n,0)||n[0]<=0||n[0]>4096)
+          throw eglFailure(EGL_CONFIG_LIST);
+        EGLConfig[] configs=new EGLConfig[n[0]];
+        if(!EGL14.eglChooseConfig(display,attrs,0,configs,0,configs.length,n,0))
+          throw eglFailure(EGL_CONFIG_LIST);
+        phase=EGL_RECORDABLE_CONFIG;
+        EGLConfig match=null;int[] id={0};
+        for(int i=0;i<Math.min(n[0],configs.length);i++){
+          if(configs[i]!=null&&EGL14.eglGetConfigAttrib(display,configs[i],EGL14.EGL_CONFIG_ID,id,0)&&id[0]==cfgId[0]){
+            match=configs[i];break;
+          }
+        }
+        if(match==null)throw new StartFailure(EGL_RECORDABLE_CONFIG,cfgId[0],null);
+        phase=EGL_ENCODER_SURFACE;
+        record=EGL14.eglCreateWindowSurface(display,match,codecSurface,new int[]{EGL14.EGL_NONE},0);
+        if(record==null||record.equals(EGL14.EGL_NO_SURFACE))throw eglFailure(EGL_ENCODER_SURFACE);
+        // Confirm real encoder compatibility before accepting the generation.
+        phase=EGL_ATTACH_ENCODER;
+        if(!EGL14.eglMakeCurrent(display,record,record,ctx))throw eglFailure(EGL_ATTACH_ENCODER);
+        phase=EGL_RESTORE_PREVIEW;
+        if(!EGL14.eglMakeCurrent(display,draw,read,ctx))throw eglFailure(EGL_RESTORE_PREVIEW);
+        phase=GL_TEXTURE_LIMIT;
         glGetIntegerv(GL_MAX_TEXTURE_SIZE,limit,0);
-        if(limit[0]<Math.max(w,h))throw new IOException("1080p texture unsupported");
+        if(limit[0]<Math.max(w,h))throw glFailure(GL_TEXTURE_LIMIT,limit[0]);
         int[] ids={0};
+        phase=GL_TEXTURE_ALLOC;
         glGenTextures(1,ids,0);texture=ids[0];
-        if(texture==0)throw new IOException("texture unavailable");
+        if(texture==0)throw glFailure(GL_TEXTURE_ALLOC,glGetError());
         glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,texture);
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
         glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,null);
+        int error=glGetError();if(error!=GL_NO_ERROR)throw glFailure(GL_TEXTURE_ALLOC,error);
+        phase=GL_FBO_ALLOC;
         glGenFramebuffers(1,ids,0);framebuffer=ids[0];
-        if(framebuffer==0)throw new IOException("framebuffer unavailable");
+        if(framebuffer==0)throw glFailure(GL_FBO_ALLOC,glGetError());
         glBindFramebuffer(GL_FRAMEBUFFER,framebuffer);
         glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,texture,0);
-        if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)
-          throw new IOException("framebuffer incomplete");
+        int status=glCheckFramebufferStatus(GL_FRAMEBUFFER);
+        if(status!=GL_FRAMEBUFFER_COMPLETE)throw glFailure(GL_FBO_ALLOC,status);
+        phase=GL_SHADER;
         program=program("attribute vec2 p;attribute vec2 u;varying vec2 v;void main(){v=u;gl_Position=vec4(p,0.,1.);}",
             "precision mediump float;uniform sampler2D tex;varying vec2 v;void main(){gl_FragColor=texture2D(tex,v);}");
         corner=glGetAttribLocation(program,"p");uv=glGetAttribLocation(program,"u");
         sampler=glGetUniformLocation(program,"tex");
-        if(corner<0||uv<0||sampler<0)throw new IOException("blit shader locations");
-        glBindFramebuffer(GL_FRAMEBUFFER,0);glBindTexture(GL_TEXTURE_2D,0);checkGl();
+        if(corner<0||uv<0||sampler<0)throw glFailure(GL_SHADER,glGetError());
+        phase=GL_INITIAL_STATE;
+        glBindFramebuffer(GL_FRAMEBUFFER,0);glBindTexture(GL_TEXTURE_2D,0);
+        error=glGetError();if(error!=GL_NO_ERROR)throw glFailure(GL_INITIAL_STATE,error);
       }catch(Exception failure){
-        if(!closeTarget(this))throw new CleanupFailure("EGL constructor rollback",failure);
-        throw failure;
+        StartFailure detail=at(phase,failure);
+        if(!closeTarget(this))throw new CleanupFailure("EGL constructor rollback",detail);
+        throw detail;
       }
     }
     private static int shader(int type,String source)throws IOException{

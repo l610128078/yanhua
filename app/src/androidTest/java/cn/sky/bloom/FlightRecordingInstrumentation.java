@@ -347,9 +347,21 @@ public final class FlightRecordingInstrumentation extends Instrumentation {
       }
     }
   }
+  private static void startDiagnostic(Context app){
+    Set<String> before=artifacts(app);
+    Set<Long> rows=galleryRows(app);
+    check(EGL14.EGL_NO_CONTEXT.equals(EGL14.eglGetCurrentContext()),"fixture has no current GL context");
+    FlightRecorder rec=new FlightRecorder(app,null,()->0L);
+    check(rec.start(128,72,null,0)==0&&!rec.rendering(),"invalid start fails without frames");
+    FlightRecorderState.Snapshot snap=rec.snapshot();
+    check(snap.phase==FlightRecorderState.Phase.FAILED&&
+      snap.reason.matches("无法准备 1080p 录像 \\[EGL_CURRENT:0x[0-9a-f]{1,8}\\]"),
+      "bounded EGL failure stage: "+snap.reason);
+    check(before.equals(artifacts(app))&&rows.equals(galleryRows(app)),"failed GL preflight leaves no staged files");
+  }
   static String runSynthetic(Context app)throws Exception{
     check(android.os.Looper.myLooper()!=android.os.Looper.getMainLooper(),"run off main thread");
-    Set<String> before=artifacts(app);Set<Long> rows=galleryRows(app);audioSlice();
+    Set<String> before=artifacts(app);Set<Long> rows=galleryRows(app);startDiagnostic(app);audioSlice();
     for(boolean portrait:new boolean[]{false,true}){
       Result result=record(app,portrait,900,true);
       try{validateVideo(app,result,portrait,900,90);validateAudio(app,result.uri,900,90,true);}
