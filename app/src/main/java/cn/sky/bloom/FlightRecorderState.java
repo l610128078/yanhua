@@ -79,7 +79,7 @@ final class FlightRecorderState {
   synchronized boolean cleanupFailed(long g){
     if(g!=generation||phase==Phase.IDLE)return false;
     if(phase!=Phase.SAVED)phase=Phase.FAILED;
-    reason="临时录像文件未能清理";return true;
+    reason="录像资源清理未能确认";return true;
   }
   synchronized boolean is(long g,Phase expected){return g==generation&&phase==expected;}
 }

@@ -27,6 +27,7 @@ import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import static android.opengl.GLES20.*;
 
@@ -281,6 +282,71 @@ public final class FlightRecordingInstrumentation extends Instrumentation {
     check(before.equals(artifacts(app)),"no staged temporary files after cancellation/failure");
     check(rows.equals(galleryRows(app)),"no gallery row inserted on cancellation/failure");
   }
+  /** Cancel or fail at the exact pending-row commit boundary, not before gallery insert. */
+  private static void pendingRollback(Context app,boolean injectedFailure)throws Exception{
+    Set<String> before=artifacts(app);Set<Long> oldRows=galleryRows(app);
+    AtomicLong clock=new AtomicLong(109);
+    AtomicReference<FlightRecorder> owner=new AtomicReference<>();
+    AtomicReference<Uri> pending=new AtomicReference<>();
+    AtomicBoolean sawPending=new AtomicBoolean(false);
+    AtomicReference<Result> outcome=new AtomicReference<>();
+    CountDownLatch done=new CountDownLatch(1);
+    try(Gl gl=new Gl()){
+      FlightRecorder recorder=new FlightRecorder(app,(snapshot,row)->{
+        if(snapshot.phase==FlightRecorderState.Phase.SAVED||snapshot.phase==FlightRecorderState.Phase.CANCELLED||
+            snapshot.phase==FlightRecorderState.Phase.FAILED){
+          outcome.set(new Result(snapshot,row));done.countDown();
+        }
+      },clock::get,(row,generation)->{
+        pending.set(row);
+        try(Cursor c=app.getContentResolver().query(row,new String[]{MediaStore.Video.Media.IS_PENDING},null,null,null)){
+          if(c==null||!c.moveToFirst()||c.getInt(0)!=1)throw new IllegalStateException("pending row not observable");
+          sawPending.set(true);
+        }
+        if(injectedFailure)throw new IllegalStateException("synthetic gallery copy failure after pending insert");
+        owner.get().cancel(); // Real cancellation token, worker must remove this exact owned row.
+      });
+      owner.set(recorder);
+      try{
+        check(recorder.start(72,128,null,0)>0,"pending rollback start");
+        for(int i=0;i<15;i++){
+          clock.set(109+(i*1_000_000_000L+29)/30);
+          check(recorder.draw(72,128,(w,h,dt)->{
+            glClearColor(.02f,.08f,.1f,1);glClear(GL_COLOR_BUFFER_BIT);
+          }),"pending rollback frame");
+        }
+        recorder.stop();
+        check(done.await(150,TimeUnit.SECONDS),"pending rollback timeout");
+      }catch(Exception|AssertionError failure){
+        if(recorder.rendering())recorder.discard();
+        recorder.cancel();
+        if(done.getCount()!=0)done.await(20,TimeUnit.SECONDS);
+        Result orphan=outcome.get();
+        if(orphan!=null&&orphan.uri!=null)app.getContentResolver().delete(orphan.uri,null,null);
+        throw failure;
+      }finally{
+        if(recorder.rendering())recorder.discard();
+        if(done.getCount()!=0)recorder.cancel();
+      }
+    }
+    Uri exact=pending.get();Result result=outcome.get();
+    check(exact!=null&&sawPending.get(),"verified MediaStore row was pending before fault/cancel");
+    try{
+      check(result!=null&&result.uri==null,"pending row must never publish");
+      check(result.snapshot.phase==(injectedFailure?FlightRecorderState.Phase.FAILED:FlightRecorderState.Phase.CANCELLED),
+        "terminal pending rollback state "+result.snapshot.reason);
+      try(Cursor c=app.getContentResolver().query(exact,new String[]{MediaStore.Video.Media._ID},null,null,null)){
+        check(c!=null&&!c.moveToFirst(),"exact pending row deleted");
+      }
+      check(before.equals(artifacts(app))&&oldRows.equals(galleryRows(app)),"no pending rows or staged files after rollback");
+    }finally{
+      // A failing test may clean only its own verified insert, never any pre-existing media.
+      if(result!=null&&result.uri!=null)app.getContentResolver().delete(result.uri,null,null);
+      try(Cursor c=app.getContentResolver().query(exact,new String[]{MediaStore.Video.Media._ID},null,null,null)){
+        if(c!=null&&c.moveToFirst())app.getContentResolver().delete(exact,null,null);
+      }
+    }
+  }
   static String runSynthetic(Context app)throws Exception{
     check(android.os.Looper.myLooper()!=android.os.Looper.getMainLooper(),"run off main thread");
     Set<String> before=artifacts(app);Set<Long> rows=galleryRows(app);audioSlice();
@@ -293,7 +359,9 @@ public final class FlightRecordingInstrumentation extends Instrumentation {
     try{validateVideo(app,muted,true,30,12);validateAudio(app,muted.uri,30,12,false);}
     finally{app.getContentResolver().delete(muted.uri,null,null);}
     abortTests(app);
+    pendingRollback(app,false);
+    pendingRollback(app,true);
     check(before.equals(artifacts(app))&&rows.equals(galleryRows(app)),"only synthetic files, cleaned after gate");
-    return "\nSKYBLOOM_FPV_RECORDER_SYNTHETIC_FILES_PASS 1920x1080+1080x1920 900 frames each / 30s; actual file decode, AAC sync, muted track, cancellation and MediaStore cleanup. NOT real FPV view or handset FPS.\n";
+    return "\nSKYBLOOM_FPV_RECORDER_SYNTHETIC_FILES_PASS 1920x1080+1080x1920 900 frames each / 30s; actual file decode, AAC sync, muted track, cancellation and MediaStore cleanup including both cancel and failure after an actual pending-row insert. NOT real FPV view or handset FPS.\n";
   }
 }

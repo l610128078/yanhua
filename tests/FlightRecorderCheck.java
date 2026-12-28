@@ -36,6 +36,8 @@ public class FlightRecorderCheck {
     long b=s.start(2000,1000);check(b!=g&&s.snapshot().width==1920,"next landscape");
     check(!s.fail(g,"stale error"),"stale generation");
     check(s.requestStop(b)&&s.snapshot().phase==FlightRecorderState.Phase.CANCELLED,"stop before prepare");
+    check(s.cleanupFailed(b)&&s.snapshot().phase==FlightRecorderState.Phase.FAILED&&
+      !s.snapshot().reason.isEmpty(),"constructor rollback failure cannot be clean cancellation");
     long c=s.start(1,1);check(s.ready(c,0),"ready square");
     check(s.due(c,33_333_334)==2,"bounded catch-up");
     check(s.submitted(c,0)&&s.submitted(c,1),"catch-up commits");

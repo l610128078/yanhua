@@ -42,6 +42,11 @@ final class FlightRecorder {
   interface Scene { void render(int width,int height,float dtSeconds) throws Exception; }
   interface Listener { void changed(FlightRecorderState.Snapshot status,Uri galleryVideo); }
   interface Clock { long nowNs(); }
+  /** Package-private deterministic test seam. Production uses a no-op. */
+  interface PendingRowObserver { void inserted(Uri row,long generation); }
+  private static final class CleanupFailure extends IOException {
+    CleanupFailure(String what,Throwable cause){super(what,cause);}
+  }
   private static final int RECORDABLE_ANDROID=0x3142;
   private static final long STALL_NS=8_000_000_000L, MAX_AUDIO_ENCODE_NS=120_000_000_000L;
   private static final int BIT_RATE=8_500_000, MAX_SAMPLE=16*1024*1024;
@@ -49,14 +54,17 @@ final class FlightRecorder {
   private final Handler ui=new Handler(Looper.getMainLooper());
   private final Listener listener;
   private final Clock clock;
+  private final PendingRowObserver pendingObserver;
   private final FlightRecorderState state=new FlightRecorderState();
   private Active active;
   // Non-GL finalization exclusively owns the detached video while this is true.
   private boolean finalizing;
 
   FlightRecorder(Context context,Listener listener){this(context,listener,SystemClock::elapsedRealtimeNanos);}
-  FlightRecorder(Context context,Listener listener,Clock clock){
+  FlightRecorder(Context context,Listener listener,Clock clock){this(context,listener,clock,(row,generation)->{});}
+  FlightRecorder(Context context,Listener listener,Clock clock,PendingRowObserver observer){
     this.context=context.getApplicationContext();this.listener=listener;this.clock=clock;
+    this.pendingObserver=observer==null?(row,generation)->{}:observer;
   }
   FlightRecorderState.Snapshot snapshot(){return state.snapshot();}
   synchronized boolean rendering(){return active!=null;}
@@ -116,7 +124,10 @@ final class FlightRecorder {
       notice(null);
       return token;
     }catch(Exception failure){
-      boolean clean=closeTarget(target);
+      // A failed constructor may already have attempted cleanup before the
+      // resource became visible to its caller. Carry that failure out explicitly.
+      boolean clean=!(failure instanceof CleanupFailure);
+      clean=closeTarget(target)&&clean;
       if(video!=null)clean=video.discard()&&clean;
       active=null;state.fail(token,"无法准备 1080p 录像");
       if(!clean)state.cleanupFailed(token);
@@ -271,6 +282,7 @@ final class FlightRecorder {
       uri=saveToGallery(a.video.file,audioFile,snap,cancelled);
     }catch(Exception failure){
       state.fail(a.token,"导出或相册保存失败");
+      if(failure instanceof CleanupFailure)state.cleanupFailed(a.token);
     }finally{
       boolean clean=delete(audioFile);
       clean=a.video.discard()&&clean;
@@ -284,10 +296,25 @@ final class FlightRecorder {
     }
   }
 
-  private static void safeStop(MediaMuxer m){if(m!=null)try{m.stop();}catch(RuntimeException ignored){}}
-  private static void safeRelease(MediaMuxer m){if(m!=null)try{m.release();}catch(RuntimeException ignored){}}
-  private static void safeRelease(MediaCodec c){
-    if(c!=null){try{c.stop();}catch(RuntimeException ignored){}try{c.release();}catch(RuntimeException ignored){}}
+  private static boolean safeStop(MediaMuxer m){
+    if(m==null)return true;
+    try{m.stop();return true;}catch(RuntimeException denied){return false;}
+  }
+  private static boolean safeRelease(MediaMuxer m){
+    if(m==null)return true;
+    try{m.release();return true;}catch(RuntimeException denied){return false;}
+  }
+  private static boolean safeRelease(MediaCodec c,boolean running){
+    if(c==null)return true;
+    boolean good=true;
+    if(running)try{c.stop();}catch(RuntimeException denied){good=false;}
+    // Always attempt release even if stop failed, and never silently drop a release failure.
+    try{c.release();}catch(RuntimeException denied){good=false;}
+    return good;
+  }
+  private static boolean safeRelease(Surface s){
+    if(s==null)return true;
+    try{s.release();return true;}catch(RuntimeException denied){return false;}
   }
 
   /** Isolated video-only muxer, retaining the same AVC surface-encoder approach as Movie.
@@ -299,7 +326,7 @@ final class FlightRecorder {
     MediaMuxer mux;
     Surface surface;
     final MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
-    boolean started,closed;int track=-1,samples;long base=-1,last=-1;
+    boolean started,codecRunning,closed,closeOk=true;int track=-1,samples;long base=-1,last=-1;
     Video(Context c,int w,int h)throws Exception{
       file=File.createTempFile("fpv-video-",".mp4",c.getCacheDir());
       try{
@@ -311,9 +338,12 @@ final class FlightRecorder {
         f.setInteger(MediaFormat.KEY_MAX_B_FRAMES,0);
         codec=MediaCodec.createEncoderByType("video/avc");
         codec.configure(f,null,null,MediaCodec.CONFIGURE_FLAG_ENCODE);
-        surface=codec.createInputSurface();codec.start();
+        surface=codec.createInputSurface();codec.start();codecRunning=true;
         mux=new MediaMuxer(file.getPath(),MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
-      }catch(Exception failure){discard();throw failure;}
+      }catch(Exception failure){
+        if(!discard())throw new CleanupFailure("video constructor rollback",failure);
+        throw failure;
+      }
     }
     void drain(boolean end,Cancel cancel)throws Exception{
       if(end)codec.signalEndOfInputStream();
@@ -349,20 +379,31 @@ final class FlightRecorder {
       }
     }
     void finish(int count,Cancel cancel)throws Exception{
+      Exception cause=null;
       try{
         drain(true,cancel);
         if(!started||samples!=count||samples==0)throw new IOException("missing encoded video frames");
         mux.stop();started=false;
-      }finally{close();}
+      }catch(Exception failure){cause=failure;}
+      finally{
+        if(!close())throw new CleanupFailure("video finalization cleanup",cause);
+      }
+      if(cause!=null)throw cause;
     }
-    void close(){
-      if(closed)return;closed=true;
-      if(started)safeStop(mux);started=false;
-      safeRelease(mux);mux=null;
-      safeRelease(codec);codec=null;
-      if(surface!=null){try{surface.release();}catch(RuntimeException ignored){}surface=null;}
+    boolean close(){
+      if(closed)return closeOk;
+      closed=true;closeOk=false;boolean good=true;
+      if(started)good=safeStop(mux)&&good;
+      started=false;
+      good=safeRelease(mux)&&good;mux=null;
+      good=safeRelease(codec,codecRunning)&&good;codec=null;codecRunning=false;
+      good=safeRelease(surface)&&good;surface=null;
+      closeOk=good;return good;
     }
-    boolean discard(){close();return delete(file);}
+    boolean discard(){
+      boolean released=close();
+      return delete(file)&&released;
+    }
   }
 
   /** Render source once into an exact-size color FBO, then blit that texture to both targets. */
@@ -414,7 +455,10 @@ final class FlightRecorder {
         sampler=glGetUniformLocation(program,"tex");
         if(corner<0||uv<0||sampler<0)throw new IOException("blit shader locations");
         glBindFramebuffer(GL_FRAMEBUFFER,0);glBindTexture(GL_TEXTURE_2D,0);checkGl();
-      }catch(Exception failure){closeTarget(this);throw failure;}
+      }catch(Exception failure){
+        if(!closeTarget(this))throw new CleanupFailure("EGL constructor rollback",failure);
+        throw failure;
+      }
     }
     private static int shader(int type,String source)throws IOException{
       int sh=glCreateShader(type);if(sh==0)throw new IOException("GL shader");
@@ -507,13 +551,13 @@ final class FlightRecorder {
   /** Reuse the app's existing Mix waveform/event generator; no mic or music. */
   private static void encodeAudio(Mix audio,File file,int frames,Cancel cancel)throws Exception{
     if(frames<=0)throw new IOException("empty audio timeline");
-    MediaCodec codec=null;MediaMuxer mux=null;boolean started=false;
+    MediaCodec codec=null;MediaMuxer mux=null;boolean started=false,codecRunning=false;Exception cause=null;
     try{
       MediaFormat f=MediaFormat.createAudioFormat("audio/mp4a-latm",Mix.RATE,2);
       f.setInteger(MediaFormat.KEY_AAC_PROFILE,MediaCodecInfo.CodecProfileLevel.AACObjectLC);
       f.setInteger(MediaFormat.KEY_BIT_RATE,192000);
       codec=MediaCodec.createEncoderByType("audio/mp4a-latm");
-      codec.configure(f,null,null,MediaCodec.CONFIGURE_FLAG_ENCODE);codec.start();
+      codec.configure(f,null,null,MediaCodec.CONFIGURE_FLAG_ENCODE);codec.start();codecRunning=true;
       mux=new MediaMuxer(file.getPath(),MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
       MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
       short[] pcm=new short[2048];int pos=0,track=-1,samples=0;
@@ -556,7 +600,14 @@ final class FlightRecorder {
       }
       if(!started||samples==0||pos!=frames)throw new IOException("incomplete AAC");
       mux.stop();started=false;
-    }finally{if(started)safeStop(mux);safeRelease(mux);safeRelease(codec);}
+    }catch(Exception failure){cause=failure;}
+    finally{
+      boolean clean=!started||safeStop(mux);
+      clean=safeRelease(mux)&&clean;
+      clean=safeRelease(codec,codecRunning)&&clean;
+      if(!clean)throw new CleanupFailure("AAC cleanup",cause);
+    }
+    if(cause!=null)throw cause;
   }
 
   private static int findTrack(MediaExtractor e,String prefix)throws IOException{
@@ -585,9 +636,11 @@ final class FlightRecorder {
       values.put(MediaStore.Video.Media.IS_PENDING,1);
       ensure(cancel);row=cr.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,values);
       if(row==null)throw new IOException("gallery insert failed");
+      pendingObserver.inserted(row,snap.generation);
+      ensure(cancel);
       try(ParcelFileDescriptor fd=cr.openFileDescriptor(row,"rw")){
         if(fd==null)throw new IOException("gallery descriptor missing");
-        MediaMuxer mux=null;boolean started=false;
+        MediaMuxer mux=null;boolean started=false;Exception cause=null;
         try{
           mux=new MediaMuxer(fd.getFileDescriptor(),MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
           int v=mux.addTrack(vf),a=mux.addTrack(af);
@@ -614,7 +667,13 @@ final class FlightRecorder {
           }
           if(vn!=snap.frames||an==0)throw new IOException("incomplete final mux");
           mux.stop();started=false;
-        }finally{if(started)safeStop(mux);safeRelease(mux);}
+        }catch(Exception failure){cause=failure;}
+        finally{
+          boolean clean=!started||safeStop(mux);
+          clean=safeRelease(mux)&&clean;
+          if(!clean)throw new CleanupFailure("gallery mux cleanup",cause);
+        }
+        if(cause!=null)throw cause;
       }
       // Cancellation and publication share the state lock. Once IS_PENDING is cleared
       // successfully, cancellation of this generation is no longer permitted.
@@ -626,8 +685,10 @@ final class FlightRecorder {
       }
       return row;
     }finally{
-      try{video.release();}catch(RuntimeException ignored){}
-      try{audio.release();}catch(RuntimeException ignored){}
+      // A release failure after successful gallery commit does not invalidate the
+      // saved file; it does need to be visible in the recording result.
+      try{video.release();}catch(RuntimeException denied){state.cleanupFailed(snap.generation);}
+      try{audio.release();}catch(RuntimeException denied){state.cleanupFailed(snap.generation);}
       if(!published&&row!=null){
         boolean cleaned=false;
         try{cleaned=cr.delete(row,null,null)>0;
