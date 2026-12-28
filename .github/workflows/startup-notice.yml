@@ -113,6 +113,7 @@ jobs:
           grep -F 'SKYBLOOM_FOREGROUND_INSTRUMENTED_PASS' out/startup-ci/result.txt
           grep -F 'SKYBLOOM_HISTORY_GRID_INSTRUMENTED_PASS' out/startup-ci/result.txt
           grep -F 'SKYBLOOM_ART_GRID_ALIGNMENT_PASS' out/startup-ci/result.txt
+          grep -F 'SKYBLOOM_ASCENT_GLES_PASS' out/startup-ci/result.txt
           ! grep -F 'SKYBLOOM_STARTUP_INSTRUMENTED_FAIL' out/startup-ci/result.txt
       - uses: actions/upload-artifact@v6
         if: always()

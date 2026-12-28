@@ -543,20 +543,24 @@ class Show {
       if (t < 0) {
         // Reject launch paths behind the camera before drawing their sparks.
         if (-(m[2] * x + m[5] * y) + Math.max(0, -m[8] * z) < -65 && Math.hypot(x, y) > 100) return;
-        int launchStep=quality==Quality.LOW&&distance>400?2:1;
         boolean baseVisible=supported(launchX(-delay),launchY(-delay),groundZ);
-        for (int i = 0; i < 85; i+=launchStep) {
-          float q = t - i * .006f;
-          if (q < -delay) break;
+        // Long luminous segments retain a recognizable ascending trace even
+        // when distant shells use fewer particles. All shells get this pass.
+        int samples=quality==Quality.LOW?12:quality==Quality.HIGH?24:18;
+        float span=Math.min(delay*.8f,.50f*tail),step=span/samples;
+        float depthScale=Math.min(3.2f,1+distance/1000f);
+        float fade=Math.min(1,Math.max(0,-t/.24f));
+        for(int i=0;i<samples;i++){
+          float q=t-i*step;
+          if(q<-delay)break;
           float a=launchX(q),b=launchY(q),c=launchZ(q);
           if(!baseVisible&&c-groundZ<6)break;
-          float v = (1 - i / 85f);
-          float fade=Math.min(1,Math.max(0,-t/.24f));
-          // No stationary luminous anchor or pre-ignited burst. The faint
-          // moving launch tracer burns out before the central flash.
-          dot(a,b,c,i==0?1.35f:.80f,0xffad58,
-              fade*(i==0?.72f:(.54f+.46f*sin(i*7.47+lean+t*12))*v*v*.62f),0);
-          if(i<5&&(quality!=Quality.LOW||distance<500||i==0))dot(a,b,c,5,0xff8742,.065f*v*fade,1);
+          float previous=Math.max(-delay,q-step);
+          float v=1-i/(float)samples;
+          float strength=fade*transmission*trailBrightness*(i==0?1.12f:(.70f+.30f*sin(i*7.47f+lean+t*12))*v*v*.93f);
+          stroke(a,b,c,depthScale*(i==0?1.5f:1.02f)*trailWidth,0xffad58,
+              strength,0,a-launchX(previous),b-launchY(previous),c-launchZ(previous));
+          if(i==0)dot(a,b,c,5*depthScale,0xff8742,.13f*fade*transmission,1);
         }
         return;
       }
@@ -1137,6 +1141,12 @@ class Show {
       colorMist(t);
     }
     if(mainArt!=null)mainArtPoints=mainArt.draw(this,t);
+    // Paint active launches before older/fatter burst particles can use up
+    // the global buffer. Audio/ground cues still run exactly once per shell.
+    int beforeLaunch=points.position()/8;
+    boolean priorityLaunch=city!=null||density>=4;
+    if(priorityLaunch)for(Shell s:shells)if(!s.persistent&&t<s.time)s.draw(t);
+    int launchPoints=points.position()/8-beforeLaunch;
     if(city!=null)city.lights(t);
 
     for (Shell s : shells)
@@ -1144,14 +1154,14 @@ class Show {
         int step=s.design==null?Quality.starStep(quality,s.distance):1;
         active+=(s.n+step-1)/step;
       }
-    maxTrail = Math.max(2, (Quality.trailBudget(quality)-mainArtPoints-(city==null?0:city.lastPoints)) / Math.max(1, active) - 3);
+    maxTrail = Math.max(2, (Quality.trailBudget(quality)-mainArtPoints-launchPoints-(city==null?0:city.lastPoints)) / Math.max(1, active) - 3);
     int kept=0,oldCount=shells.size();
     for(int i=0;i<oldCount;i++){
       Shell s=shells.get(i);
       if(!s.persistent&&t-s.time>Math.max(Math.max(smokeMode==0?5.8:smokeLife(),s.design==null?0:s.life*1.04+.05), AudioTiming.travel(opt,s.distance)+s.audioProfile.lastDelay+.25))continue;
       if(kept!=i)shells.set(kept,s);
       kept++;
-      if(!s.persistent)s.draw(t);
+      if(!s.persistent&&(!priorityLaunch||t>=s.time))s.draw(t);
     }
     if(kept<oldCount)shells.subList(kept,oldCount).clear();
     return finishFrame();

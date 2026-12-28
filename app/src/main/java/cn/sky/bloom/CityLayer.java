@@ -25,7 +25,7 @@ final class CityLayer {
   final ArrayList<Burst> bursts = new ArrayList<>();
   final float[] flash = new float[SECTORS];
   float last = 0;
-  int visible, visibleFar, lastPoints, lastAudio;
+  int visible, visibleFar, lastPoints, lastAudio,lastLaunchVisible,lastLaunchPoints;
 
   private float rand() { return random.nextFloat(); }
   static float phaseFor(int sector){return sector*.13f;}
@@ -72,7 +72,7 @@ final class CityLayer {
   }
 
   final class Burst {
-    final float x,y,z,range,distance,time,radius,life,transmission,phase;
+    final float x,y,z,range,distance,start,time,ascent,groundZ,radius,life,transmission,phase;
     final int col, kind, n, sector, audioId;
     final float audioGain, speed, keep;
     final boolean hazeSource, audible;
@@ -82,7 +82,7 @@ final class CityLayer {
     float emphasis;
 
     Burst(Site site,float when) {
-      time = when; sector = site.sector;
+      start = when; sector = site.sector;
       double bearing = site.bearing + (rand() - .5) * .038;
       range = Math.min(bound * .99f, Observation.range(show.opt,site.range * (.91f + .13f * rand())));
       x = (float)Math.sin(bearing) * range;
@@ -90,6 +90,11 @@ final class CityLayer {
       float altitude=site.elevation+(rand()-.5f)*Math.min(30f,bound*.035f)+1.5f;
       z=(show.opt.length>Observation.KEY?Math.max(4f,altitude):altitude)+Observation.relativeGround(show.opt,x,y,show.heading);
       distance = (float)Math.sqrt(x*x+y*y+z*z);
+      // Virtual animation only: a district burst owns its moving precursor.
+      // Preserve the legacy below-horizon accents without anchoring light at the burst.
+      groundZ=Math.min(z-4,Observation.relativeGround(show.opt,x,y,show.heading));
+      ascent=Math.min(2.9f,1.05f+1.55f*(z-groundZ)/450f);
+      time=start+ascent;
       float pick = rand();
       design=show.cityArtMix.next(show.designs);
       kind = design!=null?1:pick < .18f ? 0 : pick < .68f ? 1 : pick < .88f ? 2 : 3;
@@ -138,6 +143,13 @@ final class CityLayer {
       }
     }
     float age(float now) { return now-time; }
+    boolean rising(float now){return now>=start&&now<time;}
+    float launchZ(float now){
+      float u=Math.max(0,Math.min(1,(now-start)/ascent));
+      return groundZ+(z-groundZ)*(u*(1.5f-.5f*u));
+    }
+    float launchX(float now){return x;}
+    float launchY(float now){return y;}
     boolean live(float now) { float a=age(now); return a>=0 && a<life; }
     boolean far() { return range>bound*.55f; }
     boolean centerVisible(float[] pose,float fx,float fy,float margin) {
@@ -154,6 +166,26 @@ final class CityLayer {
       return design!=null&&design.color&&show.opt[3]==0?design.rgb[ArtMix.sourceIndex(design,i,n)]:col;
     }
     int drawBudget(){return design==null?45:n+2;}
+    // A cheap world-space coloured streak for every rising event, including
+    // artworks, rather than a sampled fraction of distant bursts.
+    void renderLaunch(float now,int remaining){
+      if(!rising(now))return;
+      float fade=Math.min(1,(time-now)/.23f);
+      int samples=show.quality==Quality.LOW?4:show.quality==Quality.HIGH?8:6;
+      float span=Math.min(ascent*.75f,.24f*show.tail);
+      float step=span/samples;
+      float depthScale=Math.min(3.4f,1.1f+distance/1150f);
+      for(int i=0;i<Math.min(samples,remaining);i++){
+        float at=now-i*step;
+        if(at<start)break;
+        float h=launchZ(at);
+        if(h-groundZ<6 && !show.supported(x,y,groundZ))break;
+        float older=launchZ(Math.max(start,at-step));
+        float strength=1-i/(float)samples;
+        float size=depthScale*(i==0?1.15f:.72f)*show.trailWidth;
+        show.stroke(x,y,h,size,0xffad58,fade*transmission*show.trailBrightness*(i==0?1.05f:.86f*strength*strength),0,0,0,h-older);
+      }
+    }
     // lights() already checked lifetime and visibility in this same frame.
     void renderVisible(float now) {
       float t=age(now);
@@ -268,6 +300,7 @@ final class CityLayer {
   }
 
   void advance(float now) {
+    float before=last;
     float elapsed=Math.max(0,Math.min(10,now-last));
     last=now;
     float blink=(float)Math.exp(-elapsed*5);
@@ -286,16 +319,18 @@ final class CityLayer {
         float when=Math.max(site.next,now-.19f);
         Burst b=new Burst(site,when);
         bursts.add(b);fired++;
-        if(show.smokeMode>0){
-          flash[site.sector]=Math.min(1.15f,flash[site.sector]+.10f*b.transmission);
-        }
+
       }
       site.schedule(now);
     }
     lastAudio=lastDirect=0;
     frameSpan=Math.min(.2f,elapsed);
     directLimit=Math.min(direct.length,Math.max(3,Math.round(elapsed*(show.quality==Quality.LOW?180:320))));
-    for(Burst b:bursts)b.audio(now);
+    for(Burst b:bursts){
+      if(show.smokeMode>0&&b.time>before&&b.time<=now)
+        flash[b.sector]=Math.min(1.15f,flash[b.sector]+.10f*b.transmission);
+      b.audio(now);
+    }
     float gain=.32f/(float)Math.sqrt(Math.max(1,lastDirect/(float)Math.max(1,elapsed*95)));
     for(int i=0;i<lastDirect;i++){
       direct[i].report(now,gain);
@@ -315,6 +350,15 @@ final class CityLayer {
     int start=show.points.position()/8;
     int budget=factor<=1?(show.quality==Quality.LOW?9000:MAX_POINTS):(show.quality==Quality.LOW?12000:23000);
     visible=0;visibleFar=0;
+    // Prioritize all incoming streaks ahead of residual stars. Even at peak
+    // density, a simplified launch is cheaper than one detailed burst.
+    lastLaunchVisible=0;
+    for(Burst b:bursts)if(b.rising(now)&&show.points.position()/8-start<budget){
+      int before=show.points.position()/8;
+      b.renderLaunch(now,budget-(before-start));
+      if(show.points.position()/8>before)lastLaunchVisible++;
+    }
+    lastLaunchPoints=show.points.position()/8-start;
     for(Burst b:bursts)if(b.live(now) && b.visible()){
       visible++;if(b.far())visibleFar++;
       // Reserve enough of the original 70k-point budget for detailed foreground
