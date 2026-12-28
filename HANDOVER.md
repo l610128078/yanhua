@@ -1,6 +1,13 @@
 # 天幕烟花 Android 开发交接
 
-## 最新发布 · v1.14.11（2026-12-28）
+## 最新发布 · v1.14.12（2026-12-28）
+
+- [正式 Release v1.14.12](https://github.com/l610128078/yanhua/releases/tag/v1.14.12)，cn.sky.bloom versionCode 45、Android 10+，APK 5,355,476 字节，SHA256 `c1a4d6d980bdf801ff1557e14a959f263464452f82a3e0b1b9d3563bf73238a0`；原证书 `45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211`。
+- [PR #86](https://github.com/l610128078/yanhua/pull/86) head `ef67c223c38d4fa05eb23b782353729d6b4af594`，source merge `766cc1e0473eff0494e9da0c642478d218fbc8ce` 同一 tree `670b72a5d5c485536553380988c4390753507529`。Android 52295771635/52295756248，AOSP 52295771681/job161730077349 实际7/7和既有 marker 均通过；独立全量脚本、SDK构建、原签名、内置CHANGELOG字节一致。
+- SeriesCheck：巨型独放一发保留，连续与混放可选4–120秒；多选洗牌轮放、重叠尾迹、五规格距离、声速延迟、长期混放边界、新旧花型存档隔离及9款跨年效果通过。真机近看构图、录制、混音导出、覆盖安装与低配性能待实测。
+- 发布 PR #87 双CI 52297324861/52297332735，tag `307b95e33ee24ff0977b0a27a432ae9f40690379`，[发布任务 52297663135](https://github.com/l610128078/yanhua/actions/runs/52297663135) 成功；GitHub、jsDelivr cdn/Fastly/Gcore 四份APK实际大小及SHA256完全一致。本次激活签名清单 blob `f5be37aa05f04a5f9b4bd62dd3dc167ebd493dd1`。CHANGELOG.md 是生产构建输入，不修改已签名版本。
+
+## 历史正式发布 · v1.14.11（2026-12-28）
 
 - [正式 Release v1.14.11](https://github.com/l610128078/yanhua/releases/tag/v1.14.11)，cn.sky.bloom versionCode 44、Android 10+，APK 5,351,380 字节，SHA256 `c59d31c2c6d110fbed033a5d13f0e755f7e7cd64a11b17569a706ee541a96032`；原证书 `45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211`，未实机覆盖安装。
 - [PR #83](https://github.com/l610128078/yanhua/pull/83) head `c9561b049ac3c2e9c959a9726cd391224ffdeaa2` tree `5f71f8b7904a6100766ee7d1c5b1c49b6daf1940`，merge `23daaf6ddbd5d121659ac9e78a8dd0be8dd206fd` tree `caf622fe9f9eb8d00cc8e314f5653be2a5c5fd3d`，与候选仅差 README/HANDOVER/上一正式清单。Android 52291216589/52291208274、AOSP 52291216596 实际7/7与既有各 marker 均通过；独立全量脚本、正式 SDK 构建、原签名与内置 CHANGELOG.md 字节一致。
