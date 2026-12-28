@@ -5,6 +5,7 @@ import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.util.*;
+import java.util.concurrent.*;
 import javax.net.ssl.HttpsURLConnection;
 
 /** Only the public SkyBloom feed and APK are read; no account tokens or app data are sent. */
@@ -20,9 +21,10 @@ final class UpdateNetwork {
 
   static final class Route {
     final String name, url;
-    final boolean official;
-    Route(String name, String url, boolean official) {
-      this.name = name; this.url = url; this.official = official;
+    final boolean official, beta;
+    Route(String name, String url, boolean official) { this(name,url,official,false); }
+    Route(String name, String url, boolean official, boolean beta) {
+      this.name = name; this.url = url; this.official = official; this.beta = beta;
     }
   }
 
@@ -30,19 +32,29 @@ final class UpdateNetwork {
     return "https://" + host + "/gh/" + Release.REPO + "@" + ref + "/" + path;
   }
 
-  static Route[] checks() {
+  static Route[] checks() { return checks(false); }
+
+  static Route[] checks(boolean includeBeta) {
     ArrayList<Route> routes = new ArrayList<>();
-    routes.add(new Route("GitHub 官方", Release.RAW + "update.properties", true));
-    for (String host : CDN) routes.add(new Route("CDN · " + host, cdn(host, "main", "update.properties"), false));
-    routes.add(new Route("GitHub 官方 API", API, true));
+    addChecks(routes, false);
+    if (includeBeta) addChecks(routes, true);
     return routes.toArray(new Route[0]);
+  }
+
+  private static void addChecks(ArrayList<Route> routes, boolean beta) {
+    String path=beta?"update-beta.properties":"update.properties";
+    routes.add(new Route("GitHub 官方", Release.RAW+path, true, beta));
+    for(String host:CDN) routes.add(new Route("CDN · "+host,cdn(host,"main",path),false,beta));
+    routes.add(new Route("GitHub 官方 API", beta
+        ? "https://api.github.com/repos/"+Release.REPO+"/contents/"+path+"?ref=main"
+        : API, true,beta));
   }
 
   static Route[] assets(Release r) {
     ArrayList<Route> routes = new ArrayList<>();
     routes.add(new Route("GitHub 官方", r.asset(), true));
     for (String host : CDN) routes.add(new Route("CDN · " + host, cdn(host, "v" + r.name, "downloads/" + r.apk()), false));
-    routes.add(new Route("GitHub 原始文件", Release.RAW + "downloads/" + r.apk(), true));
+    routes.add(new Route("GitHub 原始文件", "https://raw.githubusercontent.com/"+Release.REPO+"/v"+r.name+"/downloads/"+r.apk(), true));
     return routes.toArray(new Route[0]);
   }
 
@@ -122,37 +134,90 @@ final class UpdateNetwork {
     throw new IOException("Redirect limit");
   }
 
-  static Release check(Transport transport, PublicKey key, long installed) throws IOException {
-    IOException last = new IOException("No trusted update");
-    Release older = null;
-    for (Route route : checks()) {
-      try (Response response = transport.open(route, true);
-          ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
-        byte[] block = new byte[2048];
-        int n;
-        long start = System.nanoTime();
-        while ((n = response.in.read(block)) != -1) {
-          if (bytes.size() + n > 32768 || expired(start, 15))
-            throw new IOException("Update manifest too large or slow");
-          bytes.write(block, 0, n);
-        }
-        Release r = new Release(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
-        if (r.authentic(key)) {
-          if (route.official || r.newer(installed)) return r;
-          if (older == null || r.code > older.code) older = r;
-          // Mirrors can cache a branch. Continue checking until an official response or newer
-          // signed release is found. Never accept an unsigned newer manifest.
-        } else if (route.official && r.signature.isEmpty() && !r.newer(installed)) {
-          // Legacy official manifest (1.8.5 or earlier) only supports "no update", not download.
-          if (older == null || r.code > older.code) older = r;
-        } else {
-          throw new IOException("Unverified manifest");
-        }
-      } catch (IOException | RuntimeException bad) {
-        last = new IOException("Update route failed: " + route.name, bad);
+  /** Verify the channel as well as the manifest signature. The signed beta suffix
+      binds the channel, so a cached or substituted stable/beta manifest cannot
+      cross channels. Old unsigned official manifests may only mean no update. */
+  private static Release readCandidate(Transport transport, PublicKey key,
+      long installed, Route route) throws IOException {
+    try (Response response = transport.open(route, true);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
+      byte[] block = new byte[2048];
+      int n;
+      long start = System.nanoTime();
+      while ((n = response.in.read(block)) != -1) {
+        if (bytes.size() + n > 32768 || expired(start, 15)
+            || Thread.currentThread().isInterrupted())
+          throw new IOException("Update manifest too large, canceled or slow");
+        bytes.write(block, 0, n);
       }
+      Release r = new Release(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
+      if (r.beta()!=route.beta) throw new IOException("Wrong update channel");
+      if (r.authentic(key)) return r;
+      if (!route.beta && route.official && r.signature.isEmpty() && !r.newer(installed))
+        return r;
+      throw new IOException("Unverified manifest");
     }
-    if (older != null) return older;
+  }
+
+  private static Release newest(Release old,Release r) {
+    if (old==null || r.code>old.code) return r;
+    if (r.code==old.code && old.beta()&&!r.beta()) return r; // conservative tie
+    return old;
+  }
+
+  static Release check(Transport transport, PublicKey key, long installed) throws IOException {
+    return check(transport,key,installed,false);
+  }
+
+  /** Deterministic injected transport for host and instrumentation checks. */
+  static Release check(Transport transport, PublicKey key, long installed,
+      boolean includeBeta) throws IOException {
+    IOException last=new IOException("No trusted update");
+    Release best=null;
+    for (Route route:checks(includeBeta)) {
+      try { best=newest(best,readCandidate(transport,key,installed,route)); }
+      catch (IOException|RuntimeException bad) { last=new IOException("Update route failed: "+route.name,bad); }
+    }
+    if(best!=null)return best;
+    throw last;
+  }
+
+  /** Real checks run the reachable routes concurrently with a shared deadline.
+      In particular, an authentic but stale official response cannot hide a
+      newer signed CDN response, and enabling beta never blocks stable fallback. */
+  static Release checkLive(Transport transport,PublicKey key,long installed,
+      boolean includeBeta) throws IOException {
+    return checkLive(transport,key,installed,includeBeta,15000);
+  }
+
+  static Release checkLive(Transport transport,PublicKey key,long installed,
+      boolean includeBeta,long timeoutMs) throws IOException {
+    Route[] routes=checks(includeBeta);
+    ExecutorService workers=Executors.newFixedThreadPool(routes.length,r->{
+      Thread t=new Thread(r,"SkyBloomUpdateRoute");t.setDaemon(true);return t;
+    });
+    CompletionService<Release> completed=new ExecutorCompletionService<>(workers);
+    ArrayList<Future<Release>> futures=new ArrayList<>();
+    long deadline=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(timeoutMs);
+    Release best=null;
+    IOException last=new IOException("No trusted update");
+    try {
+      for(Route route:routes) futures.add(completed.submit(()->readCandidate(transport,key,installed,route)));
+      for(int i=0;i<routes.length;i++) {
+        long left=deadline-System.nanoTime();
+        if(left<=0)break;
+        Future<Release> f=completed.poll(left,TimeUnit.NANOSECONDS);
+        if(f==null)break;
+        try { best=newest(best,f.get()); }
+        catch(ExecutionException bad){last=new IOException("Update route failed",bad.getCause());}
+      }
+    }catch(InterruptedException e){
+      Thread.currentThread().interrupt();throw new InterruptedIOException("Update check canceled");
+    }finally {
+      for(Future<Release> f:futures)f.cancel(true);
+      workers.shutdownNow();
+    }
+    if(best!=null)return best;
     throw last;
   }
 

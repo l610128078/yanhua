@@ -38,5 +38,12 @@ final class LaunchNotice {
     dismiss();
     return r;
   }
+  // Called on focus/accept after changes made in Settings. A previously
+  // checked beta notice must not survive disabling beta updates.
+  boolean discardBeta(){
+    if(pending!=null&&pending.beta())pending=null;
+    if(visible!=null&&visible.beta()){dismiss();return true;}
+    return false;
+  }
   void dismiss(){visible=null;}
 }

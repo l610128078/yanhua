@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 /** The same version record packaged from the repository's CHANGELOG.md. */
 final class ReleaseHistory {
   static final String ASSET="changelog.md";
-  static final Pattern HEADER=Pattern.compile("^##\\s+([0-9]+(?:\\.[0-9]+){1,3})\\s+·\\s+versionCode\\s+([0-9]+)(.*)$");
+  static final Pattern HEADER=Pattern.compile("^##\\s+([0-9]+(?:\\.[0-9]+){1,3}(?:-beta\\.[1-9][0-9]{0,5})?)\\s+·\\s+versionCode\\s+([0-9]+)(.*)$");
   static final int MAX_CHARS=262144,MAX_ENTRIES=256;
   static final class Entry {
     final String version,status,notes;final long code;

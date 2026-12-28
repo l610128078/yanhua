@@ -30,6 +30,12 @@ final class LaunchNoticeCheck {
     ok(n.show(true,true,201)==null,"disable clears pending");
     n.offer(release,34,true);n.show(true,true,20);
     ok(n.accept(false,21)==null,"disabled before click");
+    Release beta=new Release("versionCode=37\nversionName=1.14.4-beta.1\nnotes=示例");
+    n.offer(beta,34,true);ok(!n.discardBeta()&&n.show(true,true,30)==null,"disable clears pending beta");
+    n.offer(beta,34,true);ok(n.show(true,true,40)==beta&&n.discardBeta()
+        &&n.accept(true,41)==null,"disable clears visible beta");
+    n.offer(release,34,true);ok(!n.discardBeta()&&n.show(true,true,50)==release,"disabling beta retains stable");
+    n.dismiss();
     // Retained state must switch observers without a fresh request or
     // delivering a late response back to the destroyed Activity.
     LaunchNotice retained=new LaunchNotice();

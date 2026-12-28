@@ -28,13 +28,15 @@ final class Release {
     } catch (IllegalArgumentException invalid) {
       throw new IOException("Invalid release", invalid);
     }
-    if (code <= 0 || !name.matches("[0-9]{1,6}(\\.[0-9]{1,6}){1,2}")
+    if (code <= 0 || !name.matches("[0-9]{1,6}(\\.[0-9]{1,6}){1,2}(-beta\\.[1-9][0-9]{0,5})?")
         || notes.isEmpty() || notes.length() > 5000
         || (!sha256.isEmpty() && !sha256.matches("[0-9a-f]{64}"))
         || signature.length() > 1024
         || (!signature.isEmpty() && sha256.isEmpty()))
       throw new IOException("Invalid release");
   }
+
+  boolean beta() { return name.contains("-beta."); }
 
   String apk() {
     return "SkyBloom-" + name + ".apk";

@@ -792,6 +792,15 @@ public class Options extends Activity {
     autoCard.addView(automatic,new LinearLayout.LayoutParams(-1,-2));
     TextView explanation=row("发现新版时在屏幕顶部提醒 5 秒。不点更新不会下载，关闭后仍可手动检查。",14,0xffc5cde2);
     explanation.setPadding(0,0,0,0);autoCard.addView(explanation);
+    Switch beta=new Switch(this);
+    beta.setText("接收测试版更新");beta.setTextSize(16);beta.setTextColor(-1);
+    beta.setMinHeight(dp(48));beta.setSwitchPadding(dp(10));
+    beta.setChecked(Updates.betaEnabled(this));
+    beta.setOnCheckedChangeListener((button,on)->
+        getSharedPreferences("updates",0).edit().putBoolean(Updates.BETA_KEY,on).apply());
+    autoCard.addView(beta,new LinearLayout.LayoutParams(-1,-2));
+    TextView betaHelp=row("默认只检查正式版。开启后也可收到测试版提醒。测试版可能不稳定，关闭后不自动降级，待更高版本的正式版发布后可正常更新。",14,0xffc5cde2);
+    betaHelp.setPadding(0,0,0,0);autoCard.addView(betaHelp);
     if("cn.sky.bloom.review".equals(getPackageName())){
       TextView sample=row("验收版仅可预览提醒 · 点击演示",14,0xffffcb88);
       sample.setPadding(0,dp(8),0,0);sample.setMinHeight(dp(48));

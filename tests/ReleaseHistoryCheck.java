@@ -23,6 +23,8 @@ final class ReleaseHistoryCheck {
     require(ReleaseHistory.current(rows,9999)==null&&ReleaseHistory.previous(rows,1).isEmpty(),"unknown or oldest installed version");
     require(ReleaseHistory.previous(rows,35).stream().allMatch(e->e.code<35),"future entries never shown for older install");
     require(rows.stream().anyMatch(e->e.status.contains("内部版本")),"preserve labels for internal builds");
+    List<ReleaseHistory.Entry> channels=ReleaseHistory.read(new StringReader("## 1.14.15-beta.1 · versionCode 48\n- 测试版更新\n## 1.14.14 · versionCode 47\n- 正式版"));
+    require(channels.get(0).version.equals("1.14.15-beta.1")&&channels.get(1).version.equals("1.14.14"),"beta history is versioned separately");
     reject("## 1.1 · versionCode 2\n- one\n## 1.2 · versionCode 2\n- duplicate");
     reject("## 1.1 · versionCode 2\n- one\n## 1.2 · versionCode 3\n- unsorted");
     reject("## 1.1 · versionCode 2\n");reject("## wrong heading\n- invalid");
