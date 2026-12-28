@@ -1,5 +1,9 @@
 name: AR AUTO contention - manual disposable diagnostic only
-on: workflow_dispatch
+# One coordinator-approved push from the reviewed manual-only diagnostic parent.
+on:
+  push:
+    branches: ["diag/stable/ar-save-auto-contention-2bb24cab"]
+    paths: [".github/workflows/startup-notice.yml"]
 permissions:
   contents: read
 concurrency:
@@ -7,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   paired:
-    if: github.ref == 'refs/heads/diag/stable/ar-save-auto-contention-2bb24cab'
+    if: github.ref == 'refs/heads/diag/stable/ar-save-auto-contention-2bb24cab' && github.event.before == '00d380dde3fadfabd2a6e48ba146b4a34379eef8'
     runs-on: ubuntu-latest
     timeout-minutes: 32
     steps:
