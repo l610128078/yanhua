@@ -38,6 +38,7 @@ final class CinematicStyle {
     budget=CinematicBudget.sample(budget,true,quality,frameNs,REQUESTED_FRAME_NS);
   }
   boolean ordinary(SparkArt art){return enabled&&art==null;}
+  boolean goldWillow(int type,SparkArt art){return type==2&&ordinary(art);}
   int color(int rgb,float age,boolean explicit){
     return !enabled||explicit?rgb:palette.sample(rgb,age,false);
   }

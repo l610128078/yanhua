@@ -259,10 +259,10 @@ class Show {
   }
 
   void cinemaHead(float a,float b,float c,float size,int rgb,float strength,float dx,float dy,float dz,
-      boolean glow,boolean core,int family,float age,long id){
+      boolean glow,boolean core,int family,float age,long id,boolean retainGold){
     int slots=cinema.slots(1+(glow?1:0)+(core?1:0),id&Long.MAX_VALUE,glow,core);
     CinematicSpark.Frame frame=cinema.spark;
-    float budget=family==CinematicSpark.GOLD_WILLOW
+    float budget=retainGold
         ?CinematicStyle.willowHeadStrength(strength,slots,glow,core,quality):strength;
     CinematicSpark.sample(frame,true,false,family,quality,slots,age,size,rgb,budget,0,id);
     // Replace only the already budgeted old glow/core, not primary points.
@@ -671,6 +671,7 @@ class Show {
       if(curtain){silverRain(t);return;}
       boolean willow = longTail(type);
       boolean style=cinema.ordinary(design),explicit=opt[3]!=0;
+      boolean goldSample=cinema.goldWillow(type,design);
       CinematicTrail.Style material=style?CinematicStyle.trailStyle(type,willow):null;
       int ideal = (int) ((willow ? 39 : 23) * tail);
       // Reductions remain useful even when the quality cap had already
@@ -698,18 +699,24 @@ class Show {
                 CinematicSpark.Frame frame=cinema.spark;
                 CinematicSpark.sample(frame,true,false,CinematicSpark.GOLD_WILLOW,quality,1,
                     age,1.45f,cinema.color(0xff8131,1,false),0,strength*5,id);
-                // Keep the original eligible dust slot even when the optional
-                // material does not select this old ember. Never add a slot or
-                // extend the original afterglow lifetime.
-                float da=0,db=0,width=1.45f,energy=strength*.92f;
-                int tint=cinema.color(0xff8131,1,false);
-                for(int k=0;k<frame.count;k++)if(frame.layer[k]==CinematicSpark.DUST){
-                  da=.45f*frame.offsetX[k];db=.45f*frame.offsetY[k];
-                  width=Math.max(1.28f,frame.size[k]);
-                  energy=Math.max(strength*.88f,Math.min(strength,frame.gain[k]));
-                  if(cinema.palette==CinematicPalette.ORIGINAL)tint=frame.color[k];
+                if(goldSample){
+                  // Keep this target's original eligible dust slot even when
+                  // the optional material does not select it. No new element.
+                  float da=0,db=0,width=1.45f,energy=strength*.92f;
+                  int tint=cinema.color(0xff8131,1,false);
+                  for(int k=0;k<frame.count;k++)if(frame.layer[k]==CinematicSpark.DUST){
+                    da=.45f*frame.offsetX[k];db=.45f*frame.offsetY[k];
+                    width=Math.max(1.28f,frame.size[k]);
+                    energy=Math.max(strength*.88f,Math.min(strength,frame.gain[k]));
+                    if(cinema.palette==CinematicPalette.ORIGINAL)tint=frame.color[k];
+                  }
+                  dot(a+origin[0]*da,b+origin[3]*da,end+db,width,tint,energy,0);
+                }else{
+                  // Other long-tail flowers keep the previous cinema material.
+                  for(int k=0;k<frame.count;k++)if(frame.layer[k]==CinematicSpark.DUST)
+                    dot(a+origin[0]*frame.offsetX[k],b+origin[3]*frame.offsetX[k],end+frame.offsetY[k],
+                        frame.size[k],frame.color[k],frame.gain[k],0);
                 }
-                dot(a+origin[0]*da,b+origin[3]*da,end+db,width,tint,energy,0);
               }else dot(a,b,end,1.45f,0xff8131,strength,0);
             }
           }
@@ -760,7 +767,7 @@ class Show {
         if(style){
           float radial=(float)Math.sqrt(star[j]*star[j]+star[j+1]*star[j+1]+star[j+2]*star[j+2])/Math.max(.001f,radius);
           float shaped=CinematicBloom.weight(true,type,Float.floatToIntBits(time),i,radial,t,star[j+3]);
-          bright*=willow?CinematicStyle.willowWeight(shaped,age):shaped;
+          bright*=goldSample?CinematicStyle.willowWeight(shaped,age):shaped;
           color=cinema.color(color,age,explicit);
           float available=child!=null&&t>=wait?t-wait:t;
           history=CinematicTrail.historySpan(material,history,available,true);
@@ -840,10 +847,10 @@ class Show {
             boolean oldGlow=quality!=Quality.LOW||distance<500;
             boolean oldCore=(design==null||!design.color)&&(quality!=Quality.LOW||distance<650||(i/starStep)%2==0);
             float speed = drag * (1 - f) * .022f;
-            if(style&&!explicit&&(!willow||quality!=Quality.LOW)){
+            if(style&&!explicit&&(!goldSample||quality!=Quality.LOW)){
               cinemaHead(a,b,c,2.02f,color,1.95f*bright,
                   star[j]*speed+curlDX,star[j+1]*speed+curlDY,star[j+2]*speed+.022f*vertical+curlDZ,
-                  oldGlow,oldCore,willow?CinematicSpark.GOLD_WILLOW:CinematicSpark.GENERIC,age,styleId);
+                  oldGlow,oldCore,willow?CinematicSpark.GOLD_WILLOW:CinematicSpark.GENERIC,age,styleId,goldSample);
             }else{
             if(oldGlow)dot(a,b,c,8.6f*thickness,color,.17f*bright,1);
             stroke(
@@ -880,8 +887,8 @@ class Show {
                   cinema.cool(tint,explicit),explicit,wind/5f,0,.55f,cinema.trail);
               a+=origin[0]*cinema.trail.offsetX;b+=origin[3]*cinema.trail.offsetX;
               c+=cinema.trail.offsetY;
-              width=willow?CinematicStyle.willowWidth(width,cinema.trail.width):cinema.trail.width;
-              energy=willow?CinematicStyle.willowTail(energy,cinema.trail.intensity):cinema.trail.intensity;
+              width=goldSample?CinematicStyle.willowWidth(width,cinema.trail.width):cinema.trail.width;
+              energy=goldSample?CinematicStyle.willowTail(energy,cinema.trail.intensity):cinema.trail.intensity;
               tint=cinema.trail.rgb;
             }
             stroke(

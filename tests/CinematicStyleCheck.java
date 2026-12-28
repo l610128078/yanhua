@@ -65,6 +65,35 @@ final class CinematicStyleCheck {
     ok(style.budget.stage>0,"pressure reappears after resume");
     style.reset(Quality.HIGH);ok(style.budget.stage==0,"explicit reset");
   }
+  // Matched reference from the previous accepted cinematic runtime acba5a2,
+  // same seed/options/phase/pose. Quantized point totals and RGB sums guard
+  // other long-tail families against a gold-willow-only sample adjustment.
+  static void nonTargetRegression(){
+    int[] types={5,12,14,24,33};
+    int[][] counts={{8026,8057,4069,1508,237},{15252,15275,7003,2662,355},
+        {15717,15746,2993,62,0},{15836,15755,10387,2994,108},{2232,2235,1027,378,50}};
+    double[][] totals={{3076.0600757,2732.2986029,453.8387407,53.0466851,4.6747461},
+        {4923.5888914,4476.1418686,698.5248561,94.8985602,6.6237624},
+        {6205.5854397,5463.7248548,244.2753629,1.0451599,0},
+        {6971.7060324,5770.9291154,930.9517906,76.2155947,1.8397745},
+        {1250.8662905,1097.9886973,147.3852271,15.1884071,.9650044}};
+    float[] phases={.17f,.31f,.69f,.86f,1.04f};
+    for(int i=0;i<types.length;i++){
+      int type=types[i];int[] o=opts(true,0);o[0]=type;
+      Show shot=new Show(o,Show.upright(0,Show.elevation(o)),null);
+      shot.random.setSeed(781920);shot.artRandom.setSeed(82);shot.cityRandom.setSeed(218);shot.next=Float.MAX_VALUE;
+      Show.Shell shell=shot.new Shell(0,0,0,0,450,1,type);shot.shells.add(shell);
+      ok(!shot.cinema.goldWillow(type,null)&&!shot.cinema.goldWillow(2,ArtMixCheck.art(true,0)),
+          "gold sample correction scoped to ordinary ID2 only");
+      for(int j=0;j<phases.length;j++){
+        int actual=shot.frame(shell.time+phases[j]*shell.life,shot.origin,1.8f,2.7f);double sum=0;
+        for(int k=0;k<shot.points.limit();k++)if(k%8>=3&&k%8<=5)sum+=shot.points.get(k);
+        ok(actual==counts[i][j],"previous cinema mark count type "+type+" phase "+phases[j]);
+        ok(Math.abs(sum-totals[i][j])<=Math.max(.01,totals[i][j]*.00002),
+            "previous cinema RGB energy type "+type+" phase "+phases[j]+" old="+totals[i][j]+" actual="+sum);
+      }
+    }
+  }
   static void fidelity(){
     ok(CinematicStyle.willowWeight(.10f,.69f)>.60f&&CinematicStyle.willowWeight(1,.31f)==1,
         "willow material cannot multiply away the already-fading old spark");
@@ -88,13 +117,13 @@ final class CinematicStyleCheck {
     old.frame(0,pose,1.6f,1.9f);film.frame(0,pose,1.6f,1.9f);
     GiantShow g=old.giant,h=film.giant;
     ok(g.count==h.count&&Arrays.equals(g.coords,h.coords)&&g.burst==h.burst&&g.life==h.life,"giant baseline geometry and timing preserved");
-    float[] x=new float[3],y=new float[3];int tracked=0;
+    float[] originalHead=new float[3],cinemaHead=new float[3];int tracked=0;
     for(int i=0;i<g.count;i++){
-      boolean visible=g.displayHead(i,g.burst+g.life*.31f,x),same=h.displayHead(i,h.burst+h.life*.31f,y);
-      ok(visible==same&&(!visible||Arrays.equals(x,y)),"tracked branch world coordinate identical");
+      boolean visible=g.displayHead(i,g.burst+g.life*.31f,originalHead),same=h.displayHead(i,h.burst+h.life*.31f,cinemaHead);
+      ok(visible==same&&(!visible||Arrays.equals(originalHead,cinemaHead)),"tracked branch world coordinate identical");
       if(visible&&CinematicStyle.relightBranch(i,g.seed[i]))tracked++;
     }
-    ok(tracked>0&&!g.displayHead(0,g.burst+g.life,x),"ROI references existing living branches only");
+    ok(tracked>0&&!g.displayHead(0,g.burst+g.life,originalHead),"ROI references existing living branches only");
     int different=0;
     for(int i=1;i<100;i++){
       float t=g.burst+g.life*i/100f;
@@ -104,5 +133,5 @@ final class CinematicStyleCheck {
     }
     ok(different>50,"giant actual CPU display changes");
   }
-  public static void main(String[] args){comparison();smokeAndBudget();fidelity();giant();System.out.println("PASS CinematicStyleCheck "+checks+" runtime assertions; legacy/palette/image/scene/giant/smoke/caps/pressure (CPU samples)");}
+  public static void main(String[] args){comparison();smokeAndBudget();nonTargetRegression();fidelity();giant();System.out.println("PASS CinematicStyleCheck "+checks+" runtime assertions; legacy/palette/image/scene/giant/smoke/caps/pressure (CPU samples)");}
 }

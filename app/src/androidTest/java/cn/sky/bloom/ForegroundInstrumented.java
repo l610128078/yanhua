@@ -277,7 +277,8 @@ final class ForegroundInstrumented {
     int[] originalOpts=fidelityOptions(basis,true,false);
     Show original=fidelityShow(originalOpts,pose);original.frame(0,pose,fx,fy);
     GiantShow g=original.giant;int[] ids=isolatedBranches(g,pose,fx,fy,screen.getWidth(),screen.getHeight());
-    float[][][] metric=new float[2][phases.length][ids.length];
+    float[][][] metric=new float[2][phases.length][ids.length],secondMetric=new float[2][phases.length][ids.length];
+    for(float[][] target:secondMetric)for(float[] values:target)java.util.Arrays.fill(values,Float.NaN);
     try(java.io.PrintWriter csv=new java.io.PrintWriter(new java.io.File(dir,"crown-tracked-roi.csv"),"UTF-8")){
       csv.println("mode,target,phase,branch_id,projected_x,projected_y,top5_peak_mean");
       for(int mode=0;mode<2;mode++){
@@ -303,6 +304,7 @@ final class ForegroundInstrumented {
               float[] point=branchPixel(event,ids[j],time,pose,fx,fy,pic.width,pic.height);
               float val=roi(pic,point);
               if(k==0)metric[mode][i][j]=val;
+              else secondMetric[mode][i][j]=val;
               csv.printf(java.util.Locale.ROOT,"%s,%s,%.2f,%d,%.3f,%.3f,%.3f%n",
                   film?"cinema":"original",second?"second":"screen",phases[i],ids[j],
                   point==null?Float.NaN:point[0],point==null?Float.NaN:point[1],val);
@@ -310,18 +312,42 @@ final class ForegroundInstrumented {
           }
         }
       }
-      int visiblePeaks=0;
+      int strongerPeaks=0,valid=0,secondValid=0;
       for(int j=0;j<ids.length;j++){
         float[] cinema=new float[phases.length],normal=new float[phases.length];
-        for(int i=0;i<phases.length;i++){cinema[i]=metric[1][i][j];normal[i]=metric[0][i][j];}
+        boolean finite=true;
+        for(int i=0;i<phases.length;i++){
+          cinema[i]=metric[1][i][j];normal[i]=metric[0][i][j];
+          finite&=Float.isFinite(cinema[i])&&Float.isFinite(normal[i]);
+        }
         int peak=3;for(int i=4;i<=5;i++)if(cinema[i]>cinema[peak])peak=i;
         float before=Math.max(cinema[1],cinema[2]),after=Math.max(cinema[6],cinema[7]);
-        if(cinema[peak]>before+1.5f&&cinema[peak]>after+1.5f&&cinema[peak]>normal[peak]+1)visiblePeaks++;
+        float oldBefore=Math.max(normal[1],normal[2]),oldAfter=Math.max(normal[6],normal[7]);
+        float filmNeighbor=Math.max(before,after),oldNeighbor=Math.max(oldBefore,oldAfter);
+        float filmProm=cinema[peak]-filmNeighbor,oldProm=normal[peak]-oldNeighbor;
+        // Compare temporal prominence at the same phase with the original's
+        // matched neighbors, not just a brighter coincident pixel. The normalized
+        // margin additionally rejects an unchanged old peak under constant gain.
+        float relativeMargin=cinema[peak]/(filmNeighbor+1)-normal[peak]/(oldNeighbor+1);
+        if(finite){
+          valid++;
+          if(filmProm>1.5f&&filmProm-oldProm>1.5f&&relativeMargin>.02f&&cinema[peak]>normal[peak]+1)
+            strongerPeaks++;
+        }
+        float prev0=secondMetric[0][2][j],mid0=secondMetric[0][4][j],after0=secondMetric[0][6][j];
+        float prev1=secondMetric[1][2][j],mid1=secondMetric[1][4][j],after1=secondMetric[1][6][j];
+        boolean secondFinite=Float.isFinite(prev0)&&Float.isFinite(mid0)&&Float.isFinite(after0)&&
+            Float.isFinite(prev1)&&Float.isFinite(mid1)&&Float.isFinite(after1);
+        if(secondFinite)secondValid++;
         stage.accept("fidelity crown tracked branch="+ids[j]+" original="+java.util.Arrays.toString(normal)+
-            " cinema="+java.util.Arrays.toString(cinema));
+            " cinema="+java.util.Arrays.toString(cinema)+" matchedPeakPhase="+phases[peak]+
+            " filmProm="+filmProm+" originalProm="+oldProm+" normalizedMargin="+relativeMargin+
+            " valid="+finite+" secondValid="+secondFinite+" secondOriginal="+prev0+":"+mid0+":"+after0+
+            " secondFilm="+prev1+":"+mid1+":"+after1);
       }
-      stage.accept("fidelity crown measured local peaks="+visiblePeaks+"/"+ids.length);
-      require(visiblePeaks>0,"no perceptible tracked crown branch-local peak in actual pixels");
+      stage.accept("fidelity crown matched local peaks="+strongerPeaks+"/"+valid+
+          " selected="+ids.length+" second valid="+secondValid+"/"+ids.length);
+      require(valid>=2&&secondValid>=2&&strongerPeaks>0,"no stronger matched tracked crown peak in actual pixels");
     }catch(java.io.IOException error){throw new AssertionError("tracked branch CSV",error);}
   }
   static void cinematicSamples(java.io.File dir,java.util.function.Consumer<String> stage){
