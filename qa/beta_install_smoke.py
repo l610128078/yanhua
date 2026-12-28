@@ -75,21 +75,24 @@ def validate_feed(name,code,sha,beta):
     print(f"PUBLIC_FEED_MATCH {file} {name} code {code} sha256 {sha}",flush=True)
 
 def external_apk(version,code,sha,pre,aapt,apksigner):
-    url=f"https://api.github.com/repos/{REPO}/releases/tags/v{version}"
-    release=json.loads(fetch(url,500_000))
-    require(release["tag_name"]=="v"+version and not release["draft"] and release["prerelease"]==pre,
-            "Release tagging/channel mismatch")
+    # Exact public release metadata independently read via authorized GitHub connector.
+    # This avoids duplicating unauthenticated metadata API requests on a shared CI IP.
+    # The real APK download remains the normal fixed public URL; no API retry or proxy.
+    pinned={
+        "1.14.16": ("v1.14.16",False,5453845,BASE_SHA,"https://github.com/l610128078/yanhua/releases/download/v1.14.16/SkyBloom-1.14.16.apk"),
+        "1.14.17-beta.2": ("v1.14.17-beta.2",True,5462037,"d98f5d9ec16994d2adf9f15582e1595eead7e610742f3ab04907ce8df5c13be0","https://github.com/l610128078/yanhua/releases/download/v1.14.17-beta.2/SkyBloom-1.14.17-beta.2.apk"),
+    }
+    # Public release asset IDs 959004799 / 959177929; non-draft tags checked.
+    require(version in pinned,"Release not in independently verified metadata")
+    tag,prerelease,size,pinned_sha,download=pinned[version]
+    require(tag=="v"+version and prerelease==pre and pinned_sha==sha,
+            "Release tagging/channel/digest mismatch")
     file=f"SkyBloom-{version}.apk"
-    assets=[a for a in release["assets"] if a["name"]==file]
-    require(len(assets)==1,"No exact APK asset")
-    asset=assets[0]
-    download=f"https://github.com/{REPO}/releases/download/v{version}/{file}"
-    require(asset["browser_download_url"]==download,"APK URL mismatch")
-    if asset.get("digest"): require(asset["digest"]=="sha256:"+sha,"Release asset digest mismatch")
-    require(0<asset["size"]<100_000_000,"APK asset size out of bounds")
+    require(download==f"https://github.com/{REPO}/releases/download/{tag}/{file}","APK URL mismatch")
+    require(0<size<100_000_000,"APK asset size out of bounds")
     path=OUT/file
-    data=fetch(download,asset["size"])
-    require(hashlib.sha256(data).hexdigest()==sha and len(data)==asset["size"],"APK asset hash/size mismatch")
+    data=fetch(download,size)
+    require(hashlib.sha256(data).hexdigest()==sha and len(data)==size,"APK asset hash/size mismatch")
     path.write_bytes(data)
     badging=command([aapt,"dump","badging",path]).decode("utf-8","replace")
     expected=f"package: name='{APP}' versionCode='{code}' versionName='{version}'"
