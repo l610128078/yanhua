@@ -14,12 +14,12 @@ import static android.opengl.GLES20.*;
 
 /** Standalone virtual sky. No Camera2 session or recording surface. */
 public final class FlightActivity extends Activity {
-  static final String[] ROUTES={"手动飞行","曲线穿花","环绕巡航","俯冲拉升"};
+  static final String[] ROUTES={"手动飞行","曲线穿花","环绕巡航","俯冲拉升","海湾穿越"};
   private GLSurfaceView sky;
   private Pilot pilot;
   private Stick left,right;
   private TextView route;
-  private int selected=Flight.WEAVE;
+  private int selected=Flight.BAY;
 
   private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
 
@@ -165,6 +165,7 @@ public final class FlightActivity extends Activity {
   private final class Pilot implements GLSurfaceView.Renderer {
     final Flight flight;
     int program,width,height;
+    BaySky bay;
     Lens.ParticleLocations locations;
     float turn,lift,side,speed;
     long last;
@@ -179,6 +180,7 @@ public final class FlightActivity extends Activity {
 
     @Override public void onSurfaceCreated(GL10 gl,EGLConfig config){
       program=Lens.lightProgram();
+      bay=new BaySky();
       locations=new Lens.ParticleLocations(program);
       glClearColor(.016f,.028f,.068f,1);
       glEnable(GL_BLEND);
@@ -205,6 +207,7 @@ public final class FlightActivity extends Activity {
       flight.step(dt,turn,lift,side,speed);
       int count=flight.render(width/(float)height);
       glClear(GL_COLOR_BUFFER_BIT);
+      bay.draw(flight);
       glUseProgram(program);
       glUniform1f(locations.w,width*.5f);
       if(count>0){

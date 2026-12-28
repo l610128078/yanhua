@@ -12,12 +12,13 @@ class FlightCheck {
     Check.check(first.y<0&&first.x<0&&first.z<0);
     for(int i=0;i<180;i++)f.step(1/60f,1,1,0,0);
     Check.check(f.yaw>2&&f.altitude<=430&&f.forward<.01);
-    for(int mode=1;mode<=3;mode++){
+    for(int mode=1;mode<=4;mode++){
       f.select(mode);
-      int visible=0;
+      int visible=0;float low=500,high=0;
       for(int i=0;i<900;i++){
         f.step(1/30f,0,0,0,0);
-        Check.check(f.show.shells.size()<18&&f.altitude>=70&&f.altitude<=430);
+        low=Math.min(low,f.altitude);high=Math.max(high,f.altitude);
+        Check.check(f.show.shells.size()<18&&f.altitude>=20&&f.altitude<=430);
         if(i%10!=0)continue;
         int n=f.render(i%20==0?.56f:1.78f);
         if(n>10)visible++;
@@ -25,6 +26,7 @@ class FlightCheck {
         while(f.show.points.hasRemaining())Check.check(Float.isFinite(f.show.points.get()));
       }
       Check.check(visible>=85);
+      if(mode==Flight.BAY)Check.check(low<40&&high>330);
     }
     System.out.println("Flight controls, routes and particle projection passed");
   }
