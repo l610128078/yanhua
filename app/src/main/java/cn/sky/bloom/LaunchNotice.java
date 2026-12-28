@@ -1,6 +1,6 @@
 package cn.sky.bloom;
 
-/** One startup check per main activity. All transitions run on the UI thread. */
+/** One startup check per launch, retained across Activity recreation. UI-thread only. */
 final class LaunchNotice {
   static final String KEY="checkOnLaunch";
   static final boolean DEFAULT=true;
@@ -8,6 +8,15 @@ final class LaunchNotice {
   private boolean started;
   private Release pending,visible;
   private long deadline;
+  private Runnable observer;
+
+  void attach(Runnable observer){
+    this.observer=observer;
+    observer.run();
+  }
+  void detach(Runnable observer){
+    if(this.observer==observer)this.observer=null;
+  }
 
   boolean start(boolean enabled){
     if(started)return false;
@@ -16,6 +25,7 @@ final class LaunchNotice {
   }
   void offer(Release r,long installed,boolean enabled){
     pending=enabled&&r!=null&&r.newer(installed)?r:null;
+    if(observer!=null)observer.run();
   }
   Release show(boolean enabled,boolean idle,long now){
     if(!enabled){pending=null;dismiss();return null;}

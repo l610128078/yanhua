@@ -30,6 +30,23 @@ final class LaunchNoticeCheck {
     ok(n.show(true,true,201)==null,"disable clears pending");
     n.offer(release,34,true);n.show(true,true,20);
     ok(n.accept(false,21)==null,"disabled before click");
-    System.out.println("PASS startup preference, new version, idle deferral, 5000 ms timeout and opt-in");
+    // Retained state must switch observers without a fresh request or
+    // delivering a late response back to the destroyed Activity.
+    LaunchNotice retained=new LaunchNotice();
+    ok(retained.start(true),"initial startup");
+    int[] callbacks={0,0};
+    Runnable old=()->callbacks[0]++,current=()->callbacks[1]++;
+    retained.attach(old);retained.detach(old);
+    retained.offer(release,34,true);
+    ok(callbacks[0]==1&&callbacks[1]==0,"late response must not notify old Activity");
+    retained.attach(current);
+    ok(!retained.start(true)&&callbacks[1]==1,"new Activity observes retained launch without restarting");
+    ok(retained.show(true,true,100)==release,"in-flight result survives recreation");
+    retained.dismiss();
+    retained.detach(current);
+    retained.attach(old);
+    ok(retained.show(true,true,200)==null,"dismissed result does not repeat");
+    retained.detach(old);
+    System.out.println("PASS startup preference, new version, idle deferral, 5000 ms timeout, opt-in and retained observer");
   }
 }

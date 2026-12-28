@@ -6,6 +6,8 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.widget.Toast;
 import java.io.*;
@@ -16,7 +18,7 @@ import java.security.cert.CertificateFactory;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 final class Updates {
-  static boolean autoEnabled(Activity a){
+  static boolean autoEnabled(Context a){
     return a.getSharedPreferences("updates",0).getBoolean(LaunchNotice.KEY,LaunchNotice.DEFAULT);
   }
   static final AtomicBoolean manualCheck = new AtomicBoolean();
@@ -24,7 +26,7 @@ final class Updates {
   static final String ACCOUNT = "l610128078";
   static final AtomicBoolean downloading = new AtomicBoolean();
 
-  static PackageInfo installed(Activity a) {
+  static PackageInfo installed(Context a) {
     try {
       return a.getPackageManager().getPackageInfo(a.getPackageName(), 0);
     } catch (android.content.pm.PackageManager.NameNotFoundException impossible) {
@@ -43,7 +45,7 @@ final class Updates {
     return signers[0];
   }
 
-  static PublicKey trustedKey(Activity a) throws IOException {
+  static PublicKey trustedKey(Context a) throws IOException {
     try {
       PackageInfo info = a.getPackageManager().getPackageInfo(a.getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
       return CertificateFactory.getInstance("X.509")
@@ -53,9 +55,25 @@ final class Updates {
     }
   }
 
-  static Release read(Activity a) throws IOException {
+  static Release read(Context a) throws IOException {
     PublicKey key = trustedKey(a);
     return UpdateNetwork.check(UpdateNetwork::openHttp, key, installed(a).getLongVersionCode());
+  }
+
+  interface Reader { Release read(Context application) throws IOException; }
+
+  // Keep the startup request on the application context and deliver its result to
+  // the retained launch state, not to a destroyed Activity. No installer or
+  // download is reachable from this path.
+  static void checkStartup(Context application, LaunchNotice notice, Reader reader){
+    if(!"cn.sky.bloom".equals(application.getPackageName())||!autoEnabled(application))return;
+    Handler ui=new Handler(Looper.getMainLooper());
+    new Thread(()->{
+      Release result;
+      try{result=reader.read(application);}catch(Exception ignored){result=null;}
+      final Release r=result;
+      ui.post(()->notice.offer(r,installed(application).getLongVersionCode(),autoEnabled(application)));
+    },"SkyBloomStartupUpdate").start();
   }
 
   static void verifyArchive(Activity a, File file, Release r) throws IOException {
@@ -188,9 +206,13 @@ final class Updates {
   }
 
   static void check(Activity a, boolean manual) {
+    check(a,manual,Updates::read);
+  }
+
+  static void check(Activity a, boolean manual, Reader reader) {
     if(!"cn.sky.bloom".equals(a.getPackageName())){if(manual)toast(a,"验收版不检查正式更新。");return;}
-    if(!manual&&!autoEnabled(a))return;
-    if (manual && !manualCheck.compareAndSet(false, true)) {
+    if(!manual)return;
+    if (!manualCheck.compareAndSet(false, true)) {
       toast(a, "正在检查，请稍后再试");
       return;
     }
@@ -199,14 +221,14 @@ final class Updates {
             () -> {
               Release result;
               try {
-                result = read(a);
+                result = reader.read(a.getApplicationContext());
               } catch (Exception error) {
                 result = null;
               }
               final Release r = result;
               a.runOnUiThread(
                   () -> {
-                    if(manual)manualCheck.set(false);
+                    manualCheck.set(false);
                     if (a.isFinishing() || a.isDestroyed()) return;
                     if (r == null) {
                       if (manual && available(a))
@@ -220,9 +242,7 @@ final class Updates {
                             .show();
                       return;
                     }
-                    if(!manual){
-                      if(a instanceof Main)((Main)a).offerUpdate(r);
-                    }else if(available(a))details(a,r);
+                    if(available(a))details(a,r);
                   });
             },
             "SkyBloomUpdates")
