@@ -10,7 +10,7 @@ VIS-SPARK	FREE	-	-	-	-	-	-	-	S1-A 优先样板；Issue #93 第四节；独立新
 VIS-TRAIL	FREE	-	-	-	-	-	-	-	S1-A 优先样板；Issue #93 第四节；独立新源/测试，同 seed 金柳/金冠；不另建粒子或场景系统	独占新增 CinematicTrail.java、tests/CinematicTrailCheck.java；拖尾连续性、粗细长度、冷却色和虚拟风向；兼顾升空尾迹显示参数
 VIS-GLOW	FREE	-	-	-	-	-	-	-	S1-A 优先样板；Issue #93 第四节；独立新源/测试，同 seed 金柳/金冠；不另建粒子或场景系统	独占新增 CinematicGlow.java、tests/CinematicGlowCheck.java；独立辉光与曝光曲线，亮部和暗部细节保留
 VIS-SMOKE	FREE	-	-	-	-	-	-	-	S1-B 独立辅助逻辑，可与样板并行有余力时认领；真实接线、帧耗与受光验证在统一样板/兼容门槛	独占新增 CinematicSmoke.java、tests/CinematicSmokeCheck.java；虚拟烟雾膨胀漂移、残烟受后续色光、地面发射烟雾与光照参数
-VIS-PALETTE	FREE	-	-	-	-	-	-	-	S1-A 优先样板；Issue #93 第四节；独立新源/测试，同 seed 金柳/金冠；不另建粒子或场景系统	独占新增 CinematicPalette.java、tests/CinematicPaletteCheck.java；阶段配色和预设：皇家鎏金、冰晶银蓝、樱花绯红、翡翠流金、紫罗星河、赤焰金雨、极光幻彩、香槟玫瑰
+VIS-PALETTE	CLAIM	-	vis-656e4110f50f	21667dcda7d806ce11136716601d6f1494b1debe	ai/stable/VIS-PALETTE/vis-656e4110f50f	-	-	-	2026-12-28T15:12:54Z #93 VIS-PALETTE CLAIM	独占新增 CinematicPalette.java、tests/CinematicPaletteCheck.java；阶段配色和预设：皇家鎏金、冰晶银蓝、樱花绯红、翡翠流金、紫罗星河、赤焰金雨、极光幻彩、香槟玫瑰
 VIS-BLOOM	FREE	-	-	-	-	-	-	-	S1-A 优先样板；Issue #93 第四节；独立新源/测试，同 seed 金柳/金冠；不另建粒子或场景系统	独占新增 CinematicBloom.java、tests/CinematicBloomCheck.java；普通花型视觉分层、错时点亮、余烬回闪的纯显示编排
 VIS-GIANT	FREE	-	-	-	-	-	-	-	S1-A 优先样板；Issue #93 第四节；独立新源/测试，同 seed 金柳/金冠；不另建粒子或场景系统	独占新增 CinematicGiant.java、tests/CinematicGiantCheck.java；超巨型单发虚拟画面样板的多阶段视觉、拖尾与余烬表现；保留尺寸、选择与密度设定
 VIS-BUDGET	FREE	-	-	-	-	-	-	-	S1-B 独立辅助逻辑，可与样板并行有余力时认领；真实接线、帧耗与受光验证在统一样板/兼容门槛	独占新增 CinematicBudget.java、tests/CinematicBudgetCheck.java；普通实景烟花绘制预算，按真实帧耗候选降档、迟滞恢复
