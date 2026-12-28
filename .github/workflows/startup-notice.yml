@@ -5,6 +5,8 @@ on:
     paths:
       - 'app/src/main/java/cn/sky/bloom/Main.java'
       - 'app/src/main/java/cn/sky/bloom/Updates.java'
+      - 'app/src/main/java/cn/sky/bloom/Release.java'
+      - 'app/src/main/java/cn/sky/bloom/UpdateFileProvider.java'
       - 'app/src/main/java/cn/sky/bloom/LaunchNotice.java'
       - 'app/src/main/java/cn/sky/bloom/UpdateStrip.java'
       - 'app/src/main/java/cn/sky/bloom/Art*.java'
@@ -25,6 +27,8 @@ on:
     paths:
       - 'app/src/main/java/cn/sky/bloom/Main.java'
       - 'app/src/main/java/cn/sky/bloom/Updates.java'
+      - 'app/src/main/java/cn/sky/bloom/Release.java'
+      - 'app/src/main/java/cn/sky/bloom/UpdateFileProvider.java'
       - 'app/src/main/java/cn/sky/bloom/LaunchNotice.java'
       - 'app/src/main/java/cn/sky/bloom/UpdateStrip.java'
       - 'app/src/main/java/cn/sky/bloom/Art*.java'
@@ -110,6 +114,7 @@ jobs:
           timeout 240s adb shell am instrument -w -r cn.sky.bloom.test/cn.sky.bloom.StartupNoticeInstrumentation | tee out/startup-ci/result.txt
           grep -F 'SKYBLOOM_STARTUP_INSTRUMENTED_PASS 7/7' out/startup-ci/result.txt
           grep -F 'SKYBLOOM_BETA_CHANNEL_INSTRUMENTED_PASS' out/startup-ci/result.txt
+          grep -F 'SKYBLOOM_UPDATE_PROVIDER_INSTRUMENTED_PASS' out/startup-ci/result.txt
           grep -F 'SKYBLOOM_FPV_INSTRUMENTED_PASS' out/startup-ci/result.txt
           grep -F 'SKYBLOOM_ART_LIBRARY_INSTRUMENTED_PASS' out/startup-ci/result.txt
           grep -F 'SKYBLOOM_FOREGROUND_INSTRUMENTED_PASS' out/startup-ci/result.txt
