@@ -1,6 +1,13 @@
 # 天幕烟花 Android 开发交接
 
-## 最新发布 · v1.14.9（2026-12-28）
+## 最新发布 · v1.14.10（2026-12-28）
+
+- [正式 Release v1.14.10](https://github.com/l610128078/yanhua/releases/tag/v1.14.10)，cn.sky.bloom versionCode 43、Android 10+，APK 5,347,284 字节，SHA256 `1e36bb04d12b8ee05aafcaf187386a8dd73f1a2137bb1c93203de8c59b3a6076`；原证书 `45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211`，未实机覆盖安装。
+- [PR #79](https://github.com/l610128078/yanhua/pull/79) head `3bb66ce7e1edbe23af3988bcc67965d39bfcd173`，tree `ecd876521c00e81aaaa6202493e6834aa462f0e9`，merge `7fbfd94ea6ac7551909f43e58c2acfa06632356a` tree `fd51866d1107db1fed06e9addf6f1b6c546ba3cf`，与候选仅差上版发布元数据与文档。Android 52282372432/52282365423、双 AOSP 52282372572/52282365447 实际 7/7 及旧、GIANT_SETTINGS/GLES、TRAIL_SETTINGS marker 均绿；独立全量脚本、SDK 正式构建、内置 CHANGELOG.md 字节一致。
+- 超巨型单发独立分类，30 种代表性虚拟花型、5 档虚拟规格，独放或混放一次/每24秒/40秒穿插，巨型配色、拖尾单独保存。新增7段现场长录音，升空、主爆和二次绽放对齐，并保留自然余响。声音共用34段录音，非八尺玉专属录音，第三方来源及许可见 THIRD_PARTY_NOTICES.md。混放、时间线、预览和预算回归通过；手机真实相机、声音、录像及低配帧率待实测。
+- 发布 PR #81 CI 52289042141/52289027467，tag `bb10db9c2051981c30cea86de6f46b7ca5225712`，[发布任务 52289679800](https://github.com/l610128078/yanhua/actions/runs/52289679800) 成功，官方与 jsDelivr cdn/Fastly/Gcore 四份实际 APK 哈希、大小完全一致。独立激活使用签名清单 blob `40dd8cc414095ac7e21394ce7008d78cd4a313fb`。CHANGELOG.md 是生产构建输入，不修改已签名版本。
+
+## 上一正式发布 · v1.14.9（2026-12-28）
 
 - [正式 Release v1.14.9](https://github.com/l610128078/yanhua/releases/tag/v1.14.9)，cn.sky.bloom versionCode 42、Android 10+，APK 3,393,425 字节，SHA256 `bdc4d800375eb6f5bbc2e7404b0a3cb1f9d5b1b32eeceb2102f0928ffb886494`；原签名证书 `45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211`；未实机覆盖安装。
 - [PR #77](https://github.com/l610128078/yanhua/pull/77) 最终 head `00c7857637a9da84cafffd9ec2d8fb69b818e103`，merge `24be6946e6052499c79b8e382a15060557a8ea31`，tree `9fa85a63d9dcfa72e33f46d5a81ccada0ef9a92b`；独立全回归、正式 SDK 构建及 APK 内置 CHANGELOG.md 字节一致。Android 52278048143/52278038044、双 AOSP 52278048148/52278038067 真实 7/7、旧 marker、TRAIL_SETTINGS、GIANT_SETTINGS 和 GIANT_GLES 双输出通过；同 head 补充 CI 52280349043 成功。
