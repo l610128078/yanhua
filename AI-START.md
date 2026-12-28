@@ -24,3 +24,7 @@
 
 ## 共享文件锁
 `Flight.java`, `FlightActivity.java`, `BaySky.java`, `Show.java`, `Lens.java`, `Movie.java`, `Sound.java`, `Mix.java`, `Session.java`, `Main.java`, 全局 `Options.java`、设置键/持久化格式、AndroidManifest、`scripts/check.sh`、`.github/workflows/**`、发布配置、测试清单、更新清单与签名：模块作者仅阅读并提出适配建议，必要改动由当前阶段唯一集成者或明确授权的独立集成分支执行。新类/新测试按 PLAN 对应分配，文件名需改时原子更新本行范围并确认无冲突。不得修改现有稳定测试以逃避失败；不为各模块重复触发大量相同构建。发布权限始终归总协调者。
+
+## 长久建议与常规任务隔离
+
+用户 2026-12-28 23:33 指定非常规/架构级/未批准探索建议归入 [长久建议](https://github.com/l610128078/yanhua/blob/coord/stable-live/LONG_TERM_SUGGESTIONS.md)。除非用户对具体建议明确点名执行，否则保持 HOLD，即便依赖满足、任务为空、收到普通继续指令也不能自动认领、开发、测试或发布。常规已批准任务保持原开发与独立验收流程，不倒退、不抢占。
