@@ -67,12 +67,13 @@ final class ForegroundInstrumented {
     throw new AssertionError("No active foreground matte");
   }
   static void run(){
-    ImageReader screen=ImageReader.newInstance(N,N,PixelFormat.RGBA_8888,3),video=null;Lens lens=null;
+    // Production Lens chooses RGB888 EGL (native RGBX on AOSP), not alpha.
+    ImageReader screen=ImageReader.newInstance(N,N,PixelFormat.RGBX_8888,3),video=null;Lens lens=null;
     try{
       int[] opts=Options.def.clone();opts[8]=0;opts[9]=0;opts[10]=0;opts[HorizonMask.KEY]=HorizonMask.AUTO;opts[Quality.KEY]=Quality.LOW;
       float[] pose=Show.upright(0,0);
       lens=new Lens(screen.getSurface(),N,N,N,N,0,110,opts);
-      video=ImageReader.newInstance(lens.vw,lens.vh,PixelFormat.RGBA_8888,3);lens.record=lens.window(video.getSurface());
+      video=ImageReader.newInstance(lens.vw,lens.vh,PixelFormat.RGBX_8888,3);lens.record=lens.window(video.getSurface());
       Show show=new Show(opts,pose,null);
       // Both lights and smoke use the actual shaders, e.g. custom text, city,
       // regular fireworks and trails all enter the very same point buffer.
