@@ -11,7 +11,7 @@ import android.widget.*;
 public class Options extends Activity {
   static String[] labels = {
     "花型", "编排", "主花距离", "配色", "燃放节奏", "拖尾长度", "烟花音量", "风向", "取景", "方向校正", "镜像", "绽放直径", "火星粗细", "方位",
-    "主花仰角", "燃放半径", "", "", "真实烟雾", "麦克风录音", "烟花秀", "烟花密集度", "视角控制", "画质", "声画同步", "观景位置", "地面相对高度", "楼顶相对高度", "山顶相对高度", "江畔相对高度", "自定义相对高度", "自定义主花距离", "地面发射效果", "近景燃放密度", "发射烟雾", "发射光照", "前景遮挡", "手动水平校准", "全城密集度", "城市远景", "燃放类型", "地面花型", "地面距离", "地面规模", "地面编排","点火动画","视频保留片头","烟花声音","拖尾粗细","拖尾密度","升空尾迹长度","升空尾迹粗细","升空尾迹密度","升空轨迹比例","巨型单发","巨型规格"
+    "主花仰角", "燃放半径", "", "", "真实烟雾", "麦克风录音", "烟花秀", "烟花密集度", "视角控制", "画质", "声画同步", "观景位置", "地面相对高度", "楼顶相对高度", "山顶相对高度", "江畔相对高度", "自定义相对高度", "自定义主花距离", "地面发射效果", "近景燃放密度", "发射烟雾", "发射光照", "前景遮挡", "手动水平校准", "全城密集度", "城市远景", "燃放类型", "地面花型", "地面距离", "地面规模", "地面编排","点火动画","视频保留片头","烟花声音","拖尾粗细","拖尾密度","升空尾迹长度","升空尾迹粗细","升空尾迹密度","升空轨迹比例","巨型单发","巨型规格","巨型燃放方式","巨型配色","巨型拖尾"
   };
   static String[][] choices = {
     Flowers.names,
@@ -29,9 +29,9 @@ public class Options extends Activity {
     {"纤细 · 0.90×", "原版 · 1.00×", "自然 · 1.35×", "丰厚 · 1.60×", "浓烈 · 1.85×"},
     {"正前方", "90° 扇形", "180° 半环", "360° 环绕", "360° 环绕＋头顶"},
     {"随距离自动", "60° 高空", "75° 近顶", "90° 正上方"},
-    {"关闭 · 仅主花编排", "方圆 300 米", "方圆 500 米", "方圆 800 米", "方圆 1200 米", "方圆 1600 米"}, {}, {}, {"关闭", "自然", "浓郁"}, {"关闭（仅烟花声）", "开启（录像混入环境声）"}, {}, Density.names, {"跟随手机", "手指拖动"}, Quality.names, AudioTiming.names, Observation.names, Observation.heights(0), Observation.heights(1), Observation.heights(2), Observation.heights(3), Observation.heights(4), Observation.ranges(), GroundEffects.switching, GroundEffects.densityNames, GroundEffects.switching, GroundEffects.switching, HorizonMask.names, HorizonMask.offsets, Density.factors(), {"限于燃放半径","延伸到远处"}, GroundShow.modes, {}, GroundShow.ranges, GroundShow.sizes, GroundShow.patterns, {"直接燃放","跟随引信和首发烟花"}, {"不保留","保留"}, {"原有音效","真实声音 · 现场录音"}, {"纤细 · 0.8×","原版 · 1.0×","明显 · 1.5×","粗亮 · 2.0×","浓烈 · 2.6×"}, {"稀疏","较少","标准","密集","极密"}, {"短","标准","悠长","加长","特长"}, {"纤细","标准","明显","粗亮","浓烈"}, {"稀疏","较少","标准","密集","极密"}, {"0%","25%","50%","75%","100%"}, GiantShow.names, GiantShow.sizes
+    {"关闭 · 仅主花编排", "方圆 300 米", "方圆 500 米", "方圆 800 米", "方圆 1200 米", "方圆 1600 米"}, {}, {}, {"关闭", "自然", "浓郁"}, {"关闭（仅烟花声）", "开启（录像混入环境声）"}, {}, Density.names, {"跟随手机", "手指拖动"}, Quality.names, AudioTiming.names, Observation.names, Observation.heights(0), Observation.heights(1), Observation.heights(2), Observation.heights(3), Observation.heights(4), Observation.ranges(), GroundEffects.switching, GroundEffects.densityNames, GroundEffects.switching, GroundEffects.switching, HorizonMask.names, HorizonMask.offsets, Density.factors(), {"限于燃放半径","延伸到远处"}, GroundShow.modes, {}, GroundShow.ranges, GroundShow.sizes, GroundShow.patterns, {"直接燃放","跟随引信和首发烟花"}, {"不保留","保留"}, {"原有音效","真实声音 · 现场录音"}, {"纤细 · 0.8×","原版 · 1.0×","明显 · 1.5×","粗亮 · 2.0×","浓烈 · 2.6×"}, {"稀疏","较少","标准","密集","极密"}, {"短","标准","悠长","加长","特长"}, {"纤细","标准","明显","粗亮","浓烈"}, {"稀疏","较少","标准","密集","极密"}, {"0%","25%","50%","75%","100%"}, GiantShow.names, GiantShow.sizes, GiantShow.modes, GiantShow.colors, GiantShow.tails
   };
-  static int[] def = {0, 1, 1, 0, 1, 1, 2, 0, 0, 0, 0, 2, 2, 4, 0, 4, 0, 0, 0, 0, 0, Density.DEFAULT, ViewControl.PHONE, Quality.STANDARD, AudioTiming.SYNC, Observation.GROUND,0,1,2,0,1,2,1,1,1,1,HorizonMask.AUTO,3,Density.DEFAULT_FACTOR,1,0,-1,1,1,0,0,0,0,1,2,1,1,2,4,0,1};
+  static int[] def = {0, 1, 1, 0, 1, 1, 2, 0, 0, 0, 0, 2, 2, 4, 0, 4, 0, 0, 0, 0, 0, Density.DEFAULT, ViewControl.PHONE, Quality.STANDARD, AudioTiming.SYNC, Observation.GROUND,0,1,2,0,1,2,1,1,1,1,HorizonMask.AUTO,3,Density.DEFAULT_FACTOR,1,0,-1,1,1,0,0,0,0,1,2,1,1,2,4,0,1,0,0,1};
 
   static int[] load(Context c) {
     int[] a = def.clone();
@@ -124,10 +124,12 @@ public class Options extends Activity {
     Dialog dialog=new Dialog(this,android.R.style.Theme_Material_NoActionBar);
     LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(0xff0d101c);root.setPadding(dp(12),dp(12),dp(12),dp(14));
     TextView title=row("巨型单发",20,-1);root.addView(title);
-    TextView tip=row("选一种，点火后只放一发。长按任意花型预览；关闭即可恢复普通燃放。",14,0xffc5cde2);root.addView(tip);
+    TextView tip=row("轻点选择，长按预览。可独放，也可加入普通编排。",14,0xffc5cde2);root.addView(tip);
     ScrollView scroll=new ScrollView(this);LinearLayout list=new LinearLayout(this);list.setOrientation(1);scroll.addView(list);
     root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
     for(int i=0;i<GiantShow.names.length;i++){
+      if(i==1||i==6||i==10||i==14||i==19||i==24||i==30)
+        list.addView(row(i==1?"经典大轮":i==6?"多重花芯":i==10?"千轮与花帘":i==14?"光环与星雨":i==19?"锦冠与二段花":i==24?"创意星轨":"幻想大轮",14,0xffffcb88));
       final int id=i;boolean chosen=a[GiantShow.KEY]==id;
       TextView card=row((chosen?"✓  ":"")+GiantShow.names[id]+"\n"+GiantShow.notes[id],16,chosen?0xffffce92:0xffe6ebfc);
       card.setBackground(bg(chosen?0xff43352b:0xff202c45,dp(14)));
@@ -225,7 +227,7 @@ public class Options extends Activity {
     controls.addView(badge);
     ScrollView details=new ScrollView(this);
     details.setFillViewport(true);
-    TextView desc=row(art!=null?"作品将与普通烟花混合，在不同方位和远近自然绽放。缤纷配色下，文字随机颜色、图片保留原色。管理作品时可以分别设置 3–10 秒显示时长，也可选一份主文字和一份主图案，正常升空爆开后在原位置持续闪烁。":GiantShow.previewID(id)?GiantShow.notes[id-GiantShow.PREVIEW_BASE]+"\n\n预览可重播，正式点火后只放一发。":id<0?GroundShow.notes[-id-1]+"\n\n轻点试听音效，跟着画面听一遍。":FlowerInfo.describe(id)+"\n\n声音："+(Mix.field(a)?"现场原声，同类燃放动作共用录音":FlowerAudio.get(id).description)+"。\n预览默认没有声音，想听可以点试听。试听会跟着当前画面演示；选了真实声速时，远处烟花会晚一些响。预览不会改变你的选择。",15,0xffe0e5f1);
+    TextView desc=row(art!=null?"作品将与普通烟花混合，在不同方位和远近自然绽放。缤纷配色下，文字随机颜色、图片保留原色。管理作品时可以分别设置 3–10 秒显示时长，也可选一份主文字和一份主图案，正常升空爆开后在原位置持续闪烁。":GiantShow.previewID(id)?GiantShow.notes[id-GiantShow.PREVIEW_BASE]+"\n\n预览只演示一发，可重播。正式点火按「巨型燃放方式」独放或混放。":id<0?GroundShow.notes[-id-1]+"\n\n轻点试听音效，跟着画面听一遍。":FlowerInfo.describe(id)+"\n\n声音："+(Mix.field(a)?"现场原声，同类燃放动作共用录音":FlowerAudio.get(id).description)+"。\n预览默认没有声音，想听可以点试听。试听会跟着当前画面演示；选了真实声速时，远处烟花会晚一些响。预览不会改变你的选择。",15,0xffe0e5f1);
     if(compact)desc.setPadding(dp(8),dp(5),dp(8),dp(5));
     details.addView(desc);
     controls.addView(details,split?new LinearLayout.LayoutParams(-1,0,1):
@@ -647,7 +649,7 @@ public class Options extends Activity {
       standard.setContentDescription("标准，原有编排、自然近景和密集度、标准节奏、热闹编排、1200米全环"+(mode==IntensityPreset.STANDARD?"，已选择":""));
     };
     TextView[] categoryDetails=new TextView[settingsPages.length];
-    for(int k=0;k<categoryDetails.length;k++)categoryDetails[k]=categoryCard(settingsHome,k);
+    for(int k:new int[]{0,SettingSections.GIANT,1,2,3,4,5,6})categoryDetails[k]=categoryCard(settingsHome,k);
     TextView groundEmpty=row("当前只放空中。要调整地面效果，请先更改燃放类型。",14,0xffc5cde2);
     groundEmpty.setBackground(bg(0xff202b42,dp(14)));
     groundEmpty.setOnClickListener(v->openSettingsPage(SettingSections.SHOW,0));
@@ -655,7 +657,8 @@ public class Options extends Activity {
     editor=new ArtEditor(this);
     Runnable refresh = () -> {
       editor.refresh();refreshQuick.run();for(Runnable r:rows) if(r!=null) r.run();
-      categoryDetails[SettingSections.SHOW].setText((GiantShow.active(a)?GiantShow.names[GiantShow.kind(a)]:GroundShow.modes[GroundShow.mode(a)])+" · "+SettingSections.DESCRIPTIONS[SettingSections.SHOW]);
+      categoryDetails[SettingSections.GIANT].setText(GiantShow.active(a)?GiantShow.names[GiantShow.kind(a)]+" · "+GiantShow.sizes[GiantShow.size(a)]+" · "+GiantShow.modes[GiantShow.mode(a)]:SettingSections.DESCRIPTIONS[SettingSections.GIANT]);
+      categoryDetails[SettingSections.SHOW].setText(GroundShow.modes[GroundShow.mode(a)]+" · "+SettingSections.DESCRIPTIONS[SettingSections.SHOW]);
       categoryDetails[SettingSections.CAMERA].setText(choices[ViewControl.KEY][a[ViewControl.KEY]]+" · "+SettingSections.DESCRIPTIONS[SettingSections.CAMERA]);
       categoryDetails[SettingSections.MEDIA].setText(Quality.names[a[Quality.KEY]]+" · "+SettingSections.DESCRIPTIONS[SettingSections.MEDIA]);
       categoryDetails[SettingSections.ABOUT].setText("v"+Updates.installed(this).versionName+" · 作者、检查更新与日志");
@@ -804,6 +807,19 @@ public class Options extends Activity {
           };
       rows[j].run();
       if(j==GiantShow.KEY){t.setOnClickListener(v->giantPicker(a,refresh));continue;}
+      if(j>=GiantShow.SIZE){
+        t.setOnClickListener(v->{
+          ArtPanel panel=new ArtPanel(this,labels[j],"返回");
+          panel.note(SettingHelp.describe(j,a));
+          for(int k=0;k<choices[j].length;k++){
+            final int index=k;
+            panel.add(panel.action(choices[j][k],k==a[j],()->{
+              a[j]=index;saveAll(a);refresh.run();panel.dismiss();
+            }));
+          }
+          panel.show();
+        });continue;
+      }
       if(j==GroundShow.MASK){t.setOnClickListener(v->groundPicker(a,refresh));continue;}
       if(j==Density.KEY){
         t.setOnClickListener(v->new AlertDialog.Builder(this)

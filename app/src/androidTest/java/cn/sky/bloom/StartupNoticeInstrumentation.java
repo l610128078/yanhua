@@ -47,7 +47,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
       KeyPairGenerator generator=KeyPairGenerator.getInstance("RSA");
       generator.initialize(2048);key=generator.generateKeyPair();
       String sha=Release.digest("fixture only, no APK".getBytes(StandardCharsets.UTF_8));
-      String properties="versionCode=43\nversionName=1.14.10\nnotes=仅限隔离验收\nsha256="+sha+"\n";
+      String properties="versionCode=44\nversionName=1.14.11\nnotes=仅限隔离验收\nsha256="+sha+"\n";
       Release unsigned=new Release(properties);
       Signature signer=Signature.getInstance("SHA256withRSA");
       signer.initSign(key.getPrivate());signer.update(unsigned.signingBytes());
@@ -124,6 +124,13 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     File[] files=UpdateFileProvider.directory(app).listFiles();
     require(files==null||files.length==0,stage+": unexpected APK or partial in cache");
   }
+  @Override public boolean onException(Object obj,Throwable failure){
+    android.util.Log.e("SkyBloom","Activity or main thread failure",failure);
+    return super.onException(obj,failure);
+  }
+  private void stage(String message){
+    Bundle progress=new Bundle();progress.putString("stream","\nInspect "+message+"\n");sendStatus(0,progress);
+  }
   private void pass(String message){checks++;Bundle status=new Bundle();status.putString("stream","\nPASS "+message+"\n");sendStatus(0,status);}
 
   private boolean clickText(AccessibilityNodeInfo n,String expected){
@@ -163,8 +170,9 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     return null;
   }
   private void trailSetting(Options o,String label,String option,int key,int value){
+    stage(label);
     runOnMainSync(()->{
-      View card=findDescription(o.settingsPages[SettingSections.AIR],label+"，当前：");
+      View card=findDescription(o.settingsPages[key>=GiantShow.KEY?SettingSections.GIANT:SettingSections.AIR],label+"，当前：");
       require(card!=null&&card.getVisibility()==View.VISIBLE,"Missing actual setting "+label);
       card.requestRectangleOnScreen(new android.graphics.Rect(0,0,card.getWidth(),card.getHeight()),true);
     });
@@ -173,7 +181,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     await(()->Options.load(o)[key]==value,8000,"Setting not saved "+label);
   }
   private void trailSettings(Options o){
-    require(Options.def.length==56&&Options.labels.length==56&&Options.choices.length==56,"All settings arrays align");
+    require(Options.def.length==59&&Options.labels.length==59&&Options.choices.length==59,"All settings arrays align");
     runOnMainSync(()->o.openSettingsPage(SettingSections.AIR,0));
     trailSetting(o,"拖尾密度","极密",Show.TRAIL_DENSITY_KEY,4);
     trailSetting(o,"升空尾迹长度","特长",Show.ASCENT_LENGTH_KEY,4);
@@ -185,7 +193,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
   }
   private void giantSettings(Options o){
     int[] before=Options.load(o);
-    runOnMainSync(()->o.openSettingsPage(SettingSections.SHOW,0));
+    runOnMainSync(()->o.openSettingsPage(SettingSections.GIANT,0));
     actionOnDescription("巨型单发，当前：",AccessibilityNodeInfo.ACTION_CLICK);
     actionOnDescription("金丝大菊，未选",AccessibilityNodeInfo.ACTION_LONG_CLICK);
     await(()->windowText("金丝大菊 · 动态预览"),8000,"Giant long press preview");
@@ -195,6 +203,9 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     actionOnDescription("巨型规格，当前：",AccessibilityNodeInfo.ACTION_CLICK);
     click("超巨型 · 虚拟");
     await(()->GiantShow.size(Options.load(o))==2,8000,"Giant size saved");
+    trailSetting(o,"巨型燃放方式","混放 · 只加入一发",GiantShow.MODE,1);
+    trailSetting(o,"巨型配色","冰蓝",GiantShow.COLOR,3);
+    require(GiantShow.mixed(Options.load(o)),"Mixed settings were lost");
     actionOnDescription("巨型单发，当前：",AccessibilityNodeInfo.ACTION_CLICK);
     actionOnDescription("关闭 · 普通烟花，未选",AccessibilityNodeInfo.ACTION_CLICK);
     await(()->!GiantShow.active(Options.load(o)),8000,"Return ordinary mode");
@@ -203,12 +214,12 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
   private void history(Options o)throws Exception{
     runOnMainSync(()->o.openSettingsPage(SettingSections.ABOUT,0));
     click("本次更新日志");
-    await(()->windowText("当前安装版本 v1.14.9")&&windowText("巨型单发"),8000,"Current actual version notes absent");
+    await(()->windowText("当前安装版本 v1.14.10")&&windowText("巨型单发"),8000,"Current actual version notes absent");
     click("‹ 返回");
     click("历史版本更新日志");
-    await(()->windowText("v1.14.8"),8000,"Prior version is not first visible");
-    actionOnDescription("v1.14.8，展开更新内容",AccessibilityNodeInfo.ACTION_CLICK);
-    await(()->windowText("拖尾密度"),8000,"Previous release must expand");
+    await(()->windowText("v1.14.9"),8000,"Prior version is not first visible");
+    actionOnDescription("v1.14.9，展开更新内容",AccessibilityNodeInfo.ACTION_CLICK);
+    await(()->windowText("升空轨迹比例"),8000,"Previous release must expand");
     await(()->enterText(getUiAutomation().getRootInActiveWindow(),"v1.14.3"),8000,"Cannot filter history");
     await(()->windowText("共 1 个历史版本")&&windowText("v1.14.3"),8000,"Exact version filter");
     actionOnDescription("v1.14.3，展开更新内容",AccessibilityNodeInfo.ACTION_CLICK);
@@ -216,7 +227,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     click("‹ 返回");
     try(java.io.InputStreamReader reader=new java.io.InputStreamReader(app.getAssets().open(ReleaseHistory.ASSET),StandardCharsets.UTF_8)){
       java.util.List<ReleaseHistory.Entry> records=ReleaseHistory.read(reader);
-      require(ReleaseHistory.current(records,42)!=null&&ReleaseHistory.previous(records,42).get(0).code==41&&records.get(records.size()-1).code==1,"Packaged full history through 1.0");
+      require(ReleaseHistory.current(records,43)!=null&&ReleaseHistory.previous(records,43).get(0).code==42&&records.get(records.size()-1).code==1,"Packaged full history through 1.0");
     }
   }
   private boolean enterText(AccessibilityNodeInfo n,String value){
@@ -373,9 +384,9 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     ArtCollection saved=ArtEditor.collection(p);
     require(saved.entries.get(0).seconds==8&&saved.entries.get(2).main&&saved.entries.get(1).main,
         "Duration or persistent main roles do not survive reopening");
-    trailSettings(reopened);
-    giantSettings(reopened);
-    history(reopened);
+    stage("trailSettings"); trailSettings(reopened);
+    stage("giantSettings"); giantSettings(reopened);
+    stage("history"); history(reopened);
     runOnMainSync(reopened::finish);
     require(p.contains(ArtEditor.CATALOG),"New storage was not persisted");
   }
@@ -385,7 +396,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     try{
       app=getTargetContext().getApplicationContext();
       require("cn.sky.bloom".equals(app.getPackageName()),"Expected normal application id, not review APK");
-      require(Updates.installed(app).getLongVersionCode()==42,"Expected candidate version 42");
+      require(Updates.installed(app).getLongVersionCode()==43,"Expected candidate version 43");
       // Isolate the update flow from the separate first-run show. This is
       // an existing local preference in a disposable emulator install.
       require(app.getSharedPreferences("show",0).edit().putBoolean(Opening.SEEN,true)
@@ -471,8 +482,8 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
       pass("recording-state suppression and idle retry without automatic download");
       finishMain(rec);
       require(checks==7,"Expected seven independent checks");
-      artLibrary();
-      ForegroundInstrumented.run();
+      stage("artLibrary"); artLibrary();
+      stage("ForegroundInstrumented.run"); ForegroundInstrumented.run();
       report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_PASS "+checks+"/7\nSKYBLOOM_ART_LIBRARY_INSTRUMENTED_PASS legacy migration, append text/image, per-entry duration, unique main roles, coexistence, disable/pause/enable and reopen\nSKYBLOOM_FOREGROUND_INSTRUMENTED_PASS synthetic camera, actual GLES screen and second EGL output, day/night, holes, OFF and framing invalidation\nSKYBLOOM_HISTORY_GRID_INSTRUMENTED_PASS offline current/previous logs, grid tap/long press/settings, manual crop preview\nSKYBLOOM_ART_GRID_ALIGNMENT_PASS two widths, 1.5x text, main/pause/unselected, title/status/buttons\nSKYBLOOM_ASCENT_GLES_PASS distant precursor drawn on screen and second EGL target\nSKYBLOOM_TRAIL_SETTINGS_PASS five independently selectable/persisted controls\nSKYBLOOM_GIANT_SETTINGS_PASS long press preview, choose single mode, scale, return ordinary settings\nSKYBLOOM_GIANT_GLES_PASS single giant bloom in screen and second EGL target\n");
       finish(Activity.RESULT_OK,report);
     }catch(Throwable error){

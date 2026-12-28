@@ -24,12 +24,13 @@ class Mix {
   int first;
 
   final int[] take=new int[FieldAudio.clips.length];
-  final int[] occupied=new int[27];
+  final int[] occupied=new int[FieldAudio.BANK_SIZE];
 
-  void readField(InputStream main,InputStream extra)throws IOException{
-    try(InputStream a=main;InputStream b=extra){
+  void readField(InputStream main,InputStream extra,InputStream extended)throws IOException{
+    try(InputStream a=main;InputStream b=extra;InputStream c=extended){
       loadBank(a,0,12);
       loadBank(b,12,27);
+      loadBank(c,27,FieldAudio.BANK_SIZE);
       recorded=true;
     }
   }
@@ -37,7 +38,7 @@ class Mix {
     DataInputStream in=new DataInputStream(input);
     for(int i=firstClip;i<limit;i++){
       int count=Integer.reverseBytes(in.readInt());
-      if(count<1000||count>RATE*2)throw new IOException("Invalid recording");
+      if(count<1000||count>RATE*(i>=27?11:2))throw new IOException("Invalid recording");
       byte[] b=new byte[count*2];
       in.readFully(b);
       short[] clip=samples[i]=new short[count];
@@ -52,9 +53,10 @@ class Mix {
     int when=Math.round(t*RATE)+1;
     for(int i=0;i<ids.length;i++){
       int id=ids[take[group]++%ids.length];
-      if(occupied[id]==0||Math.abs(when-occupied[id])>=RATE/12){
+      if(occupied[id]==0||Math.abs(when-occupied[id])>=RATE/24){
         occupied[id]=when;
-        add(t,id,gain*FieldAudio.levels[group],pan,1);
+        float trim=id==27||id==28||id==29?.52f:1;
+        add(t,id,gain*FieldAudio.levels[group]*trim,pan,1);
         return;
       }
     }
@@ -148,6 +150,11 @@ class Mix {
     first = Math.min(first, i);
   }
 
+  static float tailGain(int id,int remaining){
+    int fade=id==32?RATE: id>=27?RATE/9:RATE/100;
+    return remaining>=fade?1f:remaining/(float)fade;
+  }
+
   synchronized void render(int pos, int n, short[] output) {
     Arrays.fill(stereo, 0, n * 2, 0f);
     while (first < events.size() && events.get(first).end <= pos) first++;
@@ -159,8 +166,9 @@ class Mix {
       for (int j = Math.max(0, h.start - pos); j < end; j++) {
         if(recorded){
           int k=pos+j-h.start,l=k-h.leftDelay,r=k-h.rightDelay;
-          if(l>=0&&l<a.length)stereo[2*j]+=h.left*a[l];
-          if(r>=0&&r<a.length)stereo[2*j+1]+=h.right*a[r];
+          // Preserve the recorded attack and taper the cut, never loop a hit.
+          if(l>=0&&l<a.length)stereo[2*j]+=h.left*a[l]*tailGain(h.id,a.length-l);
+          if(r>=0&&r<a.length)stereo[2*j+1]+=h.right*a[r]*tailGain(h.id,a.length-r);
           continue;
         }
         float u = (pos + j - h.start) * h.speed;

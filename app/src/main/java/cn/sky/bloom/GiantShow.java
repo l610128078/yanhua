@@ -3,22 +3,34 @@ package cn.sky.bloom;
 /** Original virtual, single-event visual choreography. No physical devices,
  * materials, or firing instructions. Positions are synthetic scene units. */
 final class GiantShow {
-  static final int KEY=54,SIZE=55,PREVIEW_BASE=1000;
+  static final int KEY=54,SIZE=55,MODE=56,COLOR=57,TAIL=58,PREVIEW_BASE=1000;
   static final double PITCH=Math.toRadians(34);
-  static final String[] sizes={"三尺玉风格","四尺玉风格","超巨型 · 虚拟"};
-  static final String[] names={"关闭 · 普通烟花","金丝大菊","赤金大菊","彩变牡丹","锦冠金柳","银冠垂柳","双重花芯","三重花芯","五重花芯","万华镜彩芯","黄金千轮","缤纷千轮","金柳千轮二段","黄金垂帘紫花","银露闪烁","细浪金穗","彩环覆轮","巨型星环","巨型棕榈"};
-  static final String[] notes={"普通模式保留你原来的燃放设置。","圆形金色大轮，光迹向外铺开，徐徐落下。","金红交替的菊形大轮，外圈余光较长。","饱满彩色光点，少尾迹，颜色随绽放渐变。","金色长尾如瀑布下垂，慢慢熄灭。","银白长光丝像垂柳一样落下。","内外两层圆形，颜色清晰分开。","三个同心层次依次显现，保留外圈光尾。","多层同心彩色花芯，逐层展开。","花芯呈彩色簇团，外围为大轮。","金色小花在大轮中密集开放。","不同颜色小花同时展开，形成壮观的彩色花海。","金色大轮后，内部小花接连绽放。","金色垂帘包围紫色小花，兼有余辉。","银白光点在大轮中闪烁，末端微光淡去。","金光细碎闪动，逐渐垂落。","彩色外环与内圈形成清楚的边缘。","巨大的倾斜光环围绕中央星团。","金色粗光枝从中心向外伸展，如棕榈叶。"};
+  static final String[] sizes={"三尺玉风格","四尺玉风格","超巨型 · 虚拟","五尺玉风格","八尺玉 · 幻想"};
+  static final String[] modes={"独放一发","混放 · 只加入一发","混放 · 每 24 秒","混放 · 每 40 秒"};
+  static final String[] colors={"花型原色","琥珀金","绯红","冰蓝","银白","薰衣草","翡翠","暖白"};
+  static final String[] tails={"轻盈","自然","绵长","长瀑"};
+  static int mode(int[] o){return Observation.value(o,MODE,0,modes.length);}
+  static boolean solo(int[] o){return active(o)&&mode(o)==0;}
+  static boolean mixed(int[] o){return active(o)&&mode(o)>0;}
+  static float interval(int[] o){return mode(o)==2?24:mode(o)==3?40:Float.POSITIVE_INFINITY;}
+  static final String[] names={"关闭 · 普通烟花","金丝大菊","赤金大菊","彩变牡丹","锦冠金柳","银冠垂柳","双重花芯","三重花芯","五重花芯","万华镜彩芯","黄金千轮","缤纷千轮","金柳千轮二段","黄金垂帘紫花","银露闪烁","细浪金穗","彩环覆轮","巨型星环","巨型棕榈",
+      "银龙黄金帘","黄金千轮双绽","红芯银冠","蓝芯锦菊","双色半割","交错双环",
+      "三重星轨","万花锦伞","金雨蜂群","渐变霓虹菊","十字星裂","八尺幻境"};
+  static final String[] notes={"普通模式保留你原来的燃放设置。","圆形金色大轮，光迹向外铺开，徐徐落下。","金红交替的菊形大轮，外圈余光较长。","饱满彩色光点，少尾迹，颜色随绽放渐变。","金色长尾如瀑布下垂，慢慢熄灭。","银白长光丝像垂柳一样落下。","内外两层圆形，颜色清晰分开。","三个同心层次依次显现，保留外圈光尾。","多层同心彩色花芯，逐层展开。","花芯呈彩色簇团，外围为大轮。","金色小花在大轮中密集开放。","不同颜色小花同时展开，形成壮观的彩色花海。","金色大轮后，内部小花接连绽放。","金色垂帘包围紫色小花，兼有余辉。","银白光点在大轮中闪烁，末端微光淡去。","金光细碎闪动，逐渐垂落。","彩色外环与内圈形成清楚的边缘。","巨大的倾斜光环围绕中央星团。","金色粗光枝从中心向外伸展，如棕榈叶。",
+      "银色升空，外层金帘下垂，内层浮现紫色碎花。","金色大轮中，两批小花先后绽放。","深红内芯衬托银色下垂长尾。","冰蓝内芯与外层锦金大菊同时显现。",
+      "球面分为红蓝两半，随角度显出分界。","两枚倾角相反的星环穿过中央光球。","三道彩色星轨沿不同轴线交错。","上半球金伞展开，细丝逐渐落下。",
+      "金色蜂群在外沿分散游动。","大菊从花心向外依次变色。","大轮边缘的小星团分裂成十字。","幻想花型，五重彩芯、金色天幕与延迟星雨。"};
   static boolean active(int[] o){return kind(o)>0;}
   static int kind(int[] o){return Observation.value(o,KEY,0,names.length);}
   static int size(int[] o){return Observation.value(o,SIZE,1,sizes.length);}
   static boolean previewID(int id){return id>PREVIEW_BASE&&id<PREVIEW_BASE+names.length;}
   static int[] preview(int[] src,int id){
-    int[] o=java.util.Arrays.copyOf(src,Math.max(src.length,SIZE+1));
+    int[] o=java.util.Arrays.copyOf(src,Math.max(src.length,TAIL+1));
     if(src.length<=Show.TRAIL_DENSITY_KEY)o[Show.TRAIL_DENSITY_KEY]=2;
     if(src.length<=Show.ASCENT_LENGTH_KEY)o[Show.ASCENT_LENGTH_KEY]=1;
     if(src.length<=Show.ASCENT_WIDTH_KEY)o[Show.ASCENT_WIDTH_KEY]=1;
     if(src.length<=Show.ASCENT_DENSITY_KEY)o[Show.ASCENT_DENSITY_KEY]=2;
-    o[KEY]=id-PREVIEW_BASE;o[SIZE]=size(src);o[6]=0;o[10]=0;o[18]=0;o[Opening.KEY]=0;
+    o[MODE]=0;o[TAIL]=Observation.value(src,TAIL,1,4);o[KEY]=id-PREVIEW_BASE;o[SIZE]=size(src);o[6]=0;o[10]=0;o[18]=0;o[Opening.KEY]=0;
     return o;
   }
   final Show s;
@@ -27,21 +39,21 @@ final class GiantShow {
   final float[] coords,layer,seed,offset;
   final float[] basis;
   final boolean willow,peony,strobe,cluster;
-  boolean launched,reported;
+  boolean launched,reported,secondary;
   final int[] palette={0xffbe67,0xff565b,0x82aeff,0xffefca,0xc69aff,0x55eab1};
   static float noise(int i){return Opening.noise(i);}
   static float clamp(float v){return Math.max(0,Math.min(1,v));}
   GiantShow(Show s,float start){
     this.s=s;this.start=start;kind=kind(s.opt);quality=s.quality;
-    willow=kind==4||kind==5||kind==12||kind==13||kind==15||kind==18;
-    peony=kind==3;strobe=kind==14||kind==15;cluster=kind>=9&&kind<=13;
-    layerCount=kind==6?2:kind==7?3:kind==8?5:kind==16?2:kind==17?2:1;
-    clusters=cluster?36:0;
-    radius=new float[]{170,260,390}[size(s.opt)]; // virtual scene scale, not physical specifications
+    willow=kind==4||kind==5||kind==12||kind==13||kind==15||kind==18||kind==19||kind==21||kind==26||kind==30;
+    peony=kind==3;strobe=kind==14||kind==15;cluster=kind>=9&&kind<=13||kind==19||kind==20||kind==29;
+    layerCount=kind==30?5:kind==24||kind==25?3:kind==21||kind==22?2:kind==6?2:kind==7?3:kind==8?5:kind==16?2:kind==17?2:1;
+    clusters=cluster?(kind==20?48:kind==29?24:36):0;
+    radius=new float[]{170,260,390,330,510}[size(s.opt)]; // virtual scene scale, not physical specifications
     float angular=Math.max(.8f,Math.max(Math.abs(s.fx),Math.abs(s.fy)));
-    float fill=new float[]{.62f,.73f,.83f}[size(s.opt)];
+    float fill=new float[]{.62f,.73f,.83f,.79f,.94f}[size(s.opt)];
     distance=radius*(float)Math.sqrt(1+Math.pow(angular/fill,2));
-    basis=Show.upright(s.heading,PITCH);
+    basis=Show.upright(s.heading,mixed(s.opt)?Math.max(Math.toRadians(24),Show.elevation(s.opt)):PITCH);
     x=-basis[2]*distance;y=-basis[5]*distance;z=-basis[8]*distance;
     ground=Math.min(z-radius*.12f,Observation.relativeGround(s.opt,x,y,s.heading));
     burst=start+2.8f;
@@ -67,15 +79,33 @@ final class GiantShow {
         float lr=(float)Math.sqrt(Math.max(0,1-lz*lz));
         double la=local*2.39996322973+c*.9;
         coords[j]=.18f*lr*(float)Math.cos(la);coords[j+1]=.18f*lr*(float)Math.sin(la);coords[j+2]=.18f*lz;
-        if(kind==9||kind==12||kind==13){ // one continuous visual event: outer ring plus inner blossoms
+        if(kind==29){
+          float r=.08f+.14f*noise(i+123);
+          coords[j]=local%2==0?(local%4==0?r:-r):0;
+          coords[j+1]=0;coords[j+2]=local%2==1?(local%4==1?r:-r):0;
+        }
+        if(kind==9||kind==12||kind==13||kind==19||kind==20){ // one continuous visual event: outer ring plus inner blossoms
           if(kind==9){offset[j]*=.58f;offset[j+1]*=.58f;offset[j+2]*=.58f;}
-          if(i%3==0){offset[j]=offset[j+1]=offset[j+2]=0;coords[j]=u;coords[j+1]=v;coords[j+2]=h;layer[i]=1;}
+          if((i/clusters)%3==0){offset[j]=offset[j+1]=offset[j+2]=0;coords[j]=u;coords[j+1]=v;coords[j+2]=h;layer[i]=1;}
         }
       }
       if(kind==17){ // ring and central sphere, both part of the same event
         if(group==0){coords[j]=(float)Math.cos(a);coords[j+1]=(float)Math.sin(a)*.12f;coords[j+2]=(float)Math.sin(a)*.69f;}
         else{coords[j]*=.43f;coords[j+1]*=.43f;coords[j+2]*=.43f;}
       }
+      if(kind==24||kind==25){
+        if(kind==24&&group==2){
+          coords[j]*=.6f;coords[j+1]*=.6f;coords[j+2]*=.6f;
+        }else{
+          double tilt=kind==24?(group==0?.58:-.58):group*Math.PI/3;
+          float cx=(float)Math.cos(a),sy=(float)Math.sin(a);
+          coords[j]=(float)(cx*Math.cos(tilt)-sy*.34*Math.sin(tilt));
+          coords[j+1]=sy*.38f;
+          coords[j+2]=(float)(cx*Math.sin(tilt)+sy*.34*Math.cos(tilt));
+        }
+      }
+      if(kind==26)coords[j+2]=Math.abs(h)*.77f;
+      if(kind==30&&group>0){coords[j]*=.85f;coords[j+1]*=.85f;coords[j+2]*=.85f;}
       if(kind==18){
         float spoke=((i%13)/12f-.5f)*2.4f,extent=.38f+.62f*noise(i+17);
         coords[j]=(float)Math.sin(spoke)*extent;coords[j+1]=.30f*h*extent;
@@ -85,8 +115,17 @@ final class GiantShow {
     s.totalShells++;
   }
   int color(int i,float age){
-    if(s.opt[3]>0)return Show.colors[s.opt[3]-1];
+    int custom=Observation.value(s.opt,COLOR,0,colors.length);
+    if(custom>0)return Show.colors[custom-1];
     int l=(int)layer[i];
+    if(kind==19)return l==1?palette[0]:palette[4];
+    if(kind==20)return i%2==0?0xffb141:0xffec96;
+    if(kind==21)return l==0?palette[3]:palette[1];
+    if(kind==22)return l==0?palette[0]:palette[2];
+    if(kind==23)return coords[3*i]<0?palette[1]:palette[2];
+    if(kind==26||kind==27)return palette[0];
+    if(kind==28)return palette[(int)(age*5+seed[i]*1.25f)%6];
+    if(kind==30)return l==0?palette[0]:palette[l];
     if(kind==1||kind==4||kind==10||kind==15||kind==18)return palette[0];
     if(kind==2)return seed[i]<.45f?palette[1]:palette[0];
     if(kind==5||kind==14)return palette[3];
@@ -102,31 +141,43 @@ final class GiantShow {
     return dragging?"↓ 稍向下滑动":"↓ 稍微降低手机";
   }
   float finishTime(){return burst+life+.5f;}
-  float endTime(){return Math.max(finishTime(),AudioTiming.at(s.opt,burst,distance)+1.8f);}
+  float endTime(){return Math.max(finishTime(),AudioTiming.at(s.opt,burst,distance)+(Mix.field(s.opt)?10.8f:1.8f));}
   float rise(float now){float u=clamp((now-start)/(burst-start));return ground+(z-ground)*(u*(1.5f-.5f*u));}
   void draw(float now){
-    if(!launched){launched=true;if(s.volume>0)s.audioCue(AudioTiming.at(s.opt,now,distance),Mix.field(s.opt)?FieldAudio.POP:FlowerAudio.get(1).lift,s.volume*.55f,0,1);}
+    boolean field=Mix.field(s.opt);
+    float pan=FieldAudio.spread((s.m[0]*x+s.m[3]*y+s.m[6]*z)/distance,s.fx);
+    float gain=s.volume*Math.min(1.2f,(float)Math.sqrt(900/Math.max(1,distance)));
+    if(!launched){
+      launched=true;
+      s.audioCue(AudioTiming.at(s.opt,now,distance),field?FieldAudio.GIANT_RISE:FlowerAudio.get(1).lift,gain*.68f,pan,1);
+    }
     if(now<burst){
-      float span=.55f*s.ascentTail,fade=Math.min(1,(burst-now)/.23f);
-      int n=s.ascentSamples(24);float step=span/n;
+      float span=.68f,fade=Math.min(1,(burst-now)/.23f);
+      int n=quality==Quality.LOW?18:32;float step=span/n;
       for(int i=0;i<n;i++){
         float t=now-i*step;if(t<start)break;
         float p=rise(t),prev=rise(Math.max(start,t-step));if(p-ground<6&&!s.supported(x,y,ground))break;
-        s.stroke(x,y,p,Math.min(5,1.5f+distance/800)*s.ascentWidth,0xffab58,fade*s.ascentBrightness*(1-i/(float)n)*1.1f,0,0,0,p-prev);
+        s.stroke(x,y,p,Math.min(5,1.5f+distance/800)*1.65f,kind==19?0xe3f4ff:0xffab58,fade*1.12f*(1-i/(float)n)*1.1f,0,0,0,p-prev);
       }
       return;
     }
-    if(!reported){reported=true;s.audioCue(AudioTiming.at(s.opt,now,distance),Mix.field(s.opt)?FieldAudio.HEAVY:1,s.volume*1.25f,0,.88f);}
+    if(!reported){reported=true;s.audioCue(AudioTiming.at(s.opt,now,distance),field?FieldAudio.GIANT_BLOOM:1,gain*1.25f,pan,field?1:.88f);}
     float t=now-burst;if(t>life)return;
+    if(field&&!secondary&&t>=.80f&&(cluster||kind==30)){
+      secondary=true;
+      s.audioCue(AudioTiming.at(s.opt,now,distance),FieldAudio.GIANT_ROLL,gain*.65f,pan,1);
+    }
     float flash=(float)Math.exp(-t*9);
     s.dot(x,y,z,radius*.28f,0xffd19b,.75f*flash,1);
     s.dot(x,y,z,radius*.065f,0xffe9cd,2.4f*flash,0);
     if(s.smokeMode>0&&t>0){float opacity=(s.smokeMode==2?.11f:.07f)*(1-t/life);s.cloud(x+(s.wind* t*.40f),y,z-radius*.06f*t/life,radius*(.20f+.45f*t/life),0xb39b91,opacity,.5f);}
-    int samples=peony?0:Math.min(28,s.trailSamples(quality==Quality.LOW?5:quality==Quality.HIGH?13:9));
-    samples=Math.min(samples,Math.max(1,(65000/count)-1));
-    float span=(willow?2.15f:.75f)*s.tail;
+    int samples=peony?0:Math.min(28,(quality==Quality.LOW?6:quality==Quality.HIGH?16:11));
+    samples=Math.min(samples,Math.max(1,((mixed(s.opt)?18000:65000)/count)-1));
+    float span=(willow?2.15f:.75f)*Show.lengthFactor(Observation.value(s.opt,TAIL,1,tails.length));
     for(int i=0;i<count;i++){
       int k=i*3;float delay=cluster&&offset[k]*offset[k]+offset[k+1]*offset[k+1]+offset[k+2]*offset[k+2]>.1f?.80f+(i%clusters)*.019f:0;
+      if(kind==20&&delay>0)delay=.8f+(i%2)*1.08f+.14f*seed[i];
+      if(kind==30&&layer[i]>0)delay=.42f*layer[i];
       float individualLife=life*(.82f+.17f*seed[i]);
       if(t>=individualLife)continue;
       for(int j=0;j<=samples;j++){
@@ -137,16 +188,22 @@ final class GiantShow {
         float ox=offset[k]*progress+coords[k]*(delay==0?progress:local),oy=offset[k+1]*progress+coords[k+1]*(delay==0?progress:local),oz=offset[k+2]*progress+coords[k+2]*(delay==0?progress:local);
         if(delay>0&&q<delay){if(j>0)continue;if(q<.04f)continue;}
         float u=q/life;float fall=willow?.28f*u+.56f*u*u*(.78f+.44f*seed[i]):.19f*u*u;
+        if(kind==27){
+          float drift=.062f*clamp((q-.6f)*.9f);
+          ox+=drift*(float)Math.cos(q*4+seed[i]*132);
+          oz+=drift*(float)Math.sin(q*5+seed[i]*132);
+        }
+        if(kind==30&&delay>0&&q<delay)continue;
         float px=x+radius*(basis[0]*ox+basis[3]*oy)+s.wind*q*.4f,py=y+radius*(basis[3]*ox-basis[0]*oy),pz=z+radius*(oz-fall);
         // Coordinates above use one fixed orientation. Rotation/zoom only project them.
         if(pz<ground)continue;
         float age=clamp(t/individualLife),edge=1-j/(float)Math.max(1,samples);float v=(1-age)*(.15f+.85f*edge*edge)*(.72f+.28f*seed[i]);
         if(strobe)v*=.25f+.75f*Math.abs((float)Math.sin(q*17+seed[i]*68));
-        if(j>0)v*=.58f*s.trailBrightness;
-        float size=Math.min(4.5f,1+distance/1150)*s.thickness/1.35f*(j==0?1.55f:.86f*s.trailWidth);
+        if(j>0)v*=.63f;
+        float size=Math.min(4.5f,1+distance/900)*(j==0?2.35f:1.45f);
         int c=color(i,age);
-        float speed=radius*(j==0?.045f:span/Math.max(1,samples)*.76f)*rate*(1-progress);
-        s.stroke(px,py,pz,size,c,v*(j==0?1.8f:1),0,
+        float speed=radius*(j==0?.045f:span/Math.max(1,samples)*.76f)*(delay==0?rate*(1-progress):q<delay?0:1.9f*(1-local));
+        s.stroke(px,py,pz,size,c,v*(j==0?2.1f:1.22f),0,
             peony?0:speed*(basis[0]*coords[k]+basis[3]*coords[k+1]),peony?0:speed*(basis[3]*coords[k]-basis[0]*coords[k+1]),
             peony?0:speed*coords[k+2]-radius*.012f*q/life);
       }

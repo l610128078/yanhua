@@ -11,8 +11,8 @@ class SettingSectionsCheck {
     check(SettingSections.DESCRIPTIONS.length==SettingSections.KEYS.length,"missing summary");
     for(int[] group:SettingSections.KEYS)for(int k:group)check(seen.add(k),"duplicate "+k);
     check(seen.equals(expected),"missing setting");
-    check(!SettingSections.hasPage(SettingSections.HOME)&&!SettingSections.hasPage(7),"invalid page");
-    int[] a=new int[56];
+    check(!SettingSections.hasPage(SettingSections.HOME)&&!SettingSections.hasPage(8),"invalid page");
+    int[] a=new int[59];
     for(int mode=0;mode<4;mode++){
       a[GroundShow.MODE]=mode;
       check(SettingSections.visible(GroundShow.MODE,a),"mode unreachable");
@@ -33,6 +33,6 @@ class SettingSectionsCheck {
     a[HorizonMask.KEY]=HorizonMask.MANUAL;
     check(SettingSections.visible(HorizonMask.OFFSET,a),"manual horizon");
     a[Density.KEY]=6;check(SettingSections.visible(Density.CUSTOM_KEY,a)&&SettingSections.visible(Density.FAR_KEY,a),"city detail");
-    System.out.println("All 54 settings routed exactly once; conditional visibility and category boundaries verified");
+    System.out.println("All 57 settings routed exactly once; conditional visibility and category boundaries verified");
   }
 }

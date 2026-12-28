@@ -18,7 +18,7 @@ final class Opening {
     return o;
   }
   static boolean writeFrame(int[] o,float reveal){
-    return GiantShow.active(o)||o[KEY]==0||o[SAVE]==1||reveal>=1;
+    return GiantShow.solo(o)||o[KEY]==0||o[SAVE]==1||reveal>=1;
   }
   static int sampleOffset(long ns){
     return (int)Math.round(ns*(Mix.RATE/1e9));
