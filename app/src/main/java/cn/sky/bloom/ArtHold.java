@@ -3,8 +3,11 @@ package cn.sky.bloom;
 /** Visual-only readable dwell for airborne artwork, with a soft burn-out.
  * Ordinary flowers keep their own physical-size and lifetime models. */
 final class ArtHold {
-  static final float SHELL_LIFE=5.0f, CITY_LIFE=3.8f;
+  static final float SHELL_LIFE=5.0f, CITY_LIFE=5.0f;
   static final float SHELL_FALL=1.85f,CITY_FALL=.85f;
+  static float shellFall(float life){float k=Math.min(1,5/life);return SHELL_FALL*k*k;}
+  static float shellRise(float life){return 4.7f*Math.min(1,5/life);}
+  static float cityFall(float life){float k=Math.min(1,3.8f/life);return CITY_FALL*k*k;}
   private static float smooth(float value){
     float u=Math.max(0,Math.min(1,value));
     return u*u*(3-2*u);

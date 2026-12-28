@@ -188,13 +188,34 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     int images=0,texts=0;
     for(ArtCollection.Entry e:c.entries)if(e.art.color)images++;else texts++;
     require(texts==2&&images==2&&c.activeCount()==4,"two texts and two pictures coexist");
+    // Actual management dialogs set a single entry's life and independent main roles.
+    runOnMainSync(()->o.editor.work(0));
+    click("显示时长 · 5 秒");
+    click("8 秒");
+    await(()->ArtEditor.collection(p).entries.get(0).seconds==8,8000,"Per-work duration did not persist");
+    require(ArtEditor.collection(p).entries.get(2).seconds==5,"Duration leaked to other work");
+    sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+    runOnMainSync(()->o.editor.work(0));
+    click("设为主文字（持续显示）");
+    await(()->ArtEditor.collection(p).main(false)!=null,8000,"Main text not saved");
+    sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+    runOnMainSync(()->o.editor.work(1));
+    click("设为主图案（持续显示）");
+    await(()->ArtEditor.collection(p).main(true)!=null,8000,"Main picture not saved");
+    require(ArtEditor.collection(p).main(false).seconds==8,"Main text selection lost");
+    sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+    runOnMainSync(()->o.editor.work(2));
+    click("设为主文字（持续显示）");
+    await(()->ArtEditor.collection(p).entries.get(2).main,8000,"New main text not selected");
+    require(!ArtEditor.collection(p).entries.get(0).main&&ArtEditor.collection(p).entries.get(1).main,"Only one main per kind");
+    sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
     runOnMainSync(()->o.editor.work(0));
     click("暂不燃放");
     await(()->ArtEditor.collection(p).activeCount()==3,8000,"Single work disable did not apply");
     sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
     require(ArtEditor.collection(p).entries.size()==4,"Disable must not delete");
     runOnMainSync(()->o.editor.menu());
-    click("暂停混合，保留作品");
+    click("暂停全部，保留作品");
     await(()->ArtEditor.load(app)==null,8000,"Global pause not applied");
     require(ArtEditor.collection(p).entries.size()==4,"Pause lost works");
     runOnMainSync(()->o.editor.menu());
@@ -205,6 +226,9 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     Options reopened=(Options)startActivitySync(new Intent(app,Options.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK));
     await(()->ui(reopened::hasWindowFocus),15000,"Reopen Options");
     require(ArtEditor.load(app).length==4,"Works do not survive reopening");
+    ArtCollection saved=ArtEditor.collection(p);
+    require(saved.entries.get(0).seconds==8&&saved.entries.get(2).main&&saved.entries.get(1).main,
+        "Duration or persistent main roles do not survive reopening");
     runOnMainSync(reopened::finish);
     require(p.contains(ArtEditor.CATALOG),"New storage was not persisted");
   }
@@ -232,12 +256,12 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
       pass("default-on real Activity start and retained in-flight request");
       first.gate.countDown();
       await(()->visible(recreated),25000,"Signed newer fixture did not reach top strip");
-      long seen=SystemClock.uptimeMillis();
-      SystemClock.sleep(4100);
-      require(visible(recreated),"Banner disappeared before five seconds");
-      await(()->!visible(recreated),1900,"Banner failed to disappear after five seconds");
-      long elapsed=SystemClock.uptimeMillis()-seen;
-      require(elapsed>=4100&&elapsed<=6300,"Banner duration out of bounds: "+elapsed);
+      // Measure actual UI transition timestamps, not a delayed observation
+      // followed by Thread.sleep. A busy emulator may wake the test late.
+      await(()->!visible(recreated),6600,"Banner failed to disappear after five seconds");
+      require(ui(()->recreated.strip.shownAt>=0&&recreated.strip.hiddenAt>=0),"Missing actual banner transition");
+      long elapsed=recreated.strip.hiddenAt-recreated.strip.shownAt;
+      require(elapsed>=5000&&elapsed<=6300,"Banner duration out of bounds: "+elapsed);
       require(first.calls.get()==1&&first.manifests.get()==1&&first.completed.get()==1,"Expected single authenticated response");
       noDownload(first,"timeout");
       pass("newer signed response, ~5-second dismissal with no download");
@@ -301,7 +325,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
       finishMain(rec);
       require(checks==7,"Expected seven independent checks");
       artLibrary();
-      report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_PASS "+checks+"/7\nSKYBLOOM_ART_LIBRARY_INSTRUMENTED_PASS legacy migration, append text/image, coexistence, disable/pause/enable and reopen\n");
+      report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_PASS "+checks+"/7\nSKYBLOOM_ART_LIBRARY_INSTRUMENTED_PASS legacy migration, append text/image, per-entry duration, unique main roles, coexistence, disable/pause/enable and reopen\n");
       finish(Activity.RESULT_OK,report);
     }catch(Throwable error){
       report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_FAIL "+android.util.Log.getStackTraceString(error)+"\n");

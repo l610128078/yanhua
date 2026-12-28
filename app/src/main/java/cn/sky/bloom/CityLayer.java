@@ -97,7 +97,7 @@ final class CityLayer {
           * (design==null?1:design.sizeFactor());
       float originalLife=(kind == 0 ? .80f + .58f*rand() : 1.68f + 1.16f*rand())
           * (.84f+.16f*show.tail);
-      life=design==null?originalLife:ArtHold.CITY_LIFE;
+      life=design==null?originalLife:design.seconds;
       transmission=(float)Math.exp(-Math.max(0,distance-150)*(factor<=1?.00036f:.00025f));
       phase = rand();
       col = show.opt[3] == 0 ? PALETTE[random.nextInt(PALETTE.length)] : Show.colors[show.opt[3]-1];
@@ -165,7 +165,7 @@ final class CityLayer {
         show.dot(x,y,z,Math.max(5,radius*1.46f),col,.55f*light,1);
         show.dot(x,y,z,Math.max(1.2f,radius*.16f),0xffe4b7,1.26f*light,0);
       }
-      float fall=(design!=null?ArtHold.CITY_FALL:kind==2?2.9f:1.7f)*t*t;
+      float fall=(design!=null?ArtHold.cityFall(life):kind==2?2.9f:1.7f)*t*t;
       float drift=(show.wind+.9f)*t*.38f;
       int step=design==null?Quality.cityStep(show.quality,distance,bound):1;
       if(design==null&&factor>1&&distance>550&&show.loadPressure>.40f)step=Math.max(step,show.loadPressure>.72f?3:2);

@@ -240,6 +240,7 @@ class Session implements SensorEventListener {
       };
 
   SparkArt[] designs;
+  SparkArt mainText,mainPicture;
   Session(Main activity, Surface out, int w, int h) {
     ui = activity;
     thread.start();
@@ -270,7 +271,8 @@ class Session implements SensorEventListener {
           p.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
               .getOutputSizes(SurfaceTexture.class);
       int[] opt = settings = Options.load(ui);
-      designs=ArtEditor.load(ui);
+      ArtCollection collection=ArtEditor.collection(ui.getSharedPreferences("sparkArt",0));
+      designs=collection.active();mainText=collection.main(false);mainPicture=collection.main(true);
       targetPitch = (int) Math.round(Math.toDegrees(Show.elevation(opt)));
       pose = Show.upright(0, Show.elevation(opt));
       if (Build.VERSION.SDK_INT >= 30) {
@@ -491,7 +493,7 @@ class Session implements SensorEventListener {
           }
           int[] active=demo!=null?Opening.demoOptions(settings):settings;
           show=new Show(active,pose,audio);
-          if(demo==null)show.designs=designs;
+          if(demo==null){show.designs=designs;show.setMainArt(mainText,mainPicture);}
           opening=active[Opening.KEY]==1?new Opening(show):null;
           if(demo!=null)opening.showcase();
           now=SystemClock.elapsedRealtimeNanos();
