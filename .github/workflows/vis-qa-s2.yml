@@ -1,0 +1,88 @@
+name: Stable S2 missing gallery matrix (QA only)
+on:
+  push:
+    branches: ["ai/stable/VIS-QA/vis-qa-a830b869"]
+    paths: ["qa/stable-s2/**", ".github/workflows/vis-qa-s2.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: stable-s2-vis-qa-a830b869
+  cancel-in-progress: false
+jobs:
+  gallery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify exact accepted product tree; only QA paths may differ
+        run: |
+          test "$(git rev-parse HEAD:app)" = "edd4b67cd3a56674bb2d73b465c229bc2b56a313"
+          python3 -m py_compile qa/stable-s2/gallery.py
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Build unchanged debug application
+        run: ./gradlew --no-daemon :app:assembleDebug
+      - name: Exercise public UI and actual gallery MP4s on disposable virtual camera
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out/s2
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          avdmanager="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          if [ ! -x "$sdkmanager" ]; then sdkmanager="$(command -v sdkmanager)"; fi
+          if [ ! -x "$avdmanager" ]; then avdmanager="$(command -v avdmanager)"; fi
+          "$sdkmanager" --install emulator platform-tools 'system-images;android-30;default;x86_64'
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/sky-user"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          unset ANDROID_SDK_HOME
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$avdmanager" create avd --force -n skybloom-startup -k 'system-images;android-30;default;x86_64' --device pixel_4 --path "$ANDROID_AVD_HOME/skybloom-startup.avd"
+          emulator -avd skybloom-startup -no-window -noaudio -camera-back emulated -no-boot-anim -gpu swiftshader_indirect -memory 4096 -cores 2 -no-snapshot > out/s2/emulator.log 2>&1 &
+          pid=$!
+          trap 'timeout 10 adb logcat -d -s AndroidRuntime Sky SkyBloom > out/s2/logcat.txt || true; timeout 10 adb logcat -b crash -d > out/s2/crash.log || true; timeout 10 adb emu kill || true; kill "$pid" || true' EXIT
+          export PID="$pid"
+          timeout 300s bash -c 'until [ "$(adb get-state 2>/dev/null || true)" = device ]; do kill -0 "$PID" || exit 1; sleep 2; done; until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do kill -0 "$PID" || exit 1; sleep 2; done'
+          adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          sleep 10
+          # The only responses in this disposable guest are synthetic fixtures.
+          # Explicitly fence guest egress even if a test unexpectedly calls real transport.
+          for attempt in 1 2 3; do
+            if timeout 15s adb wait-for-device && timeout 15s adb root &&
+               timeout 30s adb wait-for-device &&
+               [ "$(timeout 10s adb shell id -u | tr -d "\r")" = 0 ]; then
+              break
+            fi
+            sleep 3
+          done
+          timeout 30s adb wait-for-device
+          test "$(adb shell id -u | tr -d "\r")" = 0
+          adb shell 'iptables -w 30 -I OUTPUT 1 ! -o lo -j DROP'
+          adb shell 'ip6tables -w 30 -I OUTPUT 1 ! -o lo -j DROP'
+          adb shell 'iptables -w 30 -C OUTPUT ! -o lo -j DROP'
+          adb shell 'ip6tables -w 30 -C OUTPUT ! -o lo -j DROP'
+          adb install -g app/build/outputs/apk/debug/app-debug.apk
+          adb shell pm grant cn.sky.bloom android.permission.CAMERA
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get -qq update
+            sudo apt-get -qq install ffmpeg
+          fi
+          timeout 1150s python3 -u qa/stable-s2/gallery.py
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: SkyBloom-S2-emulated-gallery
+          path: out/s2/
+          if-no-files-found: warn
+          retention-days: 1
