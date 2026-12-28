@@ -1,6 +1,11 @@
 """QA-only. Run on the disposable AOSP guest of the S2 workflow; never on a personal phone."""
 import array, hashlib, json, math, pathlib, re, statistics, subprocess as sp, sys, time
+from fractions import Fraction
+import shutil
 import xml.etree.ElementTree as ET
+DIAG_ARG = "--only-standard-landscape-endpoints"
+DIAG = sys.argv[1:]==[DIAG_ARG]
+if sys.argv[1:] not in ([],[DIAG_ARG]): raise SystemExit("unknown QA arguments")
 OUT = pathlib.Path("out/s2")
 OUT.mkdir(parents=True, exist_ok=True)
 APP = "cn.sky.bloom"
@@ -60,8 +65,53 @@ def saved():
         row=re.search(r"\b_id=(\d+)",l); name=re.search(r"\b_display_name=(Sky_\d+\.mp4)",l)
         if row and name and re.search(r"\bis_pending=0\b",l) and "relative_path=Movies/SkyBloom" in l: out[int(row[1])]=name[1]
     return out
+def packet_diagnosis(m,folder,path):
+    """Evidence first; report signed container and packet endpoints exactly in their timescales."""
+    end={}; facts={}; tracks={}
+    for s in m["streams"]:
+        k=s["codec_type"]
+        if k not in ("audio","video"): continue
+        packets=[p for p in m["packets"] if p["stream_index"]==s["index"]]
+        base=Fraction(s["time_base"])
+        line={n:s.get(n) for n in ("index","codec_name","time_base","start_pts","start_time","duration_ts","duration","sample_rate","channels","initial_padding","trailing_padding","nb_frames","side_data_list")}
+        line["packetCount"]=len(packets);line["first3"]=packets[:3];line["last3"]=packets[-3:]
+        line["allPacketSideData"]=[{"pts":p.get("pts"),"side":p["side_data_list"]} for p in packets if p.get("side_data_list")]
+        if len(packets)>=2 and all(p.get("pts") not in (None,"N/A") for p in packets):
+            # Standard gate also checks monotonic demux-order PTS. Keep all raw DTS in packet sidecar.
+            line["finalAdjacentPtsDeltaMs"]=float((int(packets[-1]["pts"])-int(packets[-2]["pts"]))*base*1000)
+            if packets[-1].get("duration") not in (None,"N/A"):
+                end[k+"Packet"]=(int(packets[-1]["pts"])+int(packets[-1]["duration"]))*base
+                line["lastPacketDurationMs"]=float(int(packets[-1]["duration"])*base*1000)
+        if s.get("duration_ts") not in (None,"N/A") and s.get("start_pts") not in (None,"N/A"):
+            end[k+"Stream"]=(int(s["start_pts"])+int(s["duration_ts"]))*base
+        if k=="video" and packets: end["lastVideoPts"]=int(packets[-1]["pts"])*base
+        tracks[k]=line
+    for k,t in end.items(): facts[k+"EndpointMs"]=round(float(t*1000),6)
+    # Explicit sign convention: positive = video ends/duration longer, not that individual effects are late.
+    for which in ("Packet","Stream"):
+        if "video"+which in end and "audio"+which in end:
+            facts["signedVideoMinusAudio"+which+"EndMs"]=round(float((end["video"+which]-end["audio"+which])*1000),6)
+    if "lastVideoPts" in end and "audioStream" in end:
+        facts["audioStreamEndMinusLastVideoPtsPlus33333usMs"]=round(float((end["audioStream"]-end["lastVideoPts"]-Fraction(33333,1000000))*1000),6)
+    if "video" in tracks and "audio" in tracks:
+        facts["signedVideoMinusAudioDurationMs"]=round((float(tracks["video"]["duration"])-float(tracks["audio"]["duration"]))*1000,6)
+    out={"tracks":tracks,"endpoints":facts,"interpretation":"Container and packet CLOCK domains; sync of individual visible/audible events NOT inferred. Missing padding metadata is unknown, not zero."}
+    (folder/"endpoint-evidence.json").write_text(json.dumps(out,indent=2))
+    if "audio" in tracks:
+        rate=int(tracks["audio"]["sample_rate"])
+        native=cmd("ffmpeg","-v","error","-i",str(path),"-map","0:a:0","-vn","-ac","1","-ar",str(rate),"-f","s16le","-",timeout=90)
+        out["actualDecodedNativeRate"]=rate;out["actualDecodedPcmSamplesPerChannel"]=len(native)//2
+        afr=json.loads(cmd("ffprobe","-v","error","-select_streams","a:0","-show_frames","-show_entries","frame=pts,pts_time,nb_samples,duration","-of","json",str(path),timeout=100)).get("frames",[])
+        out["actualDecodedAacFrames"]=len(afr);out["sumDecodedFrameSamples"]=sum(int(f["nb_samples"]) for f in afr if "nb_samples" in f)
+        out["firstLastDecodedAudioFrames"]=[afr[:3],afr[-3:]]
+        (folder/"endpoint-evidence.json").write_text(json.dumps(out,indent=2))
+    print("S2_DIAG_ENDPOINTS",json.dumps(facts),flush=True)
+    return out
 def metrics(path,folder,land,quality):
     m=json.loads(cmd("ffprobe","-v","error","-show_streams","-show_packets","-of","json",str(path),timeout=100))
+    if DIAG:
+        (folder/"ffprobe-streams-packets.json").write_text(json.dumps(m))
+        diag=packet_diagnosis(m,folder,path)
     streams=m["streams"]
     assert sorted((s["codec_type"],s["codec_name"]) for s in streams)==[("audio","aac"),("video","h264")], "tracks"
     v=next(s for s in streams if s["codec_type"]=="video"); a=next(s for s in streams if s["codec_type"]=="audio")
@@ -76,6 +126,11 @@ def metrics(path,folder,land,quality):
     hashes=[line.split(",")[-1].strip() for line in dec.splitlines() if line.strip() and not line.startswith("#")]
     pcm=array.array("h"); pcm.frombytes(cmd("ffmpeg","-v","error","-i",str(path),"-vn","-ac","1","-ar","8000","-f","s16le","-",timeout=90))
     peak=max(map(abs,pcm),default=0); duration=vp[-1]-vp[0]
+    if DIAG:
+        diag["actualDecodedVideoFrames"]=len(hashes); diag["distinctDecodedVideoHashes"]=len(set(hashes))
+        diag["decodedPcm8kPeakS16"]=peak;diag["decodedPcm8kSamples"]=len(pcm)
+        diag["demuxVideoPackets"]=len(vp);diag["demuxAudioPackets"]=len(audioPTS)
+        (folder/"endpoint-evidence.json").write_text(json.dumps(diag,indent=2))
     assert duration>=6 and len(set(hashes))>2 and len(hashes)==len(vp) and peak>0, ("short/still/silent",duration,len(hashes),peak)
     skew=abs(float(a["duration"])-float(v["duration"]))
     assert skew<=.25, ("A/V end skew >250ms",skew)
@@ -89,6 +144,15 @@ def metrics(path,folder,land,quality):
     # Small actual decoded frame for independent inspection. Only synthetic virtual camera.
     cmd("ffmpeg","-y","-v","error","-ss",str(round(duration*.65,3)),"-i",str(path),"-frames:v","1","-threads","1","-vf","scale=300:-2",str(folder/"sample.png"))
     return result
+def retain_published(outfile,f,label,row):
+    size=outfile.stat().st_size
+    with outfile.open("rb") as src: digest=hashlib.file_digest(src,"sha256").hexdigest() if hasattr(hashlib,"file_digest") else hashlib.sha256(src.read()).hexdigest()
+    publication={"case":label,"galleryID":row,"uri":"content://media/external/video/media/"+str(row),"isPending":False,
+        "bytes":size,"sha256":digest,"retentionDays":1,"scope":"synthetic disposable AVD; single-case diagnostic, never an S2 release approval"}
+    (f/"publication.json").write_text(json.dumps(publication,indent=2))
+    if size>24*1024**2: raise RuntimeError("diagnostic MP4 exceeds 24 MiB evidence bound; do not declare success")
+    shutil.copyfile(outfile,f/"actual-gallery.mp4")
+
 def one(quality,land):
     label=("low","standard","high")[quality]+"-"+("landscape" if land else "portrait")
     f=OUT/label; f.mkdir(exist_ok=True)
@@ -104,6 +168,7 @@ def one(quality,land):
     row=next(iter(delta)); outfile=pathlib.Path("/tmp/s2-"+label+".mp4")
     # Read the actual published gallery URI. The app's cache intermediary is not accepted.
     with outfile.open("wb") as out: sp.run(["adb","exec-out","content","read","--uri","content://media/external/video/media/"+str(row)],stdout=out,check=True,timeout=45)
+    if DIAG: retain_published(outfile,f,label,row)
     report=metrics(outfile,f,land,quality); report["galleryID"]=row; report["case"]=label
     print("VISIBLE_S2_VIRTUAL_EXPORT",json.dumps(report),flush=True)
     # Only two original, short audit files; never allow retaining large quota-consuming output.
@@ -111,18 +176,19 @@ def one(quality,land):
         (f/"actual-gallery.mp4").write_bytes(outfile.read_bytes())
     outfile.unlink(missing_ok=True)
     return report
-if shell("getprop ro.kernel.qemu").strip()!=b"1": raise RuntimeError("test allowed only on a disposable AVD")
-rows=[]; failures=[]
-stop=False
-for quality in (0,1,2):
-    for land in (False,True):
-        try: rows.append(one(quality,land))
-        except Exception as e:
-            failures.append([quality,land,repr(e)]); print("S2_UNVERIFIED",failures[-1],flush=True)
-            if isinstance(e,EntryBlocked):
-                stop=True;break
-    if stop: break
-summary={"device":"AOSP Android 30 emulator, synthetic camera; NOT PHYSICAL","cases":rows,"failures":failures,
-         "limits":"Decoded gallery/media integrity smoke; measured cadence is not a physical FPS, semantic A/V sync or thermal acceptance."}
-(OUT/"summary.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2))
-if failures: sys.exit(1)
+if __name__=="__main__":
+    if shell("getprop ro.kernel.qemu").strip()!=b"1": raise RuntimeError("test allowed only on a disposable AVD")
+    rows=[]; failures=[]
+    stop=False
+    for quality in ((1,) if DIAG else (0,1,2)):
+        for land in ((True,) if DIAG else (False,True)):
+            try: rows.append(one(quality,land))
+            except Exception as e:
+                failures.append([quality,land,repr(e)]); print("S2_UNVERIFIED",failures[-1],flush=True)
+                if isinstance(e,EntryBlocked):
+                    stop=True;break
+        if stop: break
+    summary={"singleCaseDiagnosticOnly":DIAG,"releaseGate":"HOLD","device":"AOSP Android 30 emulator, synthetic camera; NOT PHYSICAL","cases":rows,"failures":failures,
+             "limits":"Decoded gallery/media integrity smoke; measured cadence is not a physical FPS, semantic A/V sync or thermal acceptance."}
+    (OUT/"summary.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2))
+    if failures: sys.exit(1)

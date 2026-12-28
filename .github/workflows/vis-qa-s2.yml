@@ -83,7 +83,7 @@ jobs:
             sudo apt-get -qq update
             sudo apt-get -qq install ffmpeg
           fi
-          timeout 1150s python3 -u qa/stable-s2/gallery.py
+          timeout 480s python3 -u qa/stable-s2/gallery.py --only-standard-landscape-endpoints
       - uses: actions/upload-artifact@v6
         if: always()
         with:
