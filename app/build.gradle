@@ -6,8 +6,8 @@ android {
   applicationId 'cn.sky.bloom'
   minSdk 29
   targetSdk 35
-  versionCode 47
-  versionName "1.14.14"
+  versionCode 49
+  versionName "1.14.16"
   testInstrumentationRunner "cn.sky.bloom.StartupNoticeInstrumentation"
  }
 }
