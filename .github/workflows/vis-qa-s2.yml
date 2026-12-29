@@ -1,0 +1,211 @@
+name: Save pacing developer S2 ee844a3 full Android, AOSP and six real gallery cases
+on:
+  push:
+    branches: ["qa/save-pacing-7a398cf05e-s2"]
+    paths: ["qa/stable-s2/**", ".github/workflows/vis-qa-s2.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: save-pace-7a398cf05e
+  cancel-in-progress: false
+jobs:
+  gallery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify exact accepted product tree; only QA paths may differ
+        run: |
+          test "$(git rev-parse HEAD:app)" = "908bfdc0e86d592f755a5e0e98c422df87d829bd"
+          python3 -m py_compile qa/stable-s2/gallery.py
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Build unchanged debug application
+        run: |
+          ./gradlew --no-daemon :app:assembleDebug
+          ./gradlew --no-daemon -p qa/stable-s2/driver assembleDebug
+      - name: Exercise public UI and actual gallery MP4s on disposable virtual camera
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out/s2
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          avdmanager="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          if [ ! -x "$sdkmanager" ]; then sdkmanager="$(command -v sdkmanager)"; fi
+          if [ ! -x "$avdmanager" ]; then avdmanager="$(command -v avdmanager)"; fi
+          "$sdkmanager" --install emulator platform-tools 'system-images;android-30;default;x86_64'
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/sky-user"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          unset ANDROID_SDK_HOME
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$avdmanager" create avd --force -n skybloom-startup -k 'system-images;android-30;default;x86_64' --device pixel_4 --path "$ANDROID_AVD_HOME/skybloom-startup.avd"
+          emulator -avd skybloom-startup -no-window -noaudio -camera-back emulated -no-boot-anim -gpu swiftshader_indirect -memory 4096 -cores 2 -no-snapshot > out/s2/emulator.log 2>&1 &
+          pid=$!
+          trap 'timeout 10 adb logcat -d -s AndroidRuntime Sky SkyBloom > out/s2/logcat.txt || true; timeout 10 adb logcat -b crash -d > out/s2/crash.log || true; timeout 10 adb emu kill || true; kill "$pid" || true' EXIT
+          export PID="$pid"
+          timeout 300s bash -c 'until [ "$(adb get-state 2>/dev/null || true)" = device ]; do kill -0 "$PID" || exit 1; sleep 2; done; until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do kill -0 "$PID" || exit 1; sleep 2; done'
+          adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          sleep 10
+          # The only responses in this disposable guest are synthetic fixtures.
+          # Explicitly fence guest egress even if a test unexpectedly calls real transport.
+          for attempt in 1 2 3; do
+            if timeout 15s adb wait-for-device && timeout 15s adb root &&
+               timeout 30s adb wait-for-device &&
+               [ "$(timeout 10s adb shell id -u | tr -d "\r")" = 0 ]; then
+              break
+            fi
+            sleep 3
+          done
+          timeout 30s adb wait-for-device
+          test "$(adb shell id -u | tr -d "\r")" = 0
+          adb shell 'iptables -w 30 -I OUTPUT 1 ! -o lo -j DROP'
+          adb shell 'ip6tables -w 30 -I OUTPUT 1 ! -o lo -j DROP'
+          adb shell 'iptables -w 30 -C OUTPUT ! -o lo -j DROP'
+          adb shell 'ip6tables -w 30 -C OUTPUT ! -o lo -j DROP'
+          adb install -g app/build/outputs/apk/debug/app-debug.apk
+          adb install -t qa/stable-s2/driver/build/outputs/apk/debug/*.apk
+          adb shell pm grant cn.sky.bloom android.permission.CAMERA
+          adb shell pm list instrumentation | tr -d '\r' | tee out/s2/pm-instrumentation.txt
+          grep -Ex 'instrumentation:qa\.sky\.s2/(\.|qa\.sky\.s2\.)StableS2Driver \(target=cn\.sky\.bloom\)' out/s2/pm-instrumentation.txt
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get -qq update
+            sudo apt-get -qq install ffmpeg
+          fi
+          timeout 1150s python3 -u qa/stable-s2/gallery.py --candidate-full-matrix
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: SkyBloom-S2-high-portrait-save-phases
+          path: out/s2/
+          if-no-files-found: warn
+          retention-days: 1
+
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Check geometry, particle budget and baseline files
+        run: |
+          bash scripts/check.sh
+          sha256sum -c SHA256SUMS
+      - name: Build Android APK
+        run: |
+          ./gradlew --no-daemon :app:assembleDebug
+          unzip -p app/build/outputs/apk/debug/app-debug.apk assets/changelog.md | cmp - CHANGELOG.md
+      - uses: actions/upload-artifact@v6
+        with:
+          name: SkyBloom-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  startup-notice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Build application and isolated instrumentation
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Boot AOSP Android 30 and exercise the actual Activity lifecycle
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out/startup-ci
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          avdmanager="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          if [ ! -x "$sdkmanager" ]; then sdkmanager="$(command -v sdkmanager)"; fi
+          if [ ! -x "$avdmanager" ]; then avdmanager="$(command -v avdmanager)"; fi
+          "$sdkmanager" --install emulator platform-tools 'system-images;android-30;default;x86_64'
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/sky-user"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          unset ANDROID_SDK_HOME
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$avdmanager" create avd --force -n skybloom-startup -k 'system-images;android-30;default;x86_64' --device pixel_4 --path "$ANDROID_AVD_HOME/skybloom-startup.avd"
+          emulator -avd skybloom-startup -no-window -noaudio -no-boot-anim -gpu swiftshader_indirect -memory 4096 -cores 2 -no-snapshot > out/startup-ci/emulator.log 2>&1 &
+          pid=$!
+          trap 'timeout 10 adb logcat -d -s AndroidRuntime SkyBloom > out/startup-ci/logcat.txt || true; timeout 10 adb logcat -b crash -d > out/startup-ci/crash.log || true; if [ ! -d out/startup-ci/cinema-samples ]; then timeout 20 adb pull /data/user/0/cn.sky.bloom/cache/cinema-samples out/startup-ci/cinema-samples || true; fi; timeout 10 adb emu kill || true; kill "$pid" || true; tail -70 out/startup-ci/emulator.log || true' EXIT
+          export PID="$pid"
+          timeout 300s bash -c 'until [ "$(adb get-state 2>/dev/null || true)" = device ]; do kill -0 "$PID" || exit 1; sleep 2; done; until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do kill -0 "$PID" || exit 1; sleep 2; done'
+          adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          sleep 10
+          # The only responses in this disposable guest are synthetic fixtures.
+          # Explicitly fence guest egress even if a test unexpectedly calls real transport.
+          for attempt in 1 2 3; do
+            if timeout 15s adb wait-for-device && timeout 15s adb root &&
+               timeout 30s adb wait-for-device &&
+               [ "$(timeout 10s adb shell id -u | tr -d "\r")" = 0 ]; then
+              break
+            fi
+            sleep 3
+          done
+          timeout 30s adb wait-for-device
+          test "$(adb shell id -u | tr -d "\r")" = 0
+          adb shell 'iptables -w 30 -I OUTPUT 1 ! -o lo -j DROP'
+          adb shell 'ip6tables -w 30 -I OUTPUT 1 ! -o lo -j DROP'
+          adb shell 'iptables -w 30 -C OUTPUT ! -o lo -j DROP'
+          adb shell 'ip6tables -w 30 -C OUTPUT ! -o lo -j DROP'
+          adb install -g app/build/outputs/apk/debug/app-debug.apk
+          adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell pm grant cn.sky.bloom android.permission.CAMERA
+          timeout 240s adb shell am instrument -w -r cn.sky.bloom.test/cn.sky.bloom.StartupNoticeInstrumentation | tee out/startup-ci/result.txt
+          grep -F 'SKYBLOOM_STARTUP_INSTRUMENTED_PASS 7/7' out/startup-ci/result.txt
+          grep -F 'SKYBLOOM_BETA_CHANNEL_INSTRUMENTED_PASS' out/startup-ci/result.txt
+          grep -F 'SKYBLOOM_UPDATE_PROVIDER_INSTRUMENTED_PASS' out/startup-ci/result.txt
+          grep -F 'SKYBLOOM_ART_LIBRARY_INSTRUMENTED_PASS' out/startup-ci/result.txt
+          grep -F 'SKYBLOOM_FOREGROUND_INSTRUMENTED_PASS' out/startup-ci/result.txt
+          grep -F 'SKYBLOOM_HISTORY_GRID_INSTRUMENTED_PASS' out/startup-ci/result.txt
+          grep -F 'SKYBLOOM_ART_GRID_ALIGNMENT_PASS' out/startup-ci/result.txt
+          grep -F 'SKYBLOOM_ASCENT_GLES_PASS' out/startup-ci/result.txt
+          grep -F 'SKYBLOOM_TRAIL_SETTINGS_PASS' out/startup-ci/result.txt
+          grep -F 'SKYBLOOM_GIANT_SETTINGS_PASS' out/startup-ci/result.txt
+          grep -F 'SKYBLOOM_GIANT_GLES_PASS' out/startup-ci/result.txt
+          grep -F 'SKYBLOOM_CAMERA_WORKERS_QUIESCENT_PASS' out/startup-ci/result.txt
+          grep -F 'SKYBLOOM_VERTEX_ARRAY_STATE_PASS' out/startup-ci/result.txt
+          grep -F 'SKYBLOOM_ART_DISTANCE_SETTINGS_PASS' out/startup-ci/result.txt
+          grep -F 'SKYBLOOM_CINEMATIC_SETTINGS_PASS' out/startup-ci/result.txt
+          grep -F 'SKYBLOOM_CINEMATIC_SAMPLES_PASS' out/startup-ci/result.txt
+          grep -F 'SKYBLOOM_CINEMATIC_GLOW_PASS' out/startup-ci/result.txt
+          grep -F 'SKYBLOOM_CINEMATIC_FIDELITY_PASS' out/startup-ci/result.txt
+          adb pull /data/user/0/cn.sky.bloom/cache/cinema-samples out/startup-ci/cinema-samples
+          ! grep -F 'SKYBLOOM_STARTUP_INSTRUMENTED_FAIL' out/startup-ci/result.txt
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: SkyBloom-startup-acceptance
+          path: out/startup-ci/
+          if-no-files-found: warn
+          retention-days: 1
