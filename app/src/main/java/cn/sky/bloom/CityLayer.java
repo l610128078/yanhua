@@ -73,7 +73,7 @@ final class CityLayer {
 
   final class Burst {
     final float x,y,z,range,distance,start,time,ascent,groundZ,radius,life,transmission,phase;
-    final int col, kind, n, sector, audioId;
+    final int col, kind, n, sector, audioId,ascentColor;
     final float audioGain, speed, keep;
     final boolean hazeSource, audible,visibleAscent;
     final float[] stars; // xyz direction, individual lifetime multiplier, seed
@@ -122,6 +122,9 @@ final class CityLayer {
       // shape LOD, and do not overpower the close-view particle budget.
       int artCap=distance>1600?24:distance>900?36:show.quality==Quality.LOW?36:64;
       n=design==null?regular:Math.min(design.rgb.length,artCap);
+      ascentColor=show.ascentColorMode==Show.ASCENT_ORIGINAL?0:show.ascentColor(show.ascentColorMode,
+          (fired+1)^((long)Float.floatToIntBits(start)<<32)^0x2531a9c5L,
+          show.ascentColorMode==Show.ASCENT_FOLLOW?show.ascentFollowColor(design,n,col):col);
       int legacyCount=design==null?0:Math.min(design.rgb.length,legacyDistance>1600?24:legacyDistance>900?36:show.quality==Quality.LOW?36:64);
       hazeSource = kind != 0 && rand() < .13f;
       audible = rand() < (distance > bound*.55f ? .065f : .09f)/((factor<=1)?1:(float)Math.sqrt(factor));
@@ -200,7 +203,7 @@ final class CityLayer {
         float older=launchZ(Math.max(start,at-step));
         float strength=1-i/(float)samples;
         float size=depthScale*(i==0?1.15f:.72f)*show.ascentWidth;
-        show.stroke(x,y,h,size,0xffad58,fade*transmission*show.ascentBrightness*(i==0?1.05f:.86f*strength*strength),0,0,0,h-older);
+        show.stroke(x,y,h,size,show.ascentColorMode==Show.ASCENT_ORIGINAL?0xffad58:ascentColor,fade*transmission*show.ascentBrightness*(i==0?1.05f:.86f*strength*strength),0,0,0,h-older);
       }
     }
     // lights() already checked lifetime and visibility in this same frame.

@@ -237,7 +237,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
   private void trailSetting(Options o,String label,String option,int key,int value){
     stage(label);
     runOnMainSync(()->{
-      View card=findDescription(o.settingsPages[key>=GiantShow.KEY?SettingSections.GIANT:SettingSections.AIR],label+"，当前：");
+      View card=findDescription(o.settingsPages[key>=GiantShow.KEY&&key<=GiantShow.SPARKS?SettingSections.GIANT:SettingSections.AIR],label+"，当前：");
       require(card!=null&&card.getVisibility()==View.VISIBLE,"Missing actual setting "+label);
       card.requestRectangleOnScreen(new android.graphics.Rect(0,0,card.getWidth(),card.getHeight()),true);
     });
@@ -261,15 +261,21 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     await(()->!CinematicStyle.enabled(Options.load(o))&&Options.load(o)[CinematicStyle.PALETTE]==0,8000,"Legacy visual restore");
   }
   private void trailSettings(Options o){
-    require(Options.def.length==CinematicStyle.SIZE&&Options.labels.length==CinematicStyle.SIZE&&Options.choices.length==CinematicStyle.SIZE,"All settings arrays align");
+    require(Options.def.length==Show.ASCENT_COLOR_KEY+1&&Options.labels.length==Options.def.length&&Options.choices.length==Options.def.length,"All settings arrays align");
     runOnMainSync(()->o.openSettingsPage(SettingSections.AIR,0));
     trailSetting(o,"拖尾密度","极密",Show.TRAIL_DENSITY_KEY,4);
     trailSetting(o,"升空尾迹长度","特长",Show.ASCENT_LENGTH_KEY,4);
     trailSetting(o,"升空尾迹粗细","粗亮",Show.ASCENT_WIDTH_KEY,3);
     trailSetting(o,"升空尾迹密度","较少",Show.ASCENT_DENSITY_KEY,1);
     trailSetting(o,"升空轨迹比例","50%",Show.ASCENT_RATIO_KEY,2);
+    int[] before=Options.load(o);
+    require(before[Show.ASCENT_COLOR_KEY]==Show.ASCENT_ORIGINAL,"Legacy default ascent color");
+    trailSetting(o,"升空尾迹颜色","每发随机色",Show.ASCENT_COLOR_KEY,Show.ASCENT_RANDOM);
+    trailSetting(o,"升空尾迹颜色","跟随烟花颜色",Show.ASCENT_COLOR_KEY,Show.ASCENT_FOLLOW);
     int[] saved=Options.load(o);
+    for(int i=0;i<Show.ASCENT_COLOR_KEY;i++)require(saved[i]==before[i],"Color control changed existing setting "+i);
     require(saved[49]==4&&saved[50]==4&&saved[51]==3&&saved[52]==1&&saved[53]==2,"Settings don't overwrite each other");
+    trailSetting(o,"升空尾迹颜色","原版",Show.ASCENT_COLOR_KEY,Show.ASCENT_ORIGINAL);
   }
   private void giantSettings(Options o){
     int[] before=Options.load(o);
@@ -710,7 +716,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
       awaitCameraWorkers();
       stage("ForegroundInstrumented.run"); ForegroundInstrumented.run(this::stage);
       stage("cinematicSamples"); ForegroundInstrumented.cinematicSamples(new File(app.getCacheDir(),"cinema-samples"),this::stage);
-      report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_PASS "+checks+"/7\nSKYBLOOM_BETA_CHANNEL_INSTRUMENTED_PASS default off, switch persistence, discarded signed beta after opt-out\nSKYBLOOM_UPDATE_PROVIDER_INSTRUMENTED_PASS stable/beta query and read, malformed/traversal/partial/write denied, fixtures removed\nSKYBLOOM_ART_LIBRARY_INSTRUMENTED_PASS legacy migration, append text/image, per-entry duration, unique main roles, coexistence, disable/pause/enable and reopen\nSKYBLOOM_FOREGROUND_INSTRUMENTED_PASS synthetic camera, actual GLES screen and second EGL output, day/night, holes, OFF and framing invalidation\nSKYBLOOM_HISTORY_GRID_INSTRUMENTED_PASS offline current/previous logs, grid tap/long press/settings, manual crop preview\nSKYBLOOM_ART_GRID_ALIGNMENT_PASS two widths, 1.5x text, main/pause/unselected, title/status/buttons\nSKYBLOOM_ASCENT_GLES_PASS distant precursor drawn on screen and second EGL target\nSKYBLOOM_TRAIL_SETTINGS_PASS five independently selectable/persisted controls\nSKYBLOOM_GIANT_SETTINGS_PASS long press preview, choose single mode, scale, return ordinary settings\nSKYBLOOM_GIANT_GLES_PASS single giant bloom in screen and second EGL target\nSKYBLOOM_CAMERA_WORKERS_QUIESCENT_PASS closed camera workers before each independent fixture\nSKYBLOOM_VERTEX_ARRAY_STATE_PASS balanced camera, smoke, lights, restore, screen and second EGL target arrays\nSKYBLOOM_ART_DISTANCE_SETTINGS_PASS independently persisted work direction and ordered distance sliders, cancel and automatic mode\nSKYBLOOM_CINEMATIC_SETTINGS_PASS opt-in and palette persist independently, all previous settings unchanged and default restored\nSKYBLOOM_CINEMATIC_SAMPLES_PASS same-seed willow/crown original and cinematic on real screen and second EGL targets, dense smoke visible; PNG evidence\nSKYBLOOM_CINEMATIC_GLOW_PASS real screen and second-target isolated light layers active, camera/matte unchanged; measured overlapping smoke opacity cap\nSKYBLOOM_CINEMATIC_FIDELITY_PASS same-world native near willow late marks and dense actual tracked crown ROI local peak; PNG and CSV evidence\n");
+      report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_PASS "+checks+"/7\nSKYBLOOM_BETA_CHANNEL_INSTRUMENTED_PASS default off, switch persistence, discarded signed beta after opt-out\nSKYBLOOM_UPDATE_PROVIDER_INSTRUMENTED_PASS stable/beta query and read, malformed/traversal/partial/write denied, fixtures removed\nSKYBLOOM_ART_LIBRARY_INSTRUMENTED_PASS legacy migration, append text/image, per-entry duration, unique main roles, coexistence, disable/pause/enable and reopen\nSKYBLOOM_FOREGROUND_INSTRUMENTED_PASS synthetic camera, actual GLES screen and second EGL output, day/night, holes, OFF and framing invalidation\nSKYBLOOM_HISTORY_GRID_INSTRUMENTED_PASS offline current/previous logs, grid tap/long press/settings, manual crop preview\nSKYBLOOM_ART_GRID_ALIGNMENT_PASS two widths, 1.5x text, main/pause/unselected, title/status/buttons\nSKYBLOOM_ASCENT_GLES_PASS distant precursor drawn on screen and second EGL target\nSKYBLOOM_TRAIL_SETTINGS_PASS six independently selectable/persisted controls including random/follow/default color\nSKYBLOOM_GIANT_SETTINGS_PASS long press preview, choose single mode, scale, return ordinary settings\nSKYBLOOM_GIANT_GLES_PASS single giant bloom in screen and second EGL target\nSKYBLOOM_CAMERA_WORKERS_QUIESCENT_PASS closed camera workers before each independent fixture\nSKYBLOOM_VERTEX_ARRAY_STATE_PASS balanced camera, smoke, lights, restore, screen and second EGL target arrays\nSKYBLOOM_ART_DISTANCE_SETTINGS_PASS independently persisted work direction and ordered distance sliders, cancel and automatic mode\nSKYBLOOM_CINEMATIC_SETTINGS_PASS opt-in and palette persist independently, all previous settings unchanged and default restored\nSKYBLOOM_CINEMATIC_SAMPLES_PASS same-seed willow/crown original and cinematic on real screen and second EGL targets, dense smoke visible; PNG evidence\nSKYBLOOM_CINEMATIC_GLOW_PASS real screen and second-target isolated light layers active, camera/matte unchanged; measured overlapping smoke opacity cap\nSKYBLOOM_CINEMATIC_FIDELITY_PASS same-world native near willow late marks and dense actual tracked crown ROI local peak; PNG and CSV evidence\n");
       finish(Activity.RESULT_OK,report);
     }catch(Throwable error){
       report.putString("stream","\nSKYBLOOM_STARTUP_INSTRUMENTED_FAIL "+android.util.Log.getStackTraceString(error)+"\n");
