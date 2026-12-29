@@ -61,3 +61,7 @@
 ## 2026-12-29 用户追加授权 · 仅第一位技术攻关 AI
 
 本条优先于此前仅允许两项先行的限制。FPV-SHARED-SCENE 独立开发依赖 P1-REGISTER（已 DONE），仅用户指定的第一位技术攻关 AI 可认领。以实时表 FREE 为准，由本人用唯一代号条件登记、回读后从最新 READY beta 建独立分支。仅新增 FlightSharedScene.java 和 tests/FlightSharedSceneCheck.java，复用同一世界和时间，验证同种子、同时间的两个视角共享只读事件且不重复发射、消费随机数或触发音效。不得改共享文件或抢占 P1 接线。提交后由其他人独立验收，最多到 READY。六模块组合注册、运行时接线、合 beta 和 DONE 仍需 P1-INTEGRATE DONE 及原有依赖。其余任务不变。
+
+## 2026-12-29 23:46 用户批准三项独立逻辑并行（优先于前述等待限制）
+
+P1-REGISTER 已 DONE 且当前登记 beta READY，用户批准 FPV-OBSERVER、FPV-PIP-PERF、FPV-PIP-REC 三个纯逻辑任务提前解锁，仅在任务表 FREE 状态下由指定 AI 或受其分配的唯一代号子代理原子认领、回读、建立独立分支。第一位架构与共享场景 AI 优先 FPV-OBSERVER（先完成原 ART 补件）；第二位性能与录像 AI 优先 FPV-PIP-PERF；第三位交互与状态 AI 优先 FPV-PIP-REC（仅录制输出选择 UI/状态契约，第二位可做独立性能复审）。各自严格限定账本两新增文件、合成测试和已登记基线，独立验收最多 READY；不接真实设备、导航或控制，不写共享渲染、Activity、录制器、全局设定和注册。原 P1-INTEGRATE 唯一 owner 保留。六模块的共享登记、实际接线、合入 beta、DONE、实际录制、手机及正式/测试发布仍必须经过 P1-INTEGRATE DONE 和原依赖、完整独立验收。禁止长久建议 HOLD 自动解锁、重复 CI、自审、抢占或为消耗额度制造无价值工作；额度不足前保存确切源码和交接。
