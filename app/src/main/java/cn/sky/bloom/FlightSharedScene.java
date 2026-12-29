@@ -14,6 +14,8 @@ final class FlightSharedScene {
     final int flower, density, coverage, field, observation;
     final int arrangement, cadence, color, preset, heightIndex, rangeIndex, elevationIndex;
     final long flowerMask;
+    final int newYearMask;
+    final boolean newYearEnabled, fullNewYear;
     final boolean fullCircle, ordinaryEnabled;
     final float targetRange, eyeHeight;
     final FlightArtBridge.CitySelection city;
@@ -31,7 +33,13 @@ final class FlightSharedScene {
       rangeIndex=o[2];
       elevationIndex=Observation.value(o,14,0,4);
       flowerMask=flower==Flowers.CUSTOM ? Flowers.mask(o) : 0;
-      ordinaryEnabled=art.ordinaryAllowed && (flower!=Flowers.CUSTOM || flowerMask!=0);
+      // Keep the raw selection even when Show suppresses aerial playback.
+      // Only the low 48 bits can feed the ordinary custom flower bag.
+      newYearMask=NewYear.selection(o);
+      fullNewYear=art.ordinaryAllowed && Presets.newYear(o);
+      newYearEnabled=fullNewYear || (art.ordinaryAllowed && newYearMask!=0);
+      ordinaryEnabled=art.ordinaryAllowed && !fullNewYear
+          && (flower!=Flowers.CUSTOM || flowerMask!=0);
       density=Density.level(o);
       coverage=Observation.value(o,13,0,5);
       fullCircle=coverage>=3;
@@ -72,7 +80,7 @@ final class FlightSharedScene {
     this.scene=scene;
     // Preserve missing optional keys. Padding old arrays changes city defaults.
     int[] o=Arrays.copyOf(options,Math.min(options.length,GiantShow.SPARKS+1));
-    if(o[0]!=Flowers.CUSTOM && (o[0]<0 || o[0]>=Flowers.names.length))
+    if(o[0]!=Flowers.CUSTOM && (o[0]<0 || o[0]>=Flowers.names.length+Flowers.group.length))
       throw new IllegalArgumentException("unknown flower");
     if(o[2]<0 || o[2]>=Show.RANGE.length || o[11]<0 || o[11]>=Show.HEIGHT.length
         || (o.length>14 && (o[14]<0 || o[14]>3))

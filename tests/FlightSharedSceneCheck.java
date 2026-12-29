@@ -128,7 +128,49 @@ final class FlightSharedSceneCheck {
     reject(()->new FlightSharedScene(f.scene,o,null));
     reject(()->new FlightSharedScene(f.scene,new int[11],null));
   }
+  private static void selections() {
+    Flight f=new Flight(defaults(),1);
+    FlightWorld.Snapshot snapshot=f.snapshot();
+    for(int mode=0;mode<4;mode++) {
+      int[] o=Arrays.copyOf(defaults(),65);
+      if(mode==1 || mode==2) {
+        o[GiantShow.KEY]=4;
+        o[GiantShow.MODE]=mode==1?1:0;
+        o[GiantShow.MASK]=9;
+      }
+      if(mode==3)o[GroundShow.MODE]=GroundShow.ONLY;
+      boolean allowed=mode<2;
+      for(int id=0;id<Flowers.names.length+Flowers.group.length;id++) {
+        o[0]=id;
+        o[NewYear.MASK]=NewYear.ALL; // stale custom bits must not affect groups
+        FlightSharedScene.Config c=new FlightSharedScene(f.scene,o,null).publish(snapshot).config;
+        check(c.flower==id && c.ordinaryEnabled==allowed,"single or group");
+        check(c.newYearMask==NewYear.selection(o) && c.newYearEnabled==(allowed && c.newYearMask!=0),"group selection");
+      }
+      for(int bits=0;bits<=NewYear.ALL;bits++) {
+        for(long low:new long[]{0,Flowers.bit(2),Flowers.bit(48)|Flowers.bit(1)}) {
+          NewYear.save(o,((long)bits<<48)|low);
+          int[] before=o.clone();
+          FlightSharedScene.Config c=new FlightSharedScene(f.scene,o,null).publish(snapshot).config;
+          check(Arrays.equals(o,before),"selection input changed");
+          check(c.flower==Flowers.CUSTOM && c.flowerMask==low && c.newYearMask==bits,"both masks");
+          check(c.newYearEnabled==(allowed && bits!=0) && !c.fullNewYear,"selected programme");
+          check(c.ordinaryEnabled==(allowed && low!=0),"ordinary bag eligibility");
+          check(c.giant.solo==(mode==2) && c.giant.mixed==(mode==1),"giant mode");
+        }
+      }
+    }
+    int[] o=Arrays.copyOf(defaults(),65);
+    Presets.apply(o,Presets.all.length);
+    FlightSharedScene.Config c=new FlightSharedScene(f.scene,o,null).publish(snapshot).config;
+    check(c.fullNewYear && c.newYearEnabled && !c.ordinaryEnabled,"full programme precedence");
+    o[0]=Flowers.names.length+Flowers.group.length;
+    reject(()->new FlightSharedScene(f.scene,o,null));
+    o[0]=-1;
+    reject(()->new FlightSharedScene(f.scene,o,null));
+  }
   public static void main(String[] args) {
+    selections();
     config();
     projections();
     System.out.println("FlightSharedSceneCheck PASS "+checks);
