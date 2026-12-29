@@ -172,6 +172,10 @@ final class FlightArtRuntimeCheck {
     Show s=f.show;
     Counter sound=new Counter();s.sound=sound;
     s.fx=s.fy=1;s.flightAltitude=5;
+    float[] rightText={-2,-2},leftImage={2,2};
+    FlightWorld.Cue text=f.artwork.mainCue(MainRole.TEXT),image=f.artwork.mainCue(MainRole.IMAGE);
+    check(text.center.east+140<image.center.east,"separate world anchors");
+    check(text.center.equals(flight(options(),library()).artwork.mainCue(MainRole.TEXT).center),"repeatable placement");
     for(MainRole role:new MainRole[]{MainRole.TEXT,MainRole.IMAGE}){
       FlightWorld.Cue c=f.artwork.mainCue(role);
       double bearing=Math.atan2(c.center.east,c.center.north);
@@ -190,8 +194,25 @@ final class FlightArtRuntimeCheck {
         h.draw(f.time);
         check(h.persistent && s.points.position()>0 && s.smokePoints.position()==0,"held geometry");
         check(sound.calls==0 && f.snapshot().elapsedUs==90000000L,"no historical audio or clock advance");
+        // Common camera for both works, including each core's projected radius.
+        s.m=Show.upright(0,.33);
+        s.points.clear();
+        h.draw(f.time);
+        int cores=0;
+        for(int j=0;j<s.points.position();j+=8){
+          float x=s.points.get(j),radius=s.points.get(j+2);
+          if(radius<=0)continue;
+          cores++;
+          if(role==MainRole.TEXT)rightText[eye]=Math.max(rightText[eye],x+radius);
+          else leftImage[eye]=Math.min(leftImage[eye],x-radius);
+        }
+        check(cores>0,"visible in common view");
       }
     }
+    for(int i=0;i<2;i++)check(rightText[i]<leftImage[i],"distinct projected cores");
+    f.restart();
+    f.advanceTo(16000000,0,0,0,0);
+    check(f.snapshot().activeCues.contains(text)&&f.snapshot().activeCues.contains(image),"both replay anchors");
   }
   public static void main(String[] args){
     heldAfterSeek();

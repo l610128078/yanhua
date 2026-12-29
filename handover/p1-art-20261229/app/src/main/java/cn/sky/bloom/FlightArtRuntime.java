@@ -82,6 +82,19 @@ final class FlightArtRuntime {
       else if(image!=null && imageCue==null)imageCue=event(f,t,t.burstUs+image.seconds*1000000L);
       else break;
     }
+    // Coincident HERO centers would stack both held designs. Keep a symmetric
+    // baseline in the original region, independent of eye, aspect and time.
+    if(textCue!=null && imageCue!=null && textCue.regionId.equals(imageCue.regionId)
+        && textCue.center.equals(imageCue.center)){
+      FlightWorld.Region r=f.scene.requireRegion(textCue.regionId);
+      textCue=offset(f,textCue,r,-1);
+      imageCue=offset(f,imageCue,r,1);
+    }
+  }
+
+  private static FlightWorld.Cue offset(Flight f,FlightWorld.Cue c,FlightWorld.Region r,int side){
+    return f.scene.cue(c.slotId,c.regionId,c.seed,c.startUs,c.burstUs,c.endUs,c.styleHint,
+        new FlightWorld.Vec3(r.center.east+side*.98*r.halfEast,r.center.north,r.center.up-side*.75*r.halfUp));
   }
 
   void reset(Flight f){
@@ -126,6 +139,12 @@ final class FlightArtRuntime {
 
   private final ArrayList<FlightTimeline.Cue> slots=new ArrayList<>();
   private void add(Flight f,FlightTimeline.Cue t,long us,ArrayList<FlightWorld.Cue> out){
+    FlightWorld.Cue main=textCue!=null && textCue.slotId.equals(t.id)?textCue:
+        imageCue!=null && imageCue.slotId.equals(t.id)?imageCue:null;
+    if(main!=null){
+      if(main.activeAt(us))out.add(main);
+      return;
+    }
     FlightArtBridge.Work work=works.get(t.id);
     long end=work==null?t.endUs:t.burstUs+work.seconds*1000000L;
     if(us<end)out.add(event(f,t,end));
