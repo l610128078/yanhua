@@ -1,0 +1,5 @@
+3edb7f4ad9e816862e7df20a38c6e7abf277bc74928aa3dc5b72818b3e923761  app/src/androidTest/java/cn/sky/bloom/FlightSceneryPassInstrumentation.java
+08202c4b68e253a131aa2ae8527e2c2520f700981fa9268077432ffc03e297d4  app/src/main/java/cn/sky/bloom/Flight.java
+8a0bc16bf89bfb51f05273e2be0c4f5d7b1324553bb45b0b3ddc1e1e6d4290c1  app/src/main/java/cn/sky/bloom/FlightActivity.java
+743ec17908a1f1697b4b16f95b28c85e36ca26e9bedc45ffe7ec1fd63e337985  app/src/main/java/cn/sky/bloom/FlightSceneRenderer.java
+9b0e47f341878de1624adafc3bf972bc9c1705e50e8df8b9ee092f143a5e6ba5  app/src/main/java/cn/sky/bloom/FlightSceneryPass.java
