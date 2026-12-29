@@ -279,13 +279,17 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
   private void history(Options o)throws Exception{
     runOnMainSync(()->o.openSettingsPage(SettingSections.ABOUT,0));
     scrollAboutTo(o,"本次更新日志");click("本次更新日志");
-    await(()->windowText("当前安装版本 v"+Updates.installed(app).versionName)&&windowText("测试版"),8000,"Current actual version notes absent");
+    await(()->windowText("当前安装版本 v"+Updates.installed(app).versionName)&&windowText("测试版")&&windowText("双视角"),8000,"Current actual version notes absent");
     click("‹ 返回");
     scrollAboutTo(o,"历史版本更新日志");click("历史版本更新日志");
-    String prior="v1.14.15-beta.1 测试版";
+    String prior="v1.14.17-beta.2 测试版";
     await(()->windowText(prior),8000,"Prior version is not first visible");
     actionOnDescription(prior+"，展开更新内容",AccessibilityNodeInfo.ACTION_CLICK);
-    await(()->windowText("三羊开泰"),8000,"Previous release must expand");
+    await(()->windowText("三羊开泰")&&windowText("解析错误"),8000,"Previous release must expand");
+    await(()->enterText(getUiAutomation().getRootInActiveWindow(),"v1.14.15-beta.1"),8000,"Cannot filter older beta release");
+    await(()->windowText("共 1 个历史版本")&&windowText("v1.14.15-beta.1"),8000,"Exact older beta filter");
+    actionOnDescription("v1.14.15-beta.1 测试版，展开更新内容",AccessibilityNodeInfo.ACTION_CLICK);
+    await(()->windowText("三羊开泰")&&windowText("四条预设航线"),8000,"Previous beta notes must expand");
     await(()->enterText(getUiAutomation().getRootInActiveWindow(),"v1.14.3"),8000,"Cannot filter history");
     await(()->windowText("共 1 个历史版本")&&windowText("v1.14.3"),8000,"Exact version filter");
     actionOnDescription("v1.14.3，展开更新内容",AccessibilityNodeInfo.ACTION_CLICK);
@@ -294,7 +298,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     try(java.io.InputStreamReader reader=new java.io.InputStreamReader(app.getAssets().open(ReleaseHistory.ASSET),StandardCharsets.UTF_8)){
       java.util.List<ReleaseHistory.Entry> records=ReleaseHistory.read(reader);
       long current=Updates.installed(app).getLongVersionCode();
-      require(ReleaseHistory.current(records,current)!=null&&ReleaseHistory.previous(records,current).get(0).code==48&&records.get(records.size()-1).code==1,"Packaged full history through 1.0");
+      require(ReleaseHistory.current(records,current)!=null&&ReleaseHistory.previous(records,current).get(0).code==50&&records.get(records.size()-1).code==1,"Packaged full history through 1.0");
     }
   }
   private boolean enterText(AccessibilityNodeInfo n,String value){
@@ -636,7 +640,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     try{
       app=getTargetContext().getApplicationContext();
       require("cn.sky.bloom".equals(app.getPackageName()),"Expected normal application id, not review APK");
-      require(Updates.installed(app).getLongVersionCode()==50,"Expected beta candidate version 50");
+      require(Updates.installed(app).getLongVersionCode()==53&&"1.14.20-beta.1".equals(Updates.installed(app).versionName),"Expected beta candidate 1.14.20-beta.1 / code 53");
       stage("updateFileProvider"); updateFileProvider();
       // Isolate the update flow from the separate first-run show. This is
       // an existing local preference in a disposable emulator install.
