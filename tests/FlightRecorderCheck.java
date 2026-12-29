@@ -4,7 +4,75 @@ package cn.sky.bloom;
 public class FlightRecorderCheck {
   static int checks;
   static void check(boolean good,String name){checks++;if(!good)throw new AssertionError(name);}
+  static void realtime(){
+    FlightRecorderState s=new FlightRecorderState();long g=s.start(1080,1920,900,true);
+    check(s.ready(g,20_000_000L),"real prepared");
+    long start=24_000_000L;
+    long[] times={0,368_429_000L,412_000_000L,800_000_000L,3_410_000_000L,28_000_000_000L,29_900_000_000L};
+    for(int i=0;i<times.length;i++){
+      check(s.due(g,start+times[i])==1,"slow real callback "+i);
+      check(s.proposedPtsNs(g)==times[i],"actual EGL timestamp "+i);
+      check(s.submitted(g,i),"single actual commit "+i);
+      check(!s.submitted(g,i+1)&&s.due(g,start+times[i])==0,"no fabricated picture "+i);
+      check(s.snapshot().durationUs()==times[i]/1000L,"real duration not frame count");
+    }
+    check(s.due(g,start+32_000_000_000L)==0&&s.snapshot().atLimit(),"no stale replay after deadline");
+    check(s.requestStop(g,start+32_000_200_000L)&&s.saving(g),"real save");
+    FlightRecorderState.Snapshot a=s.snapshot();
+    check(a.realtime&&a.frames==times.length&&a.durationUs()==30_000_000L&&a.audioSamples(44100)==1_323_000,"shared end independent of fps");
+    check(s.saved(g)&&!s.cancel(g),"published immutable");
+    // Near-target rates exercise the fractional phase: 31 Hz must not collapse to 15.5.
+    for(double hz:new double[]{30,30.01,30.9,31,32,40,50,59.94,60,90,120,144,240}){
+      FlightRecorderState high=new FlightRecorderState();long h=high.start(1080,1920,900,true);
+      check(high.ready(h,0),"high rate ready");
+      long prev=-1;int frames=0;
+      for(int n=0;n<hz*30;n++){
+        long wall=(long)(n*1_000_000_000.0/hz);if(wall>=30_000_000_000L)break;
+        int due=high.due(h,wall);check(due>=0&&due<=1,"one actual callback max");
+        if(due==1){long pts=high.proposedPtsNs(h);check(pts==wall&&pts>prev,"PTS never snapped to grid");prev=pts;
+          check(high.submitted(h,frames++),"high rate commit");}
+      }
+      check(frames<=900&&frames>=895,"reasonable target cap at "+hz+"Hz: "+frames);
+      check(high.due(h,30_000_000_000L)==0&&high.snapshot().atLimit(),"stop at deadline");
+    }
+    // Small, repeatable frame cadence jitter plus near-simultaneous callbacks; stays
+    // monotonic, uses real observations, no two emissions in a slot and no debt burst.
+    for(int hz:new int[]{31,32,40,50,60,120}){
+      FlightRecorderState j=new FlightRecorderState();long h=j.start(100,200,900,true);check(j.ready(h,0),"jitter ready");
+      long tick=1_000_000_000L/hz,wall=0,slot=-1,prev=-1;int count=0;
+      java.util.Random random=new java.util.Random(20261229L+hz);
+      while(wall<30_000_000_000L){
+        for(long now:new long[]{wall,wall+40_000L}){
+          int due=j.due(h,now);check(due>=0&&due<=1,"jitter due");
+          if(due==1){
+            long actual=j.proposedPtsNs(h),bin=(actual+1000)*30/1_000_000_000L;
+            check(actual==now&&bin>slot&&(prev<0||actual-prev>=1_000_000_000L/120),"one real picture in distinct slot without burst");
+            check(j.submitted(h,count++),"jitter commit");prev=actual;slot=bin;
+          }
+        }
+        wall+=tick+random.nextInt(1000001)-500000;
+      }
+      check(count>=885&&count<=900,"bounded target-stream jitter "+hz+"Hz: "+count);
+    }
+    FlightRecorderState m=new FlightRecorderState();long q=m.start(12,30,5400,true);
+    check(m.ready(q,100)&&m.due(q,101)==1&&m.submitted(q,0),"manual start");
+    check(m.due(q,1_000_000_101L)==1&&m.submitted(q,1),"manual second");
+    check(m.requestStop(q,3_410_000_101L)&&m.snapshot().durationUs()==3_410_000&&m.saving(q),"manual real endpoint");
+    check(m.snapshot().audioSamples(48_000)==163_680,"manual audio matches elapsed");
+    check(m.cancel(q)&&!m.saved(q),"manual asynchronous cancel");
+    long z=m.start(20,30,900,true);check(m.ready(z,0)&&m.requestStop(z,22)&&m.snapshot().phase==FlightRecorderState.Phase.CANCELLED,"zero frames non-success");
+    long o=m.start(20,30,900,true);
+    check(m.ready(o,0)&&m.due(o,0)==1&&m.submitted(o,0)&&m.due(o,31_000_000_000L)==0,"one real picture");
+    check(m.requestStop(o,31_000_000_001L)&&!m.saving(o),"no 30s fake one-frame clip");
+    long t=m.start(30,20,5400,true);check(m.ready(t,10)&&m.due(t,9)==-1&&m.snapshot().phase==FlightRecorderState.Phase.FAILED,"real rollback");
+    t=m.start(30,20,5400,true);check(m.ready(t,10)&&m.due(t,Long.MAX_VALUE)==-1,"stalled without first observation");
+    t=m.start(30,20,5400,true);check(m.ready(t,0)&&m.due(t,0)==1&&m.submitted(t,0),"180 start");
+    check(m.due(t,9_123_456_789L)==1&&m.proposedPtsNs(t)==9_123_456_789L&&m.submitted(t,1),"9s stall no catch-up");
+    check(m.due(t,Long.MAX_VALUE)==0&&m.snapshot().atLimit()&&m.snapshot().durationUs()==180_000_000L,"safe capped wall time");
+    check(m.requestStop(t,Long.MAX_VALUE)&&m.saving(t)&&m.snapshot().audioSamples(44100)==180*44100,"180s exact audio endpoint");
+  }
   public static void main(String[] args){
+    realtime();
     FlightRecorderState s=new FlightRecorderState();
     check(s.start(0,100)==0,"invalid width");
     long g=s.start(720,1280);check(g>0,"start");

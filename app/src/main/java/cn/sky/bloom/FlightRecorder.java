@@ -42,6 +42,8 @@ import static cn.sky.bloom.FlightRecorderState.StartStage.*;
  */
 final class FlightRecorder {
   interface Scene { void render(int width,int height,float dtSeconds) throws Exception; }
+  /** Absolute media timestamp of this real observation, not an inferred frame-index clock. */
+  interface TimedScene { void render(int width,int height,long sampleUs) throws Exception; }
   interface Listener { void changed(FlightRecorderState.Snapshot status,Uri galleryVideo); }
   interface Clock { long nowNs(); }
   /** Package-private deterministic test seam. Production uses a no-op. */
@@ -149,8 +151,15 @@ final class FlightRecorder {
     return start(displayWidth,displayHeight,previewSound,audioSeconds,FlightRecorderState.MAX_FRAMES);
   }
   synchronized long start(int displayWidth,int displayHeight,Mix previewSound,float audioSeconds,int limitFrames){
+    return startInternal(displayWidth,displayHeight,previewSound,audioSeconds,limitFrames,false);
+  }
+  synchronized long startRealtime(int width,int height,Mix sound,float audioSeconds,int seconds){
+    if(seconds<1||seconds>180)return 0;
+    return startInternal(width,height,sound,audioSeconds,seconds*FlightRecorderState.FPS,true);
+  }
+  private long startInternal(int displayWidth,int displayHeight,Mix previewSound,float audioSeconds,int limitFrames,boolean realtime){
     if(active!=null||finalizing)return 0;
-    long token=state.start(displayWidth,displayHeight,limitFrames);
+    long token=state.start(displayWidth,displayHeight,limitFrames,realtime);
     if(token==0)return 0;
     startEvidence.setLength(0);
     notice(null);
@@ -191,6 +200,12 @@ final class FlightRecorder {
 
   /** True when the recorder drew the preview; false permits normal host rendering. */
   synchronized boolean draw(int screenWidth,int screenHeight,Scene scene){
+    return drawInternal(screenWidth,screenHeight,scene,null);
+  }
+  synchronized boolean drawRealtime(int screenWidth,int screenHeight,TimedScene scene){
+    return drawInternal(screenWidth,screenHeight,null,scene);
+  }
+  private boolean drawInternal(int screenWidth,int screenHeight,Scene scene,TimedScene real){
     Active a=active;
     if(a==null)return false;
     if(!state.is(a.token,FlightRecorderState.Phase.RECORDING)){
@@ -198,24 +213,27 @@ final class FlightRecorder {
     }
     boolean painted=false;
     try{
-      if(screenWidth<=0||screenHeight<=0||scene==null)throw new IOException("invalid render target");
+      boolean realtime=state.snapshot().realtime;
+      if(screenWidth<=0||screenHeight<=0||(realtime?real==null:scene==null))throw new IOException("invalid render target");
       int due=state.due(a.token,clock.nowNs());
       if(due<0){abortActive(a);return false;}
       for(int i=0;i<due;i++){
         if(!state.is(a.token,FlightRecorderState.Phase.RECORDING)){abortActive(a);return false;}
         int frame=state.snapshot().frames;
-        a.target.draw(scene,frame==0?0f:1f/FlightRecorderState.FPS);
-        a.target.submit(1_000_000_000L+FlightRecorderState.presentationNs(frame));
+        long ptsNs=realtime?state.proposedPtsNs(a.token):FlightRecorderState.presentationNs(frame);
+        a.target.draw(scene,real,frame==0?0f:1f/FlightRecorderState.FPS,ptsNs/1000L);
+        a.target.submit(1_000_000_000L+ptsNs);
+        a.video.submitted(ptsNs/1000L);
         if(!state.submitted(a.token,frame)){abortActive(a);return false;}
         a.video.drain(false,()->!state.is(a.token,FlightRecorderState.Phase.RECORDING));
         a.hasFrame=true;
       }
       if(a.hasFrame){a.target.preview(screenWidth,screenHeight);painted=true;}
       FlightRecorderState.Snapshot snap=state.snapshot();
-      if(snap.frames==snap.limitFrames)stop();
+      if(snap.atLimit())stop();
       return painted;
     }catch(Exception|AssertionError failure){
-      state.fail(a.token,"录像未能持续 30 帧/秒，已停止");
+      state.fail(a.token,"录像画面或编码未能继续，已停止");
       abortActive(a);return false;
     }
   }
@@ -224,7 +242,7 @@ final class FlightRecorder {
   synchronized void stop(){
     Active a=active;
     if(a==null)return;
-    if(!state.requestStop(a.token)||!state.is(a.token,FlightRecorderState.Phase.STOPPING)){
+    if(!state.requestStop(a.token,clock.nowNs())||!state.is(a.token,FlightRecorderState.Phase.STOPPING)){
       abortActive(a);return;
     }
     // No encoder surface may remain current when codec ownership moves to the worker.
@@ -235,7 +253,7 @@ final class FlightRecorder {
     final Mix audio;
     final FlightRecorderState.Snapshot snap=state.snapshot();
     try{
-      audio=copyAudio(a.preview,a.audioOrigin,(int)((long)snap.frames*Mix.RATE/FlightRecorderState.FPS));
+      audio=copyAudio(a.preview,a.audioOrigin,snap.audioSamples(Mix.RATE));
     }catch(Exception failure){
       state.fail(a.token,"烟花音效无法导出");
       if(!a.video.discard())state.cleanupFailed(a.token);
@@ -331,7 +349,7 @@ final class FlightRecorder {
       a.video.finish(snap.frames,cancelled);
       ensure(cancelled);
       audioFile=File.createTempFile("fpv-sfx-",".mp4",context.getCacheDir());
-      encodeAudio(audio,audioFile,(int)((long)snap.frames*Mix.RATE/FlightRecorderState.FPS),cancelled);
+      encodeAudio(audio,audioFile,snap.audioSamples(Mix.RATE),cancelled);
       // Publish only the exact row from this task and only after mux validation.
       uri=saveToGallery(a.video.file,audioFile,snap,cancelled);
     }catch(Exception failure){
@@ -381,6 +399,13 @@ final class FlightRecorder {
     Surface surface;
     final MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
     boolean started,codecRunning,closed,closeOk=true;int track=-1,samples;long base=-1,last=-1;
+    // Bounded at 180 seconds x 30 target. Associate asynchronous output with actual EGL inputs.
+    final long[] expectedPtsUs=new long[FlightRecorderState.MAX_FRAMES];int submitted;
+    void submitted(long ptsUs)throws IOException{
+      if(submitted>=expectedPtsUs.length||ptsUs<0||(submitted>0&&ptsUs<=expectedPtsUs[submitted-1]))
+        throw new IOException("invalid input PTS");
+      expectedPtsUs[submitted++]=ptsUs;
+    }
     Video(Context c,int w,int h,StringBuilder evidence)throws Exception{
       try{file=File.createTempFile("fpv-video-",".mp4",c.getCacheDir());}
       catch(Exception failure){throw at(CACHE_FILE,failure);}
@@ -500,8 +525,8 @@ final class FlightRecorder {
             if(!started||info.presentationTimeUs<0)throw new IOException("video track invalid");
             if(base<0)base=info.presentationTimeUs;
             long pts=info.presentationTimeUs-base;
-            long expected=(long)samples*1_000_000L/FlightRecorderState.FPS;
-            if(pts<=last||Math.abs(pts-expected)>2000)throw new IOException("video PTS mismatch");
+            if(samples>=submitted||pts<=last||Math.abs(pts-expectedPtsUs[samples])>2000)
+              throw new IOException("video PTS mismatch");
             ByteBuffer buf=codec.getOutputBuffer(id);
             if(buf==null)throw new IOException("video sample missing");
             buf.position(info.offset);buf.limit(info.offset+info.size);
@@ -516,7 +541,7 @@ final class FlightRecorder {
       Exception cause=null;
       try{
         drain(true,cancel);
-        if(!started||samples!=count||samples==0)throw new IOException("missing encoded video frames");
+        if(!started||samples!=count||submitted!=count||samples==0)throw new IOException("missing encoded video frames");
         mux.stop();started=false;
       }catch(Exception failure){cause=failure;}
       finally{
@@ -660,12 +685,12 @@ final class FlightRecorder {
       if(closed||!ctx.equals(EGL14.eglGetCurrentContext())||!display.equals(EGL14.eglGetCurrentDisplay()))
         throw new IOException("GL recording context lost");
     }
-    void draw(Scene scene,float dt)throws Exception{
+    void draw(Scene scene,TimedScene real,float dt,long ptsUs)throws Exception{
       checkContext();glBindFramebuffer(GL_FRAMEBUFFER,framebuffer);glViewport(0,0,w,h);
       glDisable(GL_SCISSOR_TEST);glColorMask(true,true,true,true);
       glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);
       try{
-        glEnable(GL_BLEND);glBlendFunc(GL_ONE,GL_ONE);scene.render(w,h,dt);
+        glEnable(GL_BLEND);glBlendFunc(GL_ONE,GL_ONE);if(real!=null)real.render(w,h,ptsUs);else scene.render(w,h,dt);
         int[] bound={0};glGetIntegerv(GL_FRAMEBUFFER_BINDING,bound,0);
         if(bound[0]!=framebuffer)throw new IOException("scene left recording framebuffer");
         checkGl();
@@ -846,6 +871,14 @@ final class FlightRecorder {
             src.advance();
           }
           if(vn!=snap.frames||an==0)throw new IOException("incomplete final mux");
+          if(snap.realtime){
+            // Android MP4 muxer otherwise estimates the last picture's duration from the
+            // previous VFR interval. This zero-byte endpoint is not a duplicated picture.
+            long endUs=snap.durationUs();
+            if(lastVideo>=endUs)throw new IOException("invalid video endpoint");
+            data.clear();info.set(0,0,endUs,MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+            mux.writeSampleData(v,data,info);
+          }
           mux.stop();started=false;
         }catch(Exception failure){cause=failure;}
         finally{

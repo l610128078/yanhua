@@ -15,21 +15,35 @@ final class FlightRecorderState {
   enum Phase { IDLE, PREPARING, RECORDING, STOPPING, SAVING, SAVED, CANCELLED, FAILED }
   static final class Snapshot {
     final long generation; final Phase phase; final int width,height,frames,limitFrames; final String reason;
+    final boolean realtime; final long elapsedUs,limitUs;
     Snapshot(long g,Phase p,int w,int h,int n,int limit,String r){
-      generation=g;phase=p;width=w;height=h;frames=n;limitFrames=limit;reason=r;
+      this(g,p,w,h,n,limit,r,false,(n*1_000_000L+FPS-1)/FPS);
     }
-    long durationUs(){return (frames*1_000_000L+FPS-1)/FPS;}
+    Snapshot(long g,Phase p,int w,int h,int n,int limit,String r,boolean real,long elapsed){
+      generation=g;phase=p;width=w;height=h;frames=n;limitFrames=limit;reason=r;
+      realtime=real;elapsedUs=elapsed;limitUs=limit*1_000_000L/FPS;
+    }
+    long durationUs(){return elapsedUs;}
+    boolean atLimit(){return realtime?elapsedUs>=limitUs:frames>=limitFrames;}
+    int audioSamples(int rate){return (int)((realtime?elapsedUs*rate/1_000_000L:(long)frames*rate/FPS));}
     boolean busy(){return phase==Phase.PREPARING||phase==Phase.RECORDING||phase==Phase.STOPPING||phase==Phase.SAVING;}
   }
-  private long generation,origin,lastClock;
+  private long generation,origin,lastClock,mediaStart,lastSampleNs,proposalNs,elapsedNs,lastSlot;
+  private boolean realtime;
   private Phase phase=Phase.IDLE;
   private int width,height,frames,limitFrames=MAX_FRAMES;
   private String reason="";
-  synchronized Snapshot snapshot(){return new Snapshot(generation,phase,width,height,frames,limitFrames,reason);}
+  synchronized Snapshot snapshot(){
+    return new Snapshot(generation,phase,width,height,frames,limitFrames,reason,realtime,
+        realtime?elapsedNs/1000L:(frames*1_000_000L+FPS-1)/FPS);
+  }
   synchronized long start(int displayWidth,int displayHeight){return start(displayWidth,displayHeight,MAX_FRAMES);}
   synchronized long start(int displayWidth,int displayHeight,int limit){
+    return start(displayWidth,displayHeight,limit,false);
+  }
+  synchronized long start(int displayWidth,int displayHeight,int limit,boolean real){
     if(displayWidth<=0||displayHeight<=0||limit<1||limit>MAX_FRAMES||snapshot().busy()||generation==Long.MAX_VALUE)return 0;
-    limitFrames=limit;
+    limitFrames=limit;realtime=real;mediaStart=lastSampleNs=proposalNs=lastSlot=-1;elapsedNs=0;
     generation++;
     width=displayWidth>=displayHeight?1920:1080;
     height=width==1920?1080:1920;
@@ -45,11 +59,33 @@ final class FlightRecorderState {
     if(g!=generation||phase!=Phase.RECORDING)return 0;
     if(nowNs<lastClock){fail(g,"录制时钟异常");return -1;}
     lastClock=nowNs;
+    if(realtime){
+      proposalNs=-1;
+      // The first actual picture anchors both the content clock and EGL PTS zero.
+      // Preparation/first-render latency is not a fabricated still image.
+      if(mediaStart<0){
+        if(nowNs-origin>=limitNs()){fail(g,"没有可保存的画面");return -1;}
+        mediaStart=nowNs;
+      }
+      elapsedNs=Math.min(nowNs-mediaStart,limitNs());
+      if(elapsedNs>=limitNs()||frames>=limitFrames)return 0;
+      // Absolute slots set the long-run rate; never demand a full period since the
+      // previous observation as well (that halves a capable 31 Hz input). Only reject
+      // a near-coincident pair straddling a boundary. Unspent slots never accumulate.
+      long slot=(elapsedNs+1000L)*FPS/SECOND_NS;
+      if(slot>=limitFrames||slot<=lastSlot||(lastSampleNs>=0&&elapsedNs-lastSampleNs<SECOND_NS/(4*FPS)))return 0;
+      proposalNs=elapsedNs;return 1;
+    }
     long delta=nowNs-origin,seconds=delta/SECOND_NS;
     int target=seconds>=180?limitFrames:(int)Math.min(limitFrames,1+seconds*FPS+(delta%SECOND_NS)*FPS/SECOND_NS);
     int pending=Math.max(0,target-frames);
     if(pending>MAX_CATCH_UP){fail(g,"录像未能保持 30 帧/秒");return -1;}
     return pending;
+  }
+  private long limitNs(){return limitFrames*SECOND_NS/FPS;}
+  synchronized long proposedPtsNs(long g){
+    if(!realtime||g!=generation||phase!=Phase.RECORDING||proposalNs<0)throw new IllegalStateException("no sample due");
+    return proposalNs;
   }
   /** Tick zero has timestamp zero. Subsequent ticks are exactly the 30Hz integer lattice. */
   static long presentationNs(int frame){
@@ -58,11 +94,24 @@ final class FlightRecorderState {
   }
   synchronized boolean submitted(long g,int frame){
     if(g!=generation||phase!=Phase.RECORDING||frame!=frames||frames>=limitFrames)return false;
+    if(realtime){
+      if(proposalNs<0||proposalNs<=lastSampleNs)return false;
+      lastSampleNs=proposalNs;lastSlot=(proposalNs+1000L)*FPS/SECOND_NS;proposalNs=-1;
+    }
     frames++;
     return true;
   }
-  synchronized boolean requestStop(long g){
+  synchronized boolean requestStop(long g){return requestStop(g,lastClock);}
+  synchronized boolean requestStop(long g,long nowNs){
     if(g!=generation)return false;
+    if(realtime&&phase==Phase.RECORDING){
+      if(nowNs<lastClock){fail(g,"录制时钟异常");return false;}
+      lastClock=nowNs;
+      if(frames<2){phase=Phase.CANCELLED;reason="没有足够的动态画面";return true;}
+      // A true stop timestamp, bounded by the requested real recording window.
+      // The final real picture remains on screen until that endpoint.
+      elapsedNs=Math.min(limitNs(),Math.max((lastSampleNs/1000L+1L)*1000L,nowNs-mediaStart));
+    }
     if(phase==Phase.PREPARING||phase==Phase.RECORDING&&frames==0){
       phase=Phase.CANCELLED; reason="没有可保存的画面"; return true;
     }

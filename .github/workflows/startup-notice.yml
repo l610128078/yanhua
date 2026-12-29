@@ -142,6 +142,46 @@ jobs:
           grep -F 'SKYBLOOM_FPV_RUNTIME_SCENE_FILES_PASS actual shared FlightSceneRenderer 1920x1080+1080x1920 900 frames each / 30s' out/startup-ci/fpv-scene-result.txt
           grep -F 'INSTRUMENTATION_CODE: -1' out/startup-ci/fpv-scene-result.txt
           ! grep -F 'SKYBLOOM_FPV_RUNTIME_SCENE_FILES_FAIL' out/startup-ci/fpv-scene-result.txt
+          # Separate new product contract: real-time VFR Activity, not another strict-clock run.
+          # Fresh disposable CI guest only: discard earlier synthetic settings, never touch a phone.
+          adb shell getprop ro.hardware | grep -E 'ranchu|goldfish'
+          adb shell pm clear cn.sky.bloom | grep -F Success
+          adb shell pm revoke cn.sky.bloom android.permission.CAMERA || true
+          adb shell pm revoke cn.sky.bloom android.permission.RECORD_AUDIO || true
+          # The in-process gate independently asserts both permissions actually denied.
+          # Collect originals even on a failed media assertion, BEFORE the emulator EXIT
+          # trap. Only explicit filenames in this isolated test's private evidence folder.
+          vfr_ok=true
+          timeout 900s adb shell am instrument -w -r -e sky_gate vfr_activity cn.sky.bloom.test/cn.sky.bloom.StartupNoticeInstrumentation | tee out/startup-ci/fpv-vfr-result.txt || vfr_ok=false
+          mkdir -p out/vfr-media
+          complete=true
+          for orientation in landscape portrait; do
+            for artifact in "$orientation.mp4" "$orientation-witness.tsv" "$orientation-qa.txt" "$orientation-ui.jpg" "$orientation-decoded-2.jpg" "$orientation-decoded-7.jpg" "$orientation-decoded-18.jpg" "$orientation-decoded-28.jpg"; do
+              if adb shell run-as cn.sky.bloom ls "files/p0vfr/$artifact" >/dev/null 2>&1; then
+                adb exec-out run-as cn.sky.bloom cat "files/p0vfr/$artifact" > "out/vfr-media/$artifact" || complete=false
+                test -s "out/vfr-media/$artifact" || complete=false
+              else
+                complete=false
+              fi
+            done
+            if test -s "out/vfr-media/$orientation.mp4"; then
+              (cd out/vfr-media && sha256sum "$orientation.mp4") >> out/vfr-media/SHA256SUMS
+              actual=$(sha256sum "out/vfr-media/$orientation.mp4" | cut -d' ' -f1)
+              grep -F "SHA256=$actual" "out/vfr-media/$orientation-qa.txt" >/dev/null || complete=false
+            fi
+          done
+          test "$vfr_ok" = true
+          grep -F 'SKYBLOOM_FPV_VFR_ACTIVITY_PASS actual long press, landscape and portrait 30s VFR gallery save' out/startup-ci/fpv-vfr-result.txt
+          grep -F 'INSTRUMENTATION_CODE: -1' out/startup-ci/fpv-vfr-result.txt
+          ! grep -F 'SKYBLOOM_FPV_VFR_ACTIVITY_FAIL' out/startup-ci/fpv-vfr-result.txt
+          test "$complete" = true
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: SkyBloom-FPV-VFR-synthetic-media
+          path: out/vfr-media/
+          if-no-files-found: warn
+          retention-days: 1
       - uses: actions/upload-artifact@v6
         if: always()
         with:
