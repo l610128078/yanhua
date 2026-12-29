@@ -78,7 +78,7 @@ INPUT/EFFECT/PERF/ART 的独立逻辑可在 BASE 后提前准备但 P1 实际接
 
 ## 已批准的独立常规计划 · FPV 双视角烟花海
 
-用户 2026-12-28 23:52 审核批准 [FPV 双视角烟花海独立任务计划](FPV_DUAL_VIEW_PLAN.md)。这是常规 P2 扩展组，非长久建议；按实时账本解锁6个独占模块；仅 FPV-PIP、FPV-DUAL-VIEW 可提前纯逻辑开发至 READY，其余四项待 P1-INTEGRATE DONE；独立审核、组合注册、共享接线和独立QA顺序不变。既有 P2 ADV/EDITOR 等 HOLD 不解锁。RELEASE-GATE 最终仍须用户授权且包括 DEVICE-QA、FPV-DUAL-QA。
+用户 2026-12-28 23:52 审核批准 [FPV 双视角烟花海独立任务计划](FPV_DUAL_VIEW_PLAN.md)。这是常规 P2 扩展组，非长久建议；按实时账本解锁6个独占模块；FPV-PIP、FPV-DUAL-VIEW 及第一位的 FPV-SHARED-SCENE 可按各自前置提前独立开发至 READY，其余三项待 P1-INTEGRATE DONE；独立审核、组合注册、共享接线和独立QA顺序不变。既有 P2 ADV/EDITOR 等 HOLD 不解锁。RELEASE-GATE 最终仍须用户授权且包括 DEVICE-QA、FPV-DUAL-QA。
 
 ## 版本发布协调（用户 2026-12-29 00:32 授权）
 
@@ -98,3 +98,7 @@ INPUT/EFFECT/PERF/ART 的独立逻辑可在 BASE 后提前准备但 P1 实际接
 ## 08:49 P1 独立组合注册准备（非运行时接线）
 
 08:49 协调者登记P1唯一组合注册准备，保持原P1实际运行接线依赖全部DONE。原PERF #102 owner/branch不变，原主算法已独立GO但旧instrumentation API编译阻断；仅在该独立组合注册候选内允许按#102 comment8158829146/8158923963/8169009195把3次旧private Lens.attr与旧glDrawArrays整体替换为一次同等Lens.drawPointBuffer，保留测试指标/断言和原两份生产/测试逻辑源码字节。若原owner先提交有效新head，以原head验证优先，避免重复修复。REG候选仅在其余六个P1模块独立READY（包含最新REC-UX）后提交准确组合；不改原模块PR/分支、共享Lens/录制器/Activity或实际运行接线、不自审。组合必须经独立源范围、原7模块及所有旧新tests、完整Android+实际AOSP/真实VFR相册回归后才合beta、七个单独行记DONE；PERF原owner及历史源证据保留，兼容修复作者单独记，本次不把原55a6ad0独立标READY。后续P1-INTEGRATE仍须所有7 DONE；无发布权限。
+
+## 2026-12-29 用户追加授权 · 仅第一位技术攻关 AI
+
+本条优先于此前仅允许两项先行的限制。FPV-SHARED-SCENE 独立开发依赖 P1-REGISTER（已 DONE），仅用户指定的第一位技术攻关 AI 可认领。以实时表 FREE 为准，由本人用唯一代号条件登记、回读后从最新 READY beta 建独立分支。仅新增 FlightSharedScene.java 和 tests/FlightSharedSceneCheck.java，复用同一世界和时间，验证同种子、同时间的两个视角共享只读事件且不重复发射、消费随机数或触发音效。不得改共享文件或抢占 P1 接线。提交后由其他人独立验收，最多到 READY。六模块组合注册、运行时接线、合 beta 和 DONE 仍需 P1-INTEGRATE DONE 及原有依赖。其余任务不变。
