@@ -33,7 +33,9 @@ final class NewYear {
   private float changeAt;
   static boolean previewID(int id){return id>=BASE&&id<BASE+names.length;}
   static int[] preview(int[] source,int id){
+    int mode=Observation.value(source,Show.ASCENT_COLOR_KEY,Show.ASCENT_ORIGINAL,3);
     int[] o=java.util.Arrays.copyOf(FlowerInfo.previewOptions(source,1),MASK+1);
+    if(mode!=Show.ASCENT_ORIGINAL){o=java.util.Arrays.copyOf(o,Show.ASCENT_COLOR_KEY+1);o[Show.ASCENT_COLOR_KEY]=mode;}
     o[0]=Flowers.CUSTOM;o[16]=o[17]=0;o[MASK]=1<<(id-BASE);
     return o;
   }
@@ -172,9 +174,11 @@ final class NewYear {
     if(age<-.68f||age>=life)return;
     if(radius>.15f||id==80)cue(time-.68f,x,.25f,FieldAudio.LIFT);
     if(age<0){
+      int tint=s.ascentColorMode==Show.ASCENT_ORIGINAL?GOLD:s.ascentColor(s.ascentColorMode,
+          id^((long)cycle<<32)^((long)Float.floatToIntBits(changeAt)<<16)^0x193a7dfL,c);
       for(int k=0;k<24;k++){
         float u=sat(1+age/.68f-.012f*k);
-        star(x*(.8f+.2f*u),-.54f+(y+.54f)*u,0,1.7f,GOLD,(1-k/24f)*u);
+        star(x*(.8f+.2f*u),-.54f+(y+.54f)*u,0,1.7f,tint,(1-k/24f)*u);
       }return;
     }
     cue(time,x,willow?.81f:radius>.15f?.48f:.24f,willow?FieldAudio.HEAVY:FieldAudio.BOOM);

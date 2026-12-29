@@ -16,7 +16,7 @@ final class SettingSections {
   };
   static final int[][] KEYS={
     {ArtDistance.MODE,40,20,0,21,4,1,3},
-    {CinematicStyle.MODE,CinematicStyle.PALETTE,11,2,13,14,15,38,39,5,48,49,50,51,52,53,12,7,18},
+    {CinematicStyle.MODE,CinematicStyle.PALETTE,11,2,13,14,15,38,39,5,48,49,50,51,52,53,Show.ASCENT_COLOR_KEY,12,7,18},
     {41,42,43,44,32,33,34,35},
     {22,25,26,27,28,29,30,31,8,9,10,36,37},
     {23,47,6,24,19},
@@ -39,7 +39,7 @@ final class SettingSections {
     if(j==Opening.SAVE)visible=a[Opening.KEY]==1;
     if(j>GroundShow.MODE&&j<=GroundShow.PATTERN)visible=GroundShow.active(a);
     if(GroundShow.mode(a)==GroundShow.ONLY){
-      if(j==0||j==1||j==2||j==11||j==13||j==14||j==15||j==20||j==21||j==31||j==32||j==38||j==39||j==5||j==48||j==49||j==50||j==51||j==52||j==53)visible=false;
+      if(j==0||j==1||j==2||j==11||j==13||j==14||j==15||j==20||j==21||j==31||j==32||j==38||j==39||j==5||j==48||j==49||j==50||j==51||j==52||j==53||j==Show.ASCENT_COLOR_KEY)visible=false;
     }
     if(GroundShow.mode(a)==3&&j>=32&&j<=35)visible=false;
     return visible;

@@ -2,7 +2,7 @@ package cn.sky.bloom;
 
 /** User-visible explanations of the virtual show and camera settings. */
 final class SettingHelp {
-  static final int[] ORDER = {CinematicStyle.MODE,CinematicStyle.PALETTE,ArtDistance.MODE,40,45,46,41,44,42,43,23, 22, 25, 26,27,28,29,30,31,36,37,20, 0, 21,39,38,32,33,34,35,18, 47, 24, 19, 15, 13, 1, 12, 14, 11, 2, 3, 4, 5, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 63, 64, 6, 7, 8, 9, 10};
+  static final int[] ORDER = {CinematicStyle.MODE,CinematicStyle.PALETTE,Show.ASCENT_COLOR_KEY,ArtDistance.MODE,40,45,46,41,44,42,43,23, 22, 25, 26,27,28,29,30,31,36,37,20, 0, 21,39,38,32,33,34,35,18, 47, 24, 19, 15, 13, 1, 12, 14, 11, 2, 3, 4, 5, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 63, 64, 6, 7, 8, 9, 10};
 
   private static final String[] TEXT = {
     "选你喜欢的烟花。点击多选，长按可以看效果、听声音。",
@@ -71,7 +71,8 @@ final class SettingHelp {
     "调整巨型烟花炸开后的火星数量。升空尾迹和发射间隔不变。齐放数量较多时会根据画质分配火星。",
     "设置观看位置到自定义文字或图片花心的直线距离（虚拟米），主作品也适用。自动沿用普通编排，不影响其他烟花或镜头倍率。距离太近可能看不全。", "", "",
     "原版保留原来的烟花。电影化增加光芯、渐冷拖尾、柔和辉光与烟雾质感；低配设备会自动减少可选装饰。",
-    "电影化风格的可选配色。原配色沿用原有颜色，单独选的固定颜色及自定义图片不改色；原版不受此项影响。"
+    "电影化风格的可选配色。原配色沿用原有颜色，单独选的固定颜色及自定义图片不改色；原版不受此项影响。",
+    "只改变升空尾迹颜色。每发随机色在升空时保持不变；跟随烟花颜色会采用将要绽放的颜色，多色或图片选代表色。原版保留旧效果，不改变绽放颜色。"
   };
 
   static String describe(int key, int[] options) {

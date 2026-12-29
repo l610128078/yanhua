@@ -194,7 +194,7 @@ final class Opening {
     float x=(.082f*sin(6*h)+.013f*sin(13*t))*(1-pull);
     float y=(-.08f+.39f*smooth(t/.43f)-.10f*h)*(1-pull);
     float zoom=(2.1f-1.55f*pull)/(1+.15f*h);
-    light(x,y,1.65f,0xffb054,1.4f*(float)Math.exp(-t*17));
+    light(x,y,1.65f,first.ascentTint(0xffb054),1.4f*(float)Math.exp(-t*17));
     // Project the shell's previous world positions relative to its moving head.
     for(int i=0;i<380;i++){
       float age=t-((int)(t*400)-i)*.0025f;
@@ -207,16 +207,23 @@ final class Opening {
       float fade=(1-age)*(1-age);
       float seed=noise((int)(t*400)-i+47),v=age*(.13f+seed*.54f);
       float w=a+sin(32*(t-age))*age*.034f;
-      if(i%9==0)light(w,b,.12f+v*.9f,0xff6221,.065f*fade);
-      light(w,b,.025f+seed*.022f,0xff8124,fade*(.12f+.36f*seed));
+      if(i%9==0)light(w,b,.12f+v*.9f,first.ascentTint(0xff6221),.065f*fade);
+      light(w,b,.025f+seed*.022f,first.ascentTint(0xff8124),fade*(.12f+.36f*seed));
       float phase=(float)Math.floor((t-age)*180)*2.39996f;
-      light(a+v*cos(phase),b+v*sin(phase),.011f+.023f*seed,seed>.6f?0xffde8c:0xff671b,fade*seed*1.38f);
+      light(a+v*cos(phase),b+v*sin(phase),.011f+.023f*seed,first.ascentTint(seed>.6f?0xffde8c:0xff671b),fade*seed*1.38f);
       if(s.smokeMode>0&&i%15==0&&s.smokePoints.remaining()>=8){
         s.smokePoints.put(w*unit).put(b*unit*aspect).put(unit*(.16f+age*.5f))
           .put(.55f).put(.43f).put(.34f).put(.11f*fade).put(seed);
       }
     }
-    glow(x,y,(1+.11f*sin(t*83))*(1-.62f*pull));
+    float strength=(1+.11f*sin(t*83))*(1-.62f*pull);
+    if(s.ascentColorMode==Show.ASCENT_ORIGINAL)glow(x,y,strength);
+    else{
+      light(x,y,.93f,first.ascentColor,.14f*strength);
+      light(x,y,.34f,first.ascentColor,.58f*strength);
+      light(x,y,.139f,first.ascentColor,1.45f*strength);
+      light(x,y,.055f,0xfff8df,2*strength);
+    }
   }
   float[] follow(float[] pose,float blend){
     double yaw=ViewControl.heading(pose),a=Math.atan2(first.x,first.y);

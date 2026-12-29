@@ -62,7 +62,7 @@ final class GiantShow {
     return o;
   }
   final Show s;
-  final int kind,quality,count,layerCount,clusters,slot,batch,pointBudget;
+  final int kind,quality,count,layerCount,clusters,slot,batch,pointBudget,ascentColor;
   final float start,burst,life,radius,distance,x,y,z,ground;
   final float[] coords,layer,seed,offset;
   final float[] basis;
@@ -162,6 +162,18 @@ final class GiantShow {
       }
     }
     s.totalShells++;
+    int follow=0xffab58;
+    if(s.ascentColorMode==Show.ASCENT_FOLLOW&&count>0){
+      // The first outer-layer spark is a real color from this virtual bloom.
+      // Preserve all independent colors of the multicolored giant itself.
+      boolean explicit=Observation.value(s.opt,COLOR,0,colors.length)!=0;
+      follow=color(0,0);
+      CinematicGiant.Frame film=CinematicGiant.forExisting(this,s.cinema.enabled,burst);
+      if(film.active){follow=s.cinema.color(follow,0,explicit);
+        if(s.cinema.palette==CinematicPalette.ORIGINAL)follow=film.sparkColor(follow,explicit,0);}
+    }
+    ascentColor=s.ascentColorMode==Show.ASCENT_ORIGINAL?0:s.ascentColor(s.ascentColorMode,
+        s.totalShells^((long)Float.floatToIntBits(start)<<32)^0x1d60ccefL,follow);
   }
   int color(int i,float age){
     int custom=Observation.value(s.opt,COLOR,0,colors.length);
@@ -231,14 +243,15 @@ final class GiantShow {
         float t=now-i*step;if(t<start)break;
         float p=rise(t),prev=rise(Math.max(start,t-step));if(p-ground<6&&!s.supported(x,y,ground))break;
         float width=Math.min(5,1.5f+distance/800)*1.65f,energy=fade*1.12f*(1-i/(float)n)*1.1f;
-        int tint=kind==19?0xe3f4ff:0xffab58;
+        boolean preserve=filmColor||s.ascentColorMode!=Show.ASCENT_ORIGINAL;
+        int tint=s.ascentColorMode==Show.ASCENT_ORIGINAL?(kind==19?0xe3f4ff:0xffab58):ascentColor;
         if(film.active){
-          energy*=film.ascentGain;tint=s.cinema.color(tint,0,filmColor);
-          if(!paletteChosen)tint=film.coreColor(tint,filmColor);
+          energy*=film.ascentGain;tint=s.cinema.color(tint,0,preserve);
+          if(!paletteChosen)tint=film.coreColor(tint,preserve);
           if(i>0){
             CinematicTrail.sample(true,CinematicTrail.Style.ASCENT,i/(float)n,t,
-                CinematicStyle.id(start,0,i),width,energy,tint,s.cinema.cool(tint,filmColor),
-                filmColor,s.wind/5f,0,.22f,s.cinema.trail);
+                CinematicStyle.id(start,0,i),width,energy,tint,s.cinema.cool(tint,preserve),
+                preserve,s.wind/5f,0,.22f,s.cinema.trail);
             width=s.cinema.trail.width;energy=s.cinema.trail.intensity;tint=s.cinema.trail.rgb;
           }
         }

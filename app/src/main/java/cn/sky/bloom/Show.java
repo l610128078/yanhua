@@ -43,9 +43,11 @@ class Show {
       RANGE = {200, 300, 450};
 
   static final float[] WIDTH = {.9f, 1, 1.35f, 1.60f, 1.85f};
-  static final int TRAIL_WIDTH_KEY=48,TRAIL_DENSITY_KEY=49,ASCENT_LENGTH_KEY=50,ASCENT_WIDTH_KEY=51,ASCENT_DENSITY_KEY=52,ASCENT_RATIO_KEY=53;
+  static final int TRAIL_WIDTH_KEY=48,TRAIL_DENSITY_KEY=49,ASCENT_LENGTH_KEY=50,ASCENT_WIDTH_KEY=51,ASCENT_DENSITY_KEY=52,ASCENT_RATIO_KEY=53,ASCENT_COLOR_KEY=70;
+  static final int ASCENT_ORIGINAL=0,ASCENT_RANDOM=1,ASCENT_FOLLOW=2;
   private static final float[] TRAIL_DENSITIES={.55f,.78f,1f,1.4f,1.85f};
-  final int trailDensity,ascentDensity,ascentRatio;
+  final int trailDensity,ascentDensity,ascentRatio,ascentColorMode;
+  final long ascentSalt;
   GiantShow giant;
   final java.util.ArrayList<GiantShow> giants=new java.util.ArrayList<>();
   private Flowers.Bag giantBag;
@@ -175,6 +177,8 @@ class Show {
     trailDensity=Observation.value(o,TRAIL_DENSITY_KEY,2,5);
     ascentDensity=Observation.value(o,ASCENT_DENSITY_KEY,2,5);
     ascentRatio=Observation.value(o,ASCENT_RATIO_KEY,4,5)*25;
+    ascentColorMode=Observation.value(o,ASCENT_COLOR_KEY,ASCENT_ORIGINAL,3);
+    ascentSalt=ascentColorMode==ASCENT_RANDOM?new Random().nextLong():0;
     ascentTail=lengthFactor(Observation.value(o,ASCENT_LENGTH_KEY,1,5));
     ascentWidth=widthFactor(Observation.value(o,ASCENT_WIDTH_KEY,1,5));
     ascentBrightness=1+Math.max(0,ascentWidth-1)*.45f;
@@ -192,6 +196,37 @@ class Show {
     if(ascentRatio==100)return true;if(ascentRatio==0)return false;
     long mix=id*0x9e3779b97f4a7c15L;mix^=mix>>>33;
     return (mix&0x7fffffffL)%100<ascentRatio;
+  }
+  // A virtual launch has a stable color for its entire ascent. Hash its existing
+  // identity, never consume the scene's random stream or depend on frame time.
+  static int randomAscentColor(long id){
+    long h=id+0x9e3779b97f4a7c15L;
+    h=(h^(h>>>30))*0xbf58476d1ce4e5b9L;
+    h=(h^(h>>>27))*0x94d049bb133111ebL;
+    h^=h>>>31;
+    return colors[(int)((h&Long.MAX_VALUE)%colors.length)];
+  }
+  int ascentColor(int mode,long id,int follow){
+    return mode==ASCENT_RANDOM?randomAscentColor(id^ascentSalt):follow;
+  }
+  // Select a bright representative from actual rendered artwork samples,
+  // without altering the artwork or allocating another array.
+  static int artworkAscentColor(SparkArt art,int count,int fallback){
+    if(art==null||count<=0||art.rgb.length==0)return fallback;
+    int best=fallback,score=-1,samples=Math.min(32,count);
+    for(int j=0;j<samples;j++){
+      int i=(int)(((2L*j+1)*count)/(2L*samples));
+      int c=art.rgb[ArtMix.sourceIndex(art,i,count)]&0xffffff;
+      int r=c>>16&255,g=c>>8&255,b=c&255;
+      int max=Math.max(r,Math.max(g,b)),min=Math.min(r,Math.min(g,b));
+      int value=max*2+max-min;
+      if(value>score){best=c;score=value;}
+    }
+    return best;
+  }
+  int ascentFollowColor(SparkArt design,int count,int col){
+    if(design!=null&&design.color&&opt[3]==0)return artworkAscentColor(design,count,col);
+    return cinema.ordinary(design)?cinema.color(col,0,opt[3]!=0):col;
   }
   float trailLifetime(){return Math.min(tail,.58f+.42f*2);}
   float rand() {
@@ -294,6 +329,7 @@ class Show {
   class Shell {
     final SparkArt design;
     final boolean visibleAscent;
+    final int ascentColor;
     final boolean persistent;
     float x, y, z, time, radius, life;
     int type, col, n;
@@ -394,6 +430,9 @@ class Show {
         double facing=Math.hypot(x,y)<.01?bearing:Math.atan2(x,y);
         basis=upright(facing,Math.atan2(z,Math.hypot(x,y)));
       }
+      ascentColor=ascentColorMode==ASCENT_ORIGINAL?0:ascentColor(ascentColorMode,
+          totalShells^((long)Float.floatToIntBits(start)<<32),
+          ascentColorMode==ASCENT_FOLLOW?ascentFollowColor(design,n,col):col);
       star = new float[n * 5];
       if (split(type)) child = new float[n * 3];
       float[] vector = new float[3];
@@ -468,6 +507,7 @@ class Show {
       if(design!=null)for(int i=n;i<legacyCount;i++)for(int j=0;j<7;j++)rand();
     }
 
+    int ascentTint(int legacy){return ascentColorMode==ASCENT_ORIGINAL?legacy:ascentColor;}
     int sparkColor(int i){
       return design!=null&&design.color&&opt[3]==0?design.rgb[ArtMix.sourceIndex(design,i,n)]:col;
     }
@@ -649,18 +689,19 @@ class Show {
           float v=1-i/(float)samples;
           float strength=fade*transmission*ascentBrightness*(i==0?1.12f:(.70f+.30f*sin(i*7.47f+lean+t*12))*v*v*.93f);
           float width=depthScale*(i==0?1.5f:1.02f)*ascentWidth;
-          int tint=0xffad58;
+          int tint=ascentTint(0xffad58);
+          boolean preserve=opt[3]!=0||ascentColorMode!=ASCENT_ORIGINAL;
           if(cinema.ordinary(design)&&i>0){
             CinematicTrail.sample(true,CinematicTrail.Style.ASCENT,i/(float)samples,q,
-                CinematicStyle.id(time,lean,i),width,strength,tint,cinema.cool(tint,opt[3]!=0),
-                opt[3]!=0,wind/5f,0,.22f,cinema.trail);
+                CinematicStyle.id(time,lean,i),width,strength,tint,cinema.cool(tint,preserve),
+                preserve,wind/5f,0,.22f,cinema.trail);
             width=cinema.trail.width;strength=cinema.trail.intensity;tint=cinema.trail.rgb;
           }else if(cinema.ordinary(design)){
-            tint=cinema.color(tint,0,opt[3]!=0);
+            tint=cinema.color(tint,0,preserve);
           }
           stroke(a,b,c,width,tint,
               strength,0,a-launchX(previous),b-launchY(previous),c-launchZ(previous));
-          if(i==0)dot(a,b,c,5*depthScale,0xff8742,.13f*fade*transmission,1);
+          if(i==0)dot(a,b,c,5*depthScale,ascentTint(0xff8742),.13f*fade*transmission,1);
         }
         return;
       }
