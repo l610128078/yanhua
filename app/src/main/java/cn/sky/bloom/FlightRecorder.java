@@ -102,6 +102,9 @@ final class FlightRecorder {
     this.pendingObserver=observer==null?(row,generation)->{}:observer;
   }
   FlightRecorderState.Snapshot snapshot(){return state.snapshot();}
+  // Called only inside the synchronous real source callback. This reads the existing
+  // proposal (not a new time sample, estimate, conversion or encoder submission).
+  synchronized long proposedRealtimePtsNs(long generation){return state.proposedPtsNs(generation);}
   synchronized boolean rendering(){return active!=null;}
   synchronized String startEvidence(){return startEvidence.toString();}
   private static void evidence(StringBuilder out,String field){

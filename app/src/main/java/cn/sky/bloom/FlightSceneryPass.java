@@ -55,14 +55,27 @@ final class FlightSceneryPass {
   private static ByteBuffer bytes(int n){return ByteBuffer.allocateDirect(n).order(ByteOrder.nativeOrder());}
   private static int u(int p,String key){return glGetUniformLocation(p,key);}
   private static int a(int p,String key){return glGetAttribLocation(p,key);}
+  // All mutable caches in this pass belong to one GL view. No mutable Flight reaches
+  // the second camera: it receives only one owner's captured sources and one real pose.
+  private static final class Eye {
+    float east,north,altitude,fx,fy,time;long timeUs;float[] m;
+    void legacy(Flight f){east=f.east;north=f.north;altitude=f.altitude;fx=f.show.fx;fy=f.show.fy;m=f.show.m;time=f.time;timeUs=f.timeUs();}
+    void projection(FlightProjectionFrame frame,FlightObserverView.Pose p,int w,int h){
+      east=(float)p.east;north=(float)p.north;altitude=(float)p.up;timeUs=frame.scene.elapsedUs;time=timeUs/1000000f;
+      double aspect=w/(double)h;fx=(float)(p.viewScale/Math.max(1,aspect));fy=(float)(fx*aspect);
+      m=Show.upright(p.yaw,p.pitch);double cr=Math.cos(p.roll),sr=Math.sin(p.roll);
+      for(int i=0;i<9;i+=3){float r=m[i],u=m[i+1];m[i]=(float)(r*cr+u*sr);m[i+1]=(float)(u*cr-r*sr);}
+    }
+  }
+  private final Eye eyeView=new Eye();
   private static final class Camera {
     final int eye,right,up,front,view;
     Camera(int p){eye=u(p,"eye");right=u(p,"rightDir");up=u(p,"upDir");front=u(p,"front");view=u(p,"view");}
-    void bind(Flight f){
-      float[] m=f.show.m;
+    void bind(Eye f){
+      float[] m=f.m;
       glUniform3f(eye,f.east,f.north,f.altitude);
       glUniform3f(right,m[0],m[3],m[6]);glUniform3f(up,m[1],m[4],m[7]);
-      glUniform3f(front,-m[2],-m[5],-m[8]);glUniform2f(view,f.show.fx,f.show.fy);
+      glUniform3f(front,-m[2],-m[5],-m[8]);glUniform2f(view,f.fx,f.fy);
     }
   }
   private final FlightWorld.Scene scene;
@@ -156,8 +169,8 @@ final class FlightSceneryPass {
       glBindBuffer(GL_ARRAY_BUFFER,vbo[0]);glBufferData(GL_ARRAY_BUFFER,data.remaining()*4,data,GL_STATIC_DRAW);
       glBindBuffer(GL_ARRAY_BUFFER,0);
     }
-    void draw(Flight f,int p,int c){
-      float[] m=f.show.m;
+    void draw(Eye f,int p,int c){
+      float[] m=f.m;
       boolean dirty=!ordered;
       for(int i=0;i<parts.length;i++){
         Part x=parts[i];x.depth=-(x.x-f.east)*m[2]-(x.y-f.north)*m[5]-(x.z-f.altitude)*m[8];
@@ -181,23 +194,24 @@ final class FlightSceneryPass {
 
   int draw(Flight f,int width,int height,FlightQuality.Budget budget,boolean reflectionEnabled){
     if(closed||f==null||f.scene!=scene||budget==null||width<=0||height<=0)throw new IllegalStateException("invalid scenery draw");
-    int q=budget.preset;lastTimeUs=f.timeUs();
+    eyeView.legacy(f);f.effectSources(sources);
+    return drawEye(eyeView,width,height,budget,reflectionEnabled,sources);
+  }
+  int draw(FlightProjectionFrame packet,FlightObserverView.Pose pose,int width,int height,FlightQuality.Budget budget,boolean reflect){
+    if(closed||packet.scene.scene!=scene||width<=0||height<=0)throw new IllegalStateException("invalid projected scenery");
+    eyeView.projection(packet,pose,width,height);return drawEye(eyeView,width,height,budget,reflect,packet.lights);
+  }
+  private int drawEye(Eye f,int width,int height,FlightQuality.Budget budget,boolean reflectionEnabled,List<FlightEffects.Source> effects){
+    int q=budget.preset;lastTimeUs=f.timeUs;
     FlightEffects.Limits std=FlightEffects.Limits.forQuality(q);
     FlightEffects.Limits limits=std.capped(budget.trailSamples(std.glints),budget.trailSamples(std.embers),budget.smokePuffs(std.puffs));
-    sources.clear();
-    for(FlightWorld.Cue c:f.snapshot().activeCues){
-      Show.Shell shell=f.shell(c.id);
-      if(shell==null||c.endUs<=c.burstUs||c.burstUs>lastTimeUs||c.endUs<=lastTimeUs)continue;
-      sources.add(new FlightEffects.Source(c.id,c.seed,new FlightEffects.Point(c.center.east,c.center.north,c.center.up),
-          c.burstUs,c.endUs,Math.min(5000,Math.max(1,shell.radius)),shell.col&0xffffff,Math.min(1,Math.max(.1,shell.scale))));
-    }
-    FlightEffects.Frame fx=FlightEffects.sample(lastTimeUs,new FlightEffects.Point(f.east,f.north,f.altitude),sources,limits);
+    FlightEffects.Frame fx=FlightEffects.sample(lastTimeUs,new FlightEffects.Point(f.east,f.north,f.altitude),effects,limits);
     lastExposureGain=(float)fx.exposureGain;
     FlightReflection.Mode mode=!reflectionEnabled?FlightReflection.Mode.OFF:FlightReflection.Mode.GRID;
     // Outside the reference grid projection domain, keep the real camera basis and use a direct
     // world-ray approximation. Never clamp the projection or dimensions of the main composition.
-    double ratio=f.show.fy/(double)f.show.fx;
-    if(reflectionEnabled&&(ratio<.25||ratio>4||f.show.fx<.05||f.show.fx>8||f.show.fy<.05||f.show.fy>8))
+    double ratio=f.fy/(double)f.fx;
+    if(reflectionEnabled&&(ratio<.25||ratio>4||f.fx<.05||f.fx>8||f.fy<.05||f.fy>8))
       mode=FlightReflection.Mode.APPROX;
     FlightReflection.Settings rs=FlightReflection.Settings.forQuality(q,mode);
     if(rs.mode==FlightReflection.Mode.GRID){
@@ -223,19 +237,19 @@ final class FlightSceneryPass {
     }
   }
 
-  private void drawSky(Flight f,FlightReflection.Frame rf,FlightQuality.Budget budget){
-    float[] m=f.show.m;int q=budget.preset;
+  private void drawSky(Eye f,FlightReflection.Frame rf,FlightQuality.Budget budget){
+    float[] m=f.m;int q=budget.preset;
     glUseProgram(sky);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,tex[0]);glUniform1i(gridSampler,0);
-    glUniform3f(skyEye,f.east,f.north,f.altitude);glUniform3f(sr,m[0]/f.show.fx,m[3]/f.show.fx,m[6]/f.show.fx);
-    glUniform3f(su,m[1]/f.show.fy,m[4]/f.show.fy,m[7]/f.show.fy);glUniform3f(sf,-m[2],-m[5],-m[8]);
+    glUniform3f(skyEye,f.east,f.north,f.altitude);glUniform3f(sr,m[0]/f.fx,m[3]/f.fx,m[6]/f.fx);
+    glUniform3f(su,m[1]/f.fy,m[4]/f.fy,m[7]/f.fy);glUniform3f(sf,-m[2],-m[5],-m[8]);
     glUniform1f(st,f.time);glUniform1f(phase,(float)((rf.timeUs%24_000_000L)*(2*Math.PI/24_000_000.0)));
     int mode=0;lastReflectionLights=rf.lights.size();lastReflectionPixels=0;
     if(!rf.lights.isEmpty()&&rf.settings.mode==FlightReflection.Mode.GRID){
       boolean invalid=lastGridTime<0||rf.timeUs<lastGridTime||rf.timeUs-lastGridTime>200000||lastGridQ!=q||
-          lastGridLimit!=rf.settings.maxPixels||gridFx!=f.show.fx||gridFy!=f.show.fy||
+          lastGridLimit!=rf.settings.maxPixels||gridFx!=f.fx||gridFy!=f.fy||
           Math.abs(f.east-gridEast)+Math.abs(f.north-gridNorth)+Math.abs(f.altitude-gridAlt)>6;
       if(invalid||budget.refreshReflection(frame)){
-        FlightReflection.Grid g=rf.renderGrid(FlightReflection.View.fromShowBasis(m,f.show.fx,f.show.fy));
+        FlightReflection.Grid g=rf.renderGrid(FlightReflection.View.fromShowBasis(m,f.fx,f.fy));
         float[] rgb=g.rgbCopy();texels.clear();
         for(int i=0;i<rgb.length;i+=3){
           texels.put((byte)Math.round(255*rgb[i])).put((byte)Math.round(255*rgb[i+1])).put((byte)Math.round(255*rgb[i+2])).put((byte)255);
@@ -243,7 +257,7 @@ final class FlightSceneryPass {
         texels.flip();if(texW!=g.width||texH!=g.height){
           glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,g.width,g.height,0,GL_RGBA,GL_UNSIGNED_BYTE,texels);texW=g.width;texH=g.height;
         }else glTexSubImage2D(GL_TEXTURE_2D,0,0,0,g.width,g.height,GL_RGBA,GL_UNSIGNED_BYTE,texels);
-        System.arraycopy(m,0,gridBasis,0,9);gridFx=f.show.fx;gridFy=f.show.fy;
+        System.arraycopy(m,0,gridBasis,0,9);gridFx=f.fx;gridFy=f.fy;
         gridEast=f.east;gridNorth=f.north;gridAlt=f.altitude;
         lastGridTime=rf.timeUs;lastGridQ=q;lastGridLimit=rf.settings.maxPixels;gridW=g.width;gridH=g.height;reflectionUpdates++;
       }
@@ -271,11 +285,11 @@ final class FlightSceneryPass {
       marks.put((float)v.color.r).put((float)v.color.g).put((float)v.color.b).put((float)v.strength);n++;
     }return n;
   }
-  private void drawMarks(Flight f,FlightEffects.Frame fx,FlightQuality.Budget b,int height){
+  private void drawMarks(Eye f,FlightEffects.Frame fx,FlightQuality.Budget b,int height){
     marks.clear();lastPuffs=pack(fx.puffs,b);lastEmbers=pack(fx.embers,b);lastGlints=pack(fx.glints,b);marks.flip();
     int additive=lastEmbers+lastGlints;if(additive+lastPuffs==0)return;
     glBindBuffer(GL_ARRAY_BUFFER,0);glUseProgram(mark);markCam.bind(f);
-    glUniform1f(pixels,Math.max(1,height*f.show.fy*.5f));glUniform1f(maxSize,maxPoint);glEnable(GL_BLEND);
+    glUniform1f(pixels,Math.max(1,height*f.fy*.5f));glUniform1f(maxSize,maxPoint);glEnable(GL_BLEND);
     try{
       marks.position(0);glEnableVertexAttribArray(posSize);glVertexAttribPointer(posSize,4,GL_FLOAT,false,32,marks);
       marks.position(4);glEnableVertexAttribArray(rgba);glVertexAttribPointer(rgba,4,GL_FLOAT,false,32,marks);

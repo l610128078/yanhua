@@ -5,7 +5,7 @@ src=app/src/main/java/cn/sky/bloom
 mkdir -p out/check
 compiler=(javac)
 if [[ -n "${ECJ_JAR:-}" ]]; then compiler=(java -jar "$ECJ_JAR" -17 -proc:none); fi
-"${compiler[@]}" -encoding UTF-8 -d out/check "$src"/{FlightControls,FlightEffects,FlightReflection,FlightQuality,FlightArtBridge,FlightArtRuntime,FlightSharedScene,FlightDualView,FlightObserverView,FlightPictureInPicture,FlightDualViewBudget,FlightDualRecordingUi,FlightLandmarkMesh,FlightHudLayout,FlightRecordingUi,Flight,FlightWorld,FlightTimeline,FlightRecorderState,NewYear,GiantShow,Framing,LaunchNotice,ReleaseHistory,Subject,SparkArt,ArtCollection,ArtMix,ArtHold,MainArt,FieldAudio,GroundPlane,Foreground,Opening,Show,Flowers,Release,Mix,Presets,MicMix,Realism,FlowerInfo,Density,FlowerAudio,SettingHelp,UpdateNetwork,CityLayer,IntensityPreset,ViewControl,ScreenLayout,Quality,AudioTiming,Observation,GroundEffects,NearLayer,GroundShow,HorizonMask,SettingSections}.java tests/*.java
+"${compiler[@]}" -encoding UTF-8 -d out/check "$src"/{FlightControls,FlightEffects,FlightReflection,FlightQuality,FlightArtBridge,FlightArtRuntime,FlightSharedScene,FlightCityTimeline,FlightProjectionFrame,FlightOrdinaryProgram,FlightDualView,FlightObserverView,FlightPictureInPicture,FlightDualViewBudget,FlightDualRecordingUi,FlightLandmarkMesh,FlightHudLayout,FlightRecordingUi,Flight,FlightWorld,FlightTimeline,FlightRecorderState,NewYear,GiantShow,Framing,LaunchNotice,ReleaseHistory,Subject,SparkArt,ArtCollection,ArtMix,ArtHold,MainArt,FieldAudio,GroundPlane,Foreground,Opening,Show,Flowers,Release,Mix,Presets,MicMix,Realism,FlowerInfo,Density,FlowerAudio,SettingHelp,UpdateNetwork,CityLayer,IntensityPreset,ViewControl,ScreenLayout,Quality,AudioTiming,Observation,GroundEffects,NearLayer,GroundShow,HorizonMask,SettingSections}.java tests/*.java
 java -cp out/check cn.sky.bloom.FlightCheck
 java -cp out/check cn.sky.bloom.FlightRuntimeCheck
 java -cp out/check cn.sky.bloom.FlightWorldCheck
@@ -80,3 +80,6 @@ java -cp out/check cn.sky.bloom.FlightObserverViewCheck
 java -cp out/check cn.sky.bloom.FlightPictureInPictureCheck
 java -cp out/check cn.sky.bloom.FlightDualViewBudgetCheck
 java -cp out/check cn.sky.bloom.FlightDualRecordingUiCheck
+java -cp out/check cn.sky.bloom.FlightCityTimelineCheck
+java -cp out/check cn.sky.bloom.FlightProjectionFrameCheck
+java -cp out/check cn.sky.bloom.FlightOrdinaryProgramCheck
