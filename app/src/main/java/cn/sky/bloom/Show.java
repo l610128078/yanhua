@@ -23,7 +23,7 @@ class Show {
   }
   final int smokeMode;
   final Presets.Profile profile;
-  final Random random = new Random();
+  Random random = new Random();
   final Shell[] flashes=new Shell[12];
   int flashCount;
   final ArrayList<Shell> shells = new ArrayList<>();
@@ -260,6 +260,21 @@ class Show {
   }
 
   SparkArt[] designs;
+  /** Render thread only. The two FPV main slots may be reconstructed after a seek.
+   * Their construction must not consume the running show's random stream or last sound. */
+  Shell flightMainShell(long seed,float start,float level,double bearing,float range,float scale,SparkArt art,boolean historical){
+    if(!flight||art==null)throw new IllegalArgumentException("FPV main artwork required");
+    Random prior=random;int previousSound=soundIndex;long previousCount=totalShells;
+    boolean completed=false;
+    try{
+      random=new Random(seed);soundIndex=0;
+      Shell shell=new Shell(start,0,level,bearing,range,scale,41,art,true);
+      completed=true;return shell;
+    }finally{
+      random=prior;soundIndex=previousSound;
+      if(historical||!completed)totalShells=previousCount;
+    }
+  }
   MainArt mainArt;
   int mainArtPoints;
   void setMainArt(SparkArt text,SparkArt picture){

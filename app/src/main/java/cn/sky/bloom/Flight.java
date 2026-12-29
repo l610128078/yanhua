@@ -10,6 +10,11 @@ final class Flight {
   final Show show;
   final FlightWorld.Scene scene;
   final FlightTimeline timeline;
+  final FlightArtRuntime artwork;
+  final FlightQuality.Budget defaultBudget;
+  private final Show.Shell[] mainSlots=new Show.Shell[2];
+  private static final FlightArtRuntime.MainRole[] MAIN_ROLES={FlightArtRuntime.MainRole.TEXT,FlightArtRuntime.MainRole.IMAGE};
+  private float glanceYaw,glancePitch,comfort=1;
   private FlightWorld.World world;
   private FlightWorld.Snapshot snapshot;
   private final LinkedHashMap<String,Show.Shell> active=new LinkedHashMap<>();
@@ -22,18 +27,23 @@ final class Flight {
   int mode=BAY;
   float east,north,pitch,time,phase,yaw,altitude=28,forward,side,turn,climb,bank,viewScale=1.35f;
   Flight(int[] options){this(options,DEFAULT_SEED);}
-  Flight(int[] options,long seed){
-    show=new Show(options,Show.upright(0,0),null);show.flight=true;
+  Flight(int[] options,long seed){this(options,seed,null);}
+  Flight(int[] options,long seed,FlightArtBridge.Selection selection){
+    show=selection==null?new Show(options,Show.upright(0,0),null):FlightArtRuntime.newShow(options);show.flight=true;
+    defaultBudget=new FlightQuality(Quality.level(options),30).budget();
+    artwork=selection==null?null:new FlightArtRuntime(selection,seed);
     scene=new FlightWorld.Scene(seed);
     timeline=new FlightTimeline(seed,id->{FlightWorld.Region r=scene.requireRegion(id);
       return new FlightTimeline.Region(r.id,r.center.east,r.center.north,r.center.up,r.halfEast,r.halfNorth,r.halfUp);});
+    if(artwork!=null)artwork.bind(this);
     restart();
   }
   /** Only explicit replay resets the clock; route selection and takeover never do. */
   void restart(){
     clockUs=0;stepRemainder=0;time=phase=0;mode=BAY;transition=null;resume=null;transitionStart=0;
     forward=side=turn=climb=0;world=new FlightWorld.World(scene);active.clear();show.shells.clear();
-    show.totalShells=0;show.soundIndex=0;show.points.clear();show.smokePoints.clear();
+    mainSlots[0]=mainSlots[1]=null;show.totalShells=0;show.soundIndex=0;show.points.clear();show.smokePoints.clear();
+    setViewOffset(0,0,1);if(artwork!=null)artwork.reset(this);
     apply(timeline.poseAt(0));syncCues();
   }
   long timeUs(){return clockUs;}
@@ -101,25 +111,44 @@ final class Flight {
   }
   private void apply(FlightTimeline.Pose p){east=(float)p.east;north=(float)p.north;altitude=(float)p.up;yaw=(float)p.yaw;pitch=(float)p.pitch;bank=(float)p.roll;viewScale=(float)p.viewScale;}
   private void syncCues(){
-    incoming.clear();for(FlightTimeline.Cue t:timeline.activeCues(clockUs))incoming.add(scene.cue(t.id,t.regionId,t.seed,t.startUs,t.burstUs,t.endUs,t.styleHint,new FlightWorld.Vec3(t.center.east,t.center.north,t.center.up)));
+    incoming.clear();if(artwork!=null)artwork.collect(this,clockUs,incoming);
+    else for(FlightTimeline.Cue t:timeline.activeCues(clockUs))incoming.add(scene.cue(t.id,t.regionId,t.seed,t.startUs,t.burstUs,t.endUs,t.styleHint,new FlightWorld.Vec3(t.center.east,t.center.north,t.center.up)));
     snapshot=world.advanceTo(clockUs,incoming);retired.clear();
     for(Map.Entry<String,Show.Shell> e:active.entrySet()){boolean live=false;for(FlightWorld.Cue c:snapshot.activeCues)if(c.id.equals(e.getKey())){live=true;break;}if(!live)retired.add(e.getKey());}
     for(String id:retired)active.remove(id);show.shells.clear();
-    for(FlightWorld.Cue cue:snapshot.activeCues){Show.Shell h=active.get(cue.id);if(h==null){h=create(cue);active.put(cue.id,h);}anchor(h,cue);show.shells.add(h);}
+    for(FlightWorld.Cue cue:snapshot.activeCues){
+      Show.Shell h=active.get(cue.id);
+      if(h==null){
+        FlightArtRuntime.MainRole role=artwork==null?FlightArtRuntime.MainRole.NONE:artwork.mainRole(cue);
+        h=create(cue,role!=FlightArtRuntime.MainRole.NONE,false);
+        if(role!=FlightArtRuntime.MainRole.NONE)mainSlots[role==FlightArtRuntime.MainRole.TEXT?0:1]=h;
+        active.put(cue.id,h);
+      }
+      anchor(h,cue);show.shells.add(h);
+    }
+    if(artwork!=null)for(int i=0;i<2;i++){
+      FlightWorld.Cue c=artwork.mainCue(MAIN_ROLES[i]);
+      if(c==null||clockUs<c.endUs)continue;
+      Show.Shell h=mainSlots[i];
+      if(h==null){h=create(c,true,true);mainSlots[i]=h;}
+      h.up=h.mainAudio=h.secondaryAudio=true;h.mainAudioAnchor=h.time;
+      anchor(h,c);
+    }
   }
   private static int flower(FlightWorld.Cue c){
     int[] choices;switch(c.styleHint){case FlightTimeline.ARC:choices=new int[]{2,14,17};break;case FlightTimeline.BLOSSOM:choices=new int[]{1,4,6,7};break;case FlightTimeline.LAYER:choices=new int[]{8,10,18,21};break;default:choices=new int[]{7,12,22,24};}
     return choices[(int)Math.floorMod(c.seed,choices.length)];
   }
-  private Show.Shell create(FlightWorld.Cue c){
-    show.random.setSeed(c.seed);show.soundIndex=0;
+  private Show.Shell create(FlightWorld.Cue c,boolean persistent,boolean historical){
+    if(!persistent){show.random.setSeed(c.seed);show.soundIndex=0;}
     double bearing=Math.atan2(c.center.east,c.center.north);float range=(float)Math.max(50,Math.hypot(c.center.east,c.center.north));
     float scale=c.styleHint==FlightTimeline.HERO?.88f:c.styleHint==FlightTimeline.LAYER?.67f:.49f;
     float level=(float)c.center.up-show.height+1.5f;
-    Show.Shell h=show.new Shell((float)(c.startUs/1e6),0,level,bearing,range,scale,flower(c));
+    SparkArt work=artwork==null?null:artwork.design(c);
+    Show.Shell h=persistent?show.flightMainShell(c.seed,(float)(c.startUs/1e6),level,bearing,range,scale,work,historical):show.new Shell((float)(c.startUs/1e6),0,level,bearing,range,scale,work==null?flower(c):41,work);
     h.worldCue=true;h.time=(float)(c.burstUs/1e6);h.delay=(c.burstUs-c.startUs)/1e6f;
     float desired=(c.endUs-c.burstUs)/1e6f*.83f;
-    if(h.life>0){float factor=desired/h.life;for(int j=3;j<h.star.length;j+=5)h.star[j]*=factor;h.life=desired;}
+    if(work==null&&h.life>0){float factor=desired/h.life;for(int j=3;j<h.star.length;j+=5)h.star[j]*=factor;h.life=desired;}
     if(clockUs-c.startUs>150_000)h.up=true;
     if(clockUs-c.burstUs>150_000){h.mainAudio=true;h.mainAudioAnchor=h.time;}
     if(clockUs-c.burstUs>Math.round(Flowers.splitTime(h.type)*1e6)+150_000)h.secondaryAudio=true;
@@ -133,12 +162,28 @@ final class Flight {
   void beginAudioAtCurrentTime(){
     for(FlightWorld.Cue c:snapshot.activeCues){Show.Shell h=active.get(c.id);if(clockUs>c.startUs)h.up=true;if(clockUs>c.burstUs){h.mainAudio=true;h.mainAudioAnchor=h.time;}if(clockUs>c.burstUs+Math.round(Flowers.splitTime(h.type)*1e6))h.secondaryAudio=true;}
   }
-  int render(float aspect){
+  void setViewOffset(float lookX,float lookY,float comfortScale){
+    // These offsets exist only in the displayed basis. The world, route and audio do not advance here.
+    glanceYaw=clamp(lookX,1)*.85f;glancePitch=clamp(lookY,1)*.50f;comfort=Math.max(.1f,Math.min(1,comfortScale));
+  }
+  int render(float aspect){return render(aspect,defaultBudget);}
+  int render(float aspect,FlightQuality.Budget budget){
     if(!Float.isFinite(aspect)||aspect<=0)throw new IllegalArgumentException("display aspect");
-    float[] pose=Show.upright(yaw,pitch);float c=(float)Math.cos(bank),s=(float)Math.sin(bank);
+    float[] pose=Show.upright(yaw+glanceYaw,clamp(pitch+glancePitch,1.52f));float c=(float)Math.cos(bank*comfort),s=(float)Math.sin(bank*comfort);
     for(int i=0;i<9;i+=3){float r=pose[i],u=pose[i+1];pose[i]=r*c+u*s;pose[i+1]=u*c-r*s;}
     show.m=pose;show.flightAltitude=altitude;show.fx=viewScale/Math.max(1,aspect);show.fy=show.fx*aspect;
-    show.points.clear();show.smokePoints.clear();show.maxTrail=show.quality==Quality.LOW?5:12;
-    for(Show.Shell h:show.shells)h.draw(time);return show.finishFrame();
+    show.points.clear();show.smokePoints.clear();show.maxTrail=Math.max(1,budget.trailSamples(show.quality==Quality.LOW?5:12));
+    // Reserve an equal bounded share for each present primary before lower-priority decor.
+    int bound=show.points.limit(),count=(mainSlots[0]==null?0:1)+(mainSlots[1]==null?0:1);
+    if(count!=0){
+      int per=Math.min(MainArt.MAX_POINTS,Quality.trailBudget(budget.preset))/count;
+      try{for(Show.Shell h:mainSlots)if(h!=null){
+        show.points.limit(Math.min(bound,show.points.position()+per*8));
+        h.draw(time);
+      }}finally{show.points.limit(bound);}
+    }
+    for(Show.Shell h:show.shells)if(!h.persistent)h.draw(time);
+    if(artwork!=null)artwork.draw(this,budget);
+    return show.finishFrame();
   }
 }
