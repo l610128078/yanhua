@@ -36,7 +36,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
   private volatile Probe probe;
   private int checks;
   private Context app;
-  private boolean recorderSyntheticOnly,sceneRecordingOnly,vfrActivityOnly,p1ModulesOnly;
+  private boolean recorderSyntheticOnly,sceneRecordingOnly,vfrActivityOnly,p1ModulesOnly,p1RuntimeOnly;
 
   static final class Probe implements Updates.Reader {
     final AtomicInteger calls=new AtomicInteger(), manifests=new AtomicInteger(), assets=new AtomicInteger();
@@ -78,6 +78,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     recorderSyntheticOnly=args!=null&&"recorder".equals(args.getString("sky_gate"));
     sceneRecordingOnly=args!=null&&"scene".equals(args.getString("sky_gate"));
     vfrActivityOnly=args!=null&&"vfr_activity".equals(args.getString("sky_gate"));
+    p1RuntimeOnly=args!=null&&"p1_runtime".equals(args.getString("sky_gate"));
     p1ModulesOnly=args!=null&&"p1_modules".equals(args.getString("sky_gate"));
     start();
   }
@@ -598,6 +599,12 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
   }
 
   @Override public void onStart(){
+    if(p1RuntimeOnly){
+      Bundle r=new Bundle();
+      try{r.putString("stream",FlightSceneryPassInstrumentation.run(this)+FlightP1ActivityQa.run(this)+"\nSKYBLOOM_P1_RUNTIME_PASS\n");finish(Activity.RESULT_OK,r);}
+      catch(Throwable e){r.putString("stream","\nSKYBLOOM_P1_RUNTIME_FAIL "+android.util.Log.getStackTraceString(e)+"\n");finish(Activity.RESULT_CANCELED,r);}
+      return;
+    }
     if(p1ModulesOnly){
       Bundle report=new Bundle();
       try {
