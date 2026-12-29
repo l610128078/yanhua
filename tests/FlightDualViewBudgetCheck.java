@@ -28,6 +28,7 @@ public final class FlightDualViewBudgetCheck {
     FlightDualViewBudget p = new FlightDualViewBudget();
     check(p.poll(q, true, false, 1920, 1080, 0) == DRAW, "first");
     check(p.width() == 720 && p.height() == 405 && p.status() == ACTIVE, "landscape");
+    p.invalidate(); // actual display rotation, not a layout resize
     check(p.poll(q, true, false, 1080, 1920, 1) == DRAW, "rotate");
     check(p.width() == 405 && p.height() == 720, "portrait");
     for (int i = 2; i < 1000; i++)
@@ -45,7 +46,7 @@ public final class FlightDualViewBudgetCheck {
     check(p.poll(q, true, true, 100, 80, 1) == SKIP && p.status() == LOW_DISABLED, "opt out");
     check(p.poll(q, true, false, 100, 80, 2) == DRAW && p.status() == REDUCED, "low");
     check(p.width() == 75 && p.height() == 60, "small box");
-    p.poll(q, true, false, Integer.MAX_VALUE, 1, 3);
+    p.poll(q, true, false, Integer.MAX_VALUE, 1, 100_000_002);
     check(p.width() == 240 && p.height() == 1, "edge overflow");
     try {
       p.poll(q, true, false, -1, 1, 4);
@@ -55,24 +56,51 @@ public final class FlightDualViewBudgetCheck {
     }
   }
 
+  private static void resize(int preset, int expected) {
+    FlightQuality q = new FlightQuality(preset, 60);
+    FlightDualViewBudget p = new FlightDualViewBudget();
+    int draws = 0, w = 0, h = 0;
+    for (int i = 0; i < 60; i++) {
+      int edge = 200 + i * 2;
+      long now = i * 1_000_000_000L / 60;
+      FlightDualViewBudget.Action action = p.poll(q, true, false, edge, edge / 2, now);
+      if (action == DRAW) {
+        draws++;
+        w = q.budget().internalEdge(edge);
+        h = (w + 1) / 2;
+      } else {
+        check(action == REUSE, "visible resize skipped");
+      }
+      check(p.width() == w && p.height() == h, "size must describe cached texture");
+    }
+    check(draws == expected && draws == p.fps(), "60 Hz resize draws=" + draws);
+    check(p.poll(q, true, false, 80, 160, 1_000_000_000L) == DRAW
+        && p.height() == q.budget().internalEdge(160), "latest box wins");
+    check(p.poll(q, true, false, 160, 80, 1_000_000_001L) == REUSE,
+        "aspect change alone is not a rotation event");
+    p.invalidate();
+    check(p.poll(q, true, false, 160, 80, 1_000_000_002L) == DRAW
+        && p.width() == q.budget().internalEdge(160), "explicit invalidation");
+  }
+
   private static void windows() {
     FlightQuality q = new FlightQuality(FlightQuality.HIGH, 50);
     FlightDualViewBudget p = new FlightDualViewBudget();
     int width = 0, fps = 0;
-    for (int i = 0; i <= 2500; i++) {
+    for (int i = 0; i <= 2505; i++) {
       long t = i * 20_000_000L;
       q.observe(t, 20_000_000, i <= 500 ? 20_000_000 : 1_000_000, -1, -1, -1, 0);
-      int stage = i <= 500 ? i / 100 : 5 - (i - 500) / 400;
+      int stage = i <= 500 ? i / 100 : Math.max(0, 5 - (i - 500) / 400);
       check(q.budget().stage == stage, "P1 hysteresis " + i);
       p.poll(q, true, false, 1280, 720, t);
-      if (i > 0 && i <= 500) check(p.width() <= width && p.fps() <= fps, "pressure");
-      if (i > 500) check(p.width() >= width && p.fps() >= fps, "recovery");
+      if (i > 0 && i <= 505) check(p.width() <= width && p.fps() <= fps, "pressure");
+      if (i > 505) check(p.width() >= width && p.fps() >= fps, "recovery");
       width = p.width();
       fps = p.fps();
-      if (i == 500) check(width == 345 && fps == 12 && p.status() == REDUCED, "max pressure");
+      if (i == 505) check(width == 345 && fps == 12 && p.status() == REDUCED, "max pressure");
     }
     check(width == 720 && fps == 30 && p.status() == ACTIVE, "full recovery");
-    check(q.metrics().sampleCount == 2501, "duplicate feedback");
+    check(q.metrics().sampleCount == 2506, "duplicate feedback");
   }
 
   public static void main(String[] args) {
@@ -81,6 +109,9 @@ public final class FlightDualViewBudgetCheck {
       cadence(FlightQuality.STANDARD, hz, 15);
       cadence(FlightQuality.HIGH, hz, Math.min(30, hz));
     }
+    resize(FlightQuality.LOW, 10);
+    resize(FlightQuality.STANDARD, 15);
+    resize(FlightQuality.HIGH, 30);
     lifecycle();
     windows();
     System.out.println("FlightDualViewBudgetCheck OK");

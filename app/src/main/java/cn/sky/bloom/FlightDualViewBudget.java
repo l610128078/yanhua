@@ -5,7 +5,10 @@ package cn.sky.bloom;
  * preview frame with monotonic elapsed ns, never encoder PTS or scene time.
  * DRAW samples the existing world snapshot. REUSE composites the last texture.
  * SKIP does neither and the caller can release the secondary target.
- * Invalidate on view exchange, seek, GL loss or an unsuccessful DRAW.
+ * Pass current box dimensions every poll. Only DRAW commits the latest
+ * texture dimensions. On REUSE scale the cached texture into the box without
+ * reallocating. Call invalidate() for display rotation, view exchange, seek,
+ * GL loss or a failed DRAW, never for ordinary resizing.
  */
 final class FlightDualViewBudget {
   enum Action { SKIP, DRAW, REUSE }
@@ -41,19 +44,10 @@ final class FlightDualViewBudget {
     if (hideOnLow && b.preset == FlightQuality.LOW) return skip(Status.LOW_DISABLED);
     if (boxWidth == 0 || boxHeight == 0) return skip(Status.NO_SPACE);
 
-    // Scale the long edge once. The caller keeps the original box projection.
-    int edge = Math.max(boxWidth, boxHeight);
-    int limit = b.internalEdge(Math.min(edge, EDGE[b.preset]));
-    int size = Math.max(1, limit * (100 - 8 * b.stage) / 100);
-    int w = Math.max(1, (int)(((long)boxWidth * size + edge / 2) / edge));
-    int h = Math.max(1, (int)(((long)boxHeight * size + edge / 2) / edge));
     int rate = Math.min(primary.targetFps(), RATE[b.preset]);
     int nextFps = Math.max(5, rate * (100 - 12 * b.stage) / 100);
     status = b.stage > 0 || b.preset == FlightQuality.LOW ? Status.REDUCED : Status.ACTIVE;
-    if (w != width || h != height) invalidate();
-    if (fps != nextFps) credit = 0;
-    width = w;
-    height = h;
+    // Preserve fractional progress across rate changes, even during resize.
     fps = nextFps;
 
     // Fractional periods survive vsync rounding. Drop backlog after stalls;
@@ -68,6 +62,14 @@ final class FlightDualViewBudget {
         return Action.REUSE;
       credit = credit >= 2 * SECOND ? 0 : credit - SECOND;
     }
+    // Scale the long edge once. The caller keeps the original box projection.
+    int edge = Math.max(boxWidth, boxHeight);
+    int limit = b.internalEdge(Math.min(edge, EDGE[b.preset]));
+    int size = Math.max(1, limit * (100 - 8 * b.stage) / 100);
+    int w = Math.max(1, (int)(((long)boxWidth * size + edge / 2) / edge));
+    int h = Math.max(1, (int)(((long)boxHeight * size + edge / 2) / edge));
+    width = w;
+    height = h;
     previous = lastDraw = nowNs;
     return Action.DRAW;
   }
