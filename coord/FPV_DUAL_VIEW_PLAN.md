@@ -25,7 +25,7 @@
 
 | 编号 | 依赖 | 独占文件或工作范围 | 验收 |
 |---|---|---|---|
-| FPV-SHARED-SCENE | P1-INTEGRATE | `FlightSharedScene.java` / `tests/FlightSharedSceneCheck.java`；纯虚拟普通编排配置快照适配，复用既有世界时间、花型、密度、距离、360°、自定义与巨型烟花；无第二模拟系统 | 同 seed、时间、配置下两画面消费同一只读场景事件快照；无新增随机消费、重复发射或音效、范围/旧默认不被修改；多作品、巨型及普通混放验证 |
+| FPV-SHARED-SCENE | P1-REGISTER（仅第一位独立开发） | `FlightSharedScene.java` / `tests/FlightSharedSceneCheck.java`；纯虚拟普通编排配置快照适配，复用既有世界时间、花型、密度、距离、360°、自定义与巨型烟花；无第二模拟系统 | 同 seed、时间、配置下两画面消费同一只读场景事件快照；无新增随机消费、重复发射或音效、范围/旧默认不被修改；多作品、巨型及普通混放验证 |
 | FPV-DUAL-VIEW | P0-INTEGRATE（独立逻辑至 READY；注册及 DONE 等 P1-INTEGRATE） | `FlightDualView.java` / `tests/FlightDualViewCheck.java`；独立虚拟 FPV 与观赏相机的视角状态及原子交换契约；用合成快照而非未合入模块强依赖 | 交换往返不重置模拟时间/烟花/选定预设；主视角唯一输入焦点，非活动的视角保持其独立状态；切后台、旋转、横竖及重复快速交换无异常 |
 | FPV-OBSERVER | P1-INTEGRATE | `FlightObserverView.java` / `tests/FlightObserverViewCheck.java`；从虚拟场景中绘制代表 FPV 观景相机的闪烁亮点及自由观赏/小窗中心显示规则；可选观赏自动运镜与方向提示默认关闭 | FPV 为主时观赏小窗仅在虚拟渲染画面内让亮点居中；交换后主观赏停留在交换瞬间视角并自由观察，不自动跟随；亮点按世界投影、远近尺度、时间闪烁一致，离屏提示可关闭；不访问真实定位或设备 |
 | FPV-PIP | P0-INTEGRATE（独立逻辑至 READY；注册及 DONE 等 P1-INTEGRATE） | `FlightPictureInPicture.java` / `tests/FlightPictureInPictureCheck.java`；纯应用内双视角小窗布局、显示/隐藏、拖动、大小调整、交换手势与无障碍显示状态；不是系统后台画中画 | 安全区、手机/平板/横竖、无重叠、缩放拖动/双击复位与单击交换明确区分；隐藏不拦截其他触控；旧HUD保持兼容 |
@@ -36,7 +36,7 @@
 
 ## 5. 集成顺序与发布
 
-1. 完成既有 P0-QA、P1 组合/运行时集成，以最新登记 beta 基线为准；不得抢占已登记任务。其中 FPV-PIP 与 FPV-DUAL-VIEW 可提前独立开发至 READY，其余四个新模块在 P1-INTEGRATE DONE 后由协调者解锁 FREE；在共同接口尚未合入时用不可变通用输入与合成测试，不私设世界。六项组合注册/合 beta/DONE 仍以 P1-INTEGRATE DONE 为硬前置。
+1. 完成既有 P0-QA、P1 组合/运行时集成，以最新登记 beta 基线为准；不得抢占已登记任务。其中 FPV-PIP 与 FPV-DUAL-VIEW 可提前独立开发至 READY，另准第一位在 P1-REGISTER DONE 后独立开发 FPV-SHARED-SCENE，其余三个新模块在 P1-INTEGRATE DONE 后由协调者解锁 FREE；在共同接口尚未合入时用不可变通用输入与合成测试，不私设世界。六项组合注册/合 beta/DONE 仍以 P1-INTEGRATE DONE 为硬前置。
 2. 各模块 draft PR 通过独立精确审查标 READY 后，由唯一集成者组合登记全部新源/测试，执行旧+新全量门槛并合入 beta 后逐项 DONE，再解锁 FPV-DUAL-INTEGRATE；禁止为了 CI 绿删除/跳过断言。
 3. 实际接线必须验证双视角同步、交换不闪屏或重置、观赏主视角自由、亮点真实虚拟空间投影、小窗隐藏零额外绘制。实际录像验证画面、音画、文件与清理，PIP 开/关、低档和设备实际性能分别记录；独立 QA 不自审。
 4. **测试版管理**：所有包含此功能的 APK 只作独立 prerelease，版本码由发布者集中管理，正式版不含 FPV。完成 FPV-DUAL-QA 与既有 DEVICE-QA 及用户明确最终正式发布授权前，不把 FPV 合入 main 或变成 Latest。原长久建议 ADV/EDITOR/EXPLORE/RUST-PERF 保持 HOLD；本计划批准不解锁其他储备内容。
@@ -50,3 +50,7 @@
 ## 07:32 用户更新实时录像产品要求（优先于旧严格实时帧数条文）
 
 2026-12-29 07:32–07:33（北京时间）用户明确更改 FPV 实时录制产品要求：这是虚拟观景，不硬性要求固定30 FPS/900独立帧，不能因短暂欠帧直接结束。实际 Activity 以最高目标30 FPS、基于单调真实时间的可变帧率/时间戳录制，允许自然掉帧，不补重复帧、不伪造帧数或宣称低帧率达到30 FPS。长按约30秒自动重播与结束、横竖1080p、视频真实可播放、画面无录制控件、单音轨与真实相册、音画时长/同步、取消/错误/资源释放等原验收仍有效；按实际采样数、时间戳、平均/分布帧率如实报告，实际有效画面持续覆盖全段。短暂延迟不能单独导致失败；真实编码/资源/时间戳异常仍安全处理。已通过的固定时间步脚本两向900帧测试仍保留为独立确定性场景/编码回归，不再作为实时 Activity 的帧数门槛；旧失败证据保留，重新验收新精确候选，不重跑同类旧CI。新增 P0-REC-VFR 修正任务由协调者指定唯一共享文件作者，从当前已登记 beta 独立分支，#128及其他在途分支不改；P0-QA 在该修正整体验收/合beta且新真实Activity验收后才 DONE，真实手机仍独立待验，后续集成/发布/长期HOLD规则不变。
+
+## 2026-12-29 用户追加授权 · 仅第一位技术攻关 AI
+
+本条优先于此前仅允许两项先行的限制。FPV-SHARED-SCENE 独立开发依赖 P1-REGISTER（已 DONE），仅用户指定的第一位技术攻关 AI 可认领。以实时表 FREE 为准，由本人用唯一代号条件登记、回读后从最新 READY beta 建独立分支。仅新增 FlightSharedScene.java 和 tests/FlightSharedSceneCheck.java，复用同一世界和时间，验证同种子、同时间的两个视角共享只读事件且不重复发射、消费随机数或触发音效。不得改共享文件或抢占 P1 接线。提交后由其他人独立验收，最多到 READY。六模块组合注册、运行时接线、合 beta 和 DONE 仍需 P1-INTEGRATE DONE 及原有依赖。其余任务不变。
