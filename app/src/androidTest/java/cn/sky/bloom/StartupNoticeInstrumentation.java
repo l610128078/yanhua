@@ -591,6 +591,8 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     Bundle report=new Bundle();
     try{
       app=getTargetContext().getApplicationContext();
+      stage("ordinary AR MP4 VFR tail: 33/300/600 ms native controls");
+      MovieTailInstrumented.run(this);
       require("cn.sky.bloom".equals(app.getPackageName()),"Expected normal application id, not review APK");
       require(Updates.installed(app).getLongVersionCode()==51&&"1.14.18".equals(Updates.installed(app).versionName),"Expected stable candidate 1.14.18 / code 51");
       stage("updateFileProvider"); updateFileProvider();

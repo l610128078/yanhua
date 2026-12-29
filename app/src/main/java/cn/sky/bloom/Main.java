@@ -46,6 +46,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
   Session session;
   TextView status, settings, shutter, openingHint;
   boolean resumed, busy, requesting, recording;
+  volatile boolean exportingMovie;
   long started;
   TextView zoomLabel, viewModeLabel,positionLabel;
   View calibrationOverlay;
@@ -467,7 +468,13 @@ public class Main extends Activity implements SurfaceHolder.Callback {
               new Thread(
                       () -> {
                         try {
-                          m.save(this);
+                          exportingMovie = true;
+                          try {
+                            m.save(this);
+                          } finally {
+                            // Restore normal preview before success, retry or discard UI.
+                            exportingMovie = false;
+                          }
                           m.cleanup();
                           runOnUiThread(() -> reset("已保存到相册"));
                         } catch (Exception e) {

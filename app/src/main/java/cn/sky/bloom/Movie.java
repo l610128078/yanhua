@@ -109,7 +109,8 @@ class Movie {
     Uri uri = null;
     MediaExtractor video = new MediaExtractor(), sound = new MediaExtractor();
     try {
-      audio.encode(a, last + 33333, ambientCaptured()?mic.file:null);
+      long endUs = targetEndUs(last);
+      audio.encode(a, endUs, ambientCaptured()?mic.file:null);
       video.setDataSource(file.getPath());
       sound.setDataSource(a.getPath());
       video.selectTrack(0);
@@ -124,23 +125,7 @@ class Movie {
       try (android.os.ParcelFileDescriptor fd = cr.openFileDescriptor(uri, "rw")) {
         MediaMuxer dst = new MediaMuxer(fd.getFileDescriptor(), 0);
         try {
-          int v = dst.addTrack(video.getTrackFormat(0)), s = dst.addTrack(sound.getTrackFormat(0));
-          dst.start();
-          ByteBuffer b = ByteBuffer.allocateDirect(4194304);
-          while (video.getSampleTime() >= 0 || sound.getSampleTime() >= 0) {
-            MediaExtractor e =
-                (sound.getSampleTime() < 0
-                        || video.getSampleTime() >= 0
-                            && video.getSampleTime() <= sound.getSampleTime())
-                    ? video
-                    : sound;
-            b.clear();
-            int n = e.readSampleData(b, 0);
-            info.set(0, n, e.getSampleTime(), e.getSampleFlags() & 1);
-            dst.writeSampleData(e == video ? v : s, b, info);
-            e.advance();
-          }
-          dst.stop();
+          writeTracks(dst, video, sound, endUs);
         } finally {
           dst.release();
         }
@@ -156,5 +141,39 @@ class Movie {
       sound.release();
       a.delete();
     }
+  }
+
+  // One nominal final frame is already the PCM generation contract. All preceding
+  // video timestamps remain the actual camera/encoder timestamps (variable rate).
+  static long targetEndUs(long lastVideoPtsUs) {
+    return lastVideoPtsUs + 1000000L / 30;
+  }
+
+  // Both inputs are ordinary single-track intermediates with track 0 selected.
+  static void writeTracks(MediaMuxer dst, MediaExtractor video, MediaExtractor sound,
+                          long endUs) throws IOException {
+    MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+    int v = dst.addTrack(video.getTrackFormat(0)), s = dst.addTrack(sound.getTrackFormat(0));
+    dst.start();
+    ByteBuffer b = ByteBuffer.allocateDirect(4194304);
+    while (video.getSampleTime() >= 0 || sound.getSampleTime() >= 0) {
+      MediaExtractor e =
+          (sound.getSampleTime() < 0
+                  || video.getSampleTime() >= 0
+                      && video.getSampleTime() <= sound.getSampleTime())
+              ? video
+              : sound;
+      b.clear();
+      int n = e.readSampleData(b, 0);
+      info.set(0, n, e.getSampleTime(), e.getSampleFlags() & 1);
+      dst.writeSampleData(e == video ? v : s, b, info);
+      e.advance();
+    }
+    // MP4 otherwise gives the final video sample the preceding VFR gap (possibly
+    // hundreds of ms). A zero-byte EOS sets its end without adding a video frame.
+    b.clear();
+    info.set(0, 0, endUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+    dst.writeSampleData(v, b, info);
+    dst.stop();
   }
 }
