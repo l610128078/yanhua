@@ -12,6 +12,22 @@ final class FlightArtRuntime {
   private final HashMap<String,FlightArtBridge.Work> works=new HashMap<>();
   private long cycle=-1, lastDraw=-1, lastRound=-1;
   private LayerShow show;
+  enum MainRole { NONE, TEXT, IMAGE }
+  private FlightWorld.Cue textCue,imageCue;
+
+  /** Original finite event, even after retirement. Never reinsert it into World.
+   * Flight owns the persistent shells and gates creation on us >= startUs. */
+  FlightWorld.Cue mainCue(MainRole role){
+    return role==MainRole.TEXT?textCue:role==MainRole.IMAGE?imageCue:null;
+  }
+
+  MainRole mainRole(FlightWorld.Cue cue){
+    if(cue!=null){
+      if(cue.equals(textCue))return MainRole.TEXT;
+      if(cue.equals(imageCue))return MainRole.IMAGE;
+    }
+    return MainRole.NONE;
+  }
 
   // Flight anchors its own shells. Only the two legacy layers submit absolute
   // coordinates. Translate those once at the shared point-buffer boundary.
@@ -55,6 +71,17 @@ final class FlightArtRuntime {
   void bind(Flight f){
     show=(LayerShow)f.show;
     show.mixing=false; // Near works are supplied explicitly to Flight.create.
+    // Resolve only the first authored HERO slots. No cursor, clock or audio
+    // side effects. Replay keeps the same immutable timeline and scene.
+    textCue=imageCue=null;
+    FlightArtBridge.Work text=selection.mainText(),image=selection.mainImage();
+    if(text==null && image==null)return;
+    for(FlightTimeline.Cue t:f.timeline.cuesForCycle(0)){
+      if(t.styleHint!=FlightTimeline.HERO)continue;
+      if(text!=null && textCue==null)textCue=event(f,t,t.burstUs+text.seconds*1000000L);
+      else if(image!=null && imageCue==null)imageCue=event(f,t,t.burstUs+image.seconds*1000000L);
+      else break;
+    }
   }
 
   void reset(Flight f){
@@ -71,13 +98,11 @@ final class FlightArtRuntime {
   // the current and preceding authored cycles even after a very large seek.
   private void plan(Flight f,long index){
     FlightArtBridge.MixCursor cursor=selection.newCursor(seed+index,false);
-    FlightArtBridge.Work text=index==0?selection.mainText():null;
-    FlightArtBridge.Work image=index==0?selection.mainImage():null;
     for(FlightTimeline.Cue t:f.timeline.cuesForCycle(index)){
       slots.add(t);
       FlightArtBridge.Work work;
-      if(t.styleHint==FlightTimeline.HERO && text!=null){work=text;text=null;}
-      else if(t.styleHint==FlightTimeline.HERO && image!=null){work=image;image=null;}
+      if(textCue!=null && textCue.slotId.equals(t.id))work=selection.mainText();
+      else if(imageCue!=null && imageCue.slotId.equals(t.id))work=selection.mainImage();
       else work=cursor.nextSlot();
       if(work!=null)works.put(t.id,work);
     }
@@ -103,11 +128,19 @@ final class FlightArtRuntime {
   private void add(Flight f,FlightTimeline.Cue t,long us,ArrayList<FlightWorld.Cue> out){
     FlightArtBridge.Work work=works.get(t.id);
     long end=work==null?t.endUs:t.burstUs+work.seconds*1000000L;
-    if(us<end)out.add(f.scene.cue(t.id,t.regionId,t.seed,t.startUs,t.burstUs,end,t.styleHint,
-        new FlightWorld.Vec3(t.center.east,t.center.north,t.center.up)));
+    if(us<end)out.add(event(f,t,end));
+  }
+
+  private static FlightWorld.Cue event(Flight f,FlightTimeline.Cue t,long end){
+    return f.scene.cue(t.id,t.regionId,t.seed,t.startUs,t.burstUs,end,t.styleHint,
+        new FlightWorld.Vec3(t.center.east,t.center.north,t.center.up));
   }
 
   SparkArt design(FlightWorld.Cue cue){
+    MainRole role=mainRole(cue);
+    if(role!=MainRole.NONE)return selection.copyMain(role==MainRole.IMAGE);
+    if(cue==null || (textCue!=null && textCue.slotId.equals(cue.slotId))
+        || (imageCue!=null && imageCue.slotId.equals(cue.slotId)))return null;
     FlightArtBridge.Work work=works.get(cue.slotId);
     return work==null?null:work.copyForExistingRenderer();
   }

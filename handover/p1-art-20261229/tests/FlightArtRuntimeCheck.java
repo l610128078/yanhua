@@ -1,4 +1,5 @@
 package cn.sky.bloom;
+import cn.sky.bloom.FlightArtRuntime.MainRole;
 
 import java.util.Arrays;
 
@@ -116,7 +117,85 @@ final class FlightArtRuntimeCheck {
     Flight only=flight(o,library());
     check(only.show.city==null && only.show.shells.isEmpty(),"ground-only suppression");
   }
+  private static void persistentContract(){
+    for(int mask=0;mask<4;mask++){
+      ArtCollection a=library();
+      a.main(0,(mask&1)!=0);a.main(1,(mask&2)!=0);
+      Flight f=flight(options(),a);
+      FlightArtRuntime art=f.artwork;
+      FlightWorld.Cue text=art.mainCue(MainRole.TEXT),image=art.mainCue(MainRole.IMAGE);
+      check((text!=null)==((mask&1)!=0) && (image!=null)==((mask&2)!=0),"roles");
+      check(art.mainCue(MainRole.NONE)==null && art.mainRole(null)==MainRole.NONE,"none");
+      if(text!=null)check(text.startUs==12000000 && text.burstUs==14200000 && text.endUs==17200000,"text timing");
+      if(image!=null)check(image.startUs==(text==null?12000000:15500000)
+          && image.burstUs==(text==null?14200000:17100000) && image.endUs==image.burstUs+10000000,"image timing");
+      Counter sound=new Counter();f.show.sound=sound;
+      int mixed=0;
+      for(long us:new long[]{11999999,12000000,15500000,17199999,17200000,17201000,
+          24199999,24200000,27099999,27100000,27101000,30000000,60000000,90000000,3000000000L}){
+        f.advanceTo(us,0,0,0,0);
+        FlightWorld.Snapshot snapshot=f.snapshot();
+        int calls=sound.calls;
+        for(FlightWorld.Cue c:snapshot.activeCues){
+          MainRole expected=c.equals(text)?MainRole.TEXT:c.equals(image)?MainRole.IMAGE:MainRole.NONE;
+          check(art.mainRole(c)==expected,"only first event is persistent");
+          if(expected==MainRole.NONE && art.design(c)!=null)mixed++;
+        }
+        for(MainRole role:new MainRole[]{MainRole.TEXT,MainRole.IMAGE}){
+          FlightWorld.Cue c=art.mainCue(role);
+          if(c==null)continue;
+          check(snapshot.activeCues.contains(c)==(us>=c.startUs && us<c.endUs),"finite world interval");
+          check(art.mainRole(c)==role && c==(role==MainRole.TEXT?text:image),"stable identity");
+          SparkArt copy=art.design(c);
+          check(copy.color==(role==MainRole.IMAGE) && copy.rgb[0]==0xabcdef,"recover design");
+          copy.rgb[0]=0;
+          check(art.design(c).rgb[0]==0xabcdef,"fresh copy");
+          FlightWorld.Cue changed=f.scene.cue(c.slotId,c.regionId,c.seed+1,c.startUs,c.burstUs,c.endUs,c.styleHint,c.center);
+          check(art.mainRole(changed)==MainRole.NONE && art.design(changed)==null,"foreign seed");
+        }
+        check(f.snapshot()==snapshot && sound.calls==calls,"lookup has no side effects");
+      }
+      check(mixed>0,"mix still active");
+      f.restart();
+      check(art.mainCue(MainRole.TEXT)==text && art.mainCue(MainRole.IMAGE)==image,"replay contract");
+      f.advanceTo(90000000,0,0,0,0);
+      for(MainRole role:new MainRole[]{MainRole.TEXT,MainRole.IMAGE}){
+        FlightWorld.Cue c=art.mainCue(role);
+        if(c!=null)check(art.design(c)!=null && !f.snapshot().activeCues.contains(c),"jump beyond first cycle");
+      }
+    }
+  }
+  // Isolated consumer probe. Flight's actual slot ownership is integrated separately.
+  private static void heldAfterSeek(){
+    Flight f=flight(options(),library());
+    f.advanceTo(90000000L,0,0,0,0);
+    Show s=f.show;
+    Counter sound=new Counter();s.sound=sound;
+    s.fx=s.fy=1;s.flightAltitude=5;
+    for(MainRole role:new MainRole[]{MainRole.TEXT,MainRole.IMAGE}){
+      FlightWorld.Cue c=f.artwork.mainCue(role);
+      double bearing=Math.atan2(c.center.east,c.center.north);
+      float range=(float)Math.hypot(c.center.east,c.center.north);
+      s.random.setSeed(c.seed);
+      Show.Shell h=s.new Shell(c.startUs/1e6f,0,(float)c.center.up-s.height+1.5f,
+          bearing,range,.88f,41,f.artwork.design(c),true);
+      h.worldCue=true;h.time=c.burstUs/1e6f;h.delay=(c.burstUs-c.startUs)/1e6f;
+      h.up=h.mainAudio=h.secondaryAudio=true;h.mainAudioAnchor=h.time;
+      for(int eye=0;eye<2;eye++){
+        h.x=(float)c.center.east-eye*50;h.y=(float)c.center.north;h.z=(float)c.center.up-5;
+        h.groundZ=(float)c.ground.up-5;
+        h.distance=(float)Math.sqrt(h.x*h.x+h.y*h.y+h.z*h.z);
+        s.m=Show.upright(Math.atan2(h.x,h.y),Math.atan2(h.z,Math.hypot(h.x,h.y)));
+        s.points.clear();s.smokePoints.clear();
+        h.draw(f.time);
+        check(h.persistent && s.points.position()>0 && s.smokePoints.position()==0,"held geometry");
+        check(sound.calls==0 && f.snapshot().elapsedUs==90000000L,"no historical audio or clock advance");
+      }
+    }
+  }
   public static void main(String[] args){
+    heldAfterSeek();
+    persistentContract();
     int[] saved=options();
     saved[Density.KEY]=6;
     FlightArtBridge.Selection city=FlightArtBridge.capture(null,saved);
