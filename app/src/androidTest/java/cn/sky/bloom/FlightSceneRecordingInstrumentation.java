@@ -132,7 +132,9 @@ final class FlightSceneRecordingInstrumentation {
   }
 
   static void verifyRealtimeAudio(Context app,Uri row,Mix reference,Consumer<String> stage)throws Exception{
-    Signal expected=pcm(reference),decoded=decodeAudio(app,row);
+    Signal expected=pcm(reference);
+    stage.accept("actual replay SFX reference frames="+expected.frames+" rate="+Mix.RATE+" onsetUs="+expected.onset+" peak="+expected.peak);
+    Signal decoded=decodeAudio(app,row);
     check(expected.peak>512&&expected.onset>=0,"no SFX in actual replay reference");
     check(decoded.peak>512&&decoded.onset>=0&&Math.abs(decoded.onset-expected.onset)<=120_000,"actual VFR AAC/scene first SFX sync");
     check(Math.abs(decoded.frames-30L*Mix.RATE)<=3*1024,"actual VFR AAC decoded duration");

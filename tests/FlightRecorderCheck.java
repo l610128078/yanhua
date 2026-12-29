@@ -21,18 +21,38 @@ public class FlightRecorderCheck {
     FlightRecorderState.Snapshot a=s.snapshot();
     check(a.realtime&&a.frames==times.length&&a.durationUs()==30_000_000L&&a.audioSamples(44100)==1_323_000,"shared end independent of fps");
     check(s.saved(g)&&!s.cancel(g),"published immutable");
-    for(int hz:new int[]{30,60,90,120,144,240}){
+    // Near-target rates exercise the fractional phase: 31 Hz must not collapse to 15.5.
+    for(double hz:new double[]{30,30.01,30.9,31,32,40,50,59.94,60,90,120,144,240}){
       FlightRecorderState high=new FlightRecorderState();long h=high.start(1080,1920,900,true);
       check(high.ready(h,0),"high rate ready");
       long prev=-1;int frames=0;
       for(int n=0;n<hz*30;n++){
-        long wall=(long)n*1_000_000_000L/hz;
+        long wall=(long)(n*1_000_000_000.0/hz);if(wall>=30_000_000_000L)break;
         int due=high.due(h,wall);check(due>=0&&due<=1,"one actual callback max");
         if(due==1){long pts=high.proposedPtsNs(h);check(pts==wall&&pts>prev,"PTS never snapped to grid");prev=pts;
           check(high.submitted(h,frames++),"high rate commit");}
       }
-      check(frames<=900&&frames>=700,"reasonable target cap at "+hz+"Hz: "+frames);
+      check(frames<=900&&frames>=895,"reasonable target cap at "+hz+"Hz: "+frames);
       check(high.due(h,30_000_000_000L)==0&&high.snapshot().atLimit(),"stop at deadline");
+    }
+    // Small, repeatable frame cadence jitter plus near-simultaneous callbacks; stays
+    // monotonic, uses real observations, no two emissions in a slot and no debt burst.
+    for(int hz:new int[]{31,32,40,50,60,120}){
+      FlightRecorderState j=new FlightRecorderState();long h=j.start(100,200,900,true);check(j.ready(h,0),"jitter ready");
+      long tick=1_000_000_000L/hz,wall=0,slot=-1,prev=-1;int count=0;
+      java.util.Random random=new java.util.Random(20261229L+hz);
+      while(wall<30_000_000_000L){
+        for(long now:new long[]{wall,wall+40_000L}){
+          int due=j.due(h,now);check(due>=0&&due<=1,"jitter due");
+          if(due==1){
+            long actual=j.proposedPtsNs(h),bin=(actual+1000)*30/1_000_000_000L;
+            check(actual==now&&bin>slot&&(prev<0||actual-prev>=1_000_000_000L/120),"one real picture in distinct slot without burst");
+            check(j.submitted(h,count++),"jitter commit");prev=actual;slot=bin;
+          }
+        }
+        wall+=tick+random.nextInt(1000001)-500000;
+      }
+      check(count>=885&&count<=900,"bounded target-stream jitter "+hz+"Hz: "+count);
     }
     FlightRecorderState m=new FlightRecorderState();long q=m.start(12,30,5400,true);
     check(m.ready(q,100)&&m.due(q,101)==1&&m.submitted(q,0),"manual start");

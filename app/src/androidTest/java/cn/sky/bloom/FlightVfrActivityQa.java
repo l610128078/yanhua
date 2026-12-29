@@ -80,6 +80,32 @@ final class FlightVfrActivityQa {
     Set<Long> r=new HashSet<>(FlightRecordingInstrumentation.galleryRows(app));r.removeAll(before);return r;
   }
   private static Uri uri(long n){return ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,n);}
+  private static void append(File file,String line)throws java.io.IOException{
+    try(FileOutputStream f=new FileOutputStream(file,true)){f.write((line+"\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));}
+  }
+  private static void copyOwnedMedia(Context app,Uri row,File out,String label,Witness witness)throws Exception{
+    // Only a row positively created by this isolated test, in the synthetic guest album.
+    try(Cursor c=app.getContentResolver().query(row,new String[]{MediaStore.Video.Media.IS_PENDING,MediaStore.Video.Media.RELATIVE_PATH,
+        MediaStore.Video.Media.DISPLAY_NAME,MediaStore.Video.Media.SIZE},null,null,null)){
+      check(c!=null&&c.moveToFirst()&&c.getInt(0)==0&&("Movies/SkyBloom/".equals(c.getString(1))||"Movies/SkyBloom".equals(c.getString(1)))
+          &&c.getString(2).startsWith("Sky_FPV_")&&c.getLong(3)>0&&c.getLong(3)<=64L*1024*1024,"not the expected published test clip");
+    }
+    File mp4=new File(out,label+".mp4");java.security.MessageDigest digest=java.security.MessageDigest.getInstance("SHA-256");
+    long bytes=0;
+    try(java.io.InputStream in=app.getContentResolver().openInputStream(row);FileOutputStream dst=new FileOutputStream(mp4)){
+      check(in!=null,"no media stream");byte[] buffer=new byte[65536];int count;
+      while((count=in.read(buffer))!=-1){bytes+=count;check(bytes<=64L*1024*1024,"clip exceeds evidence bound");
+        digest.update(buffer,0,count);dst.write(buffer,0,count);}
+    }
+    check(bytes==mp4.length()&&bytes>0,"evidence copy incomplete");StringBuilder hex=new StringBuilder();
+    for(byte b:digest.digest())hex.append(String.format(java.util.Locale.ROOT,"%02x",b&255));
+    append(new File(out,label+"-qa.txt"),"savedBytes="+bytes+" SHA256="+hex);
+    try(java.io.PrintWriter w=new java.io.PrintWriter(new File(out,label+"-witness.tsv"),"UTF-8")){
+      w.println("scene_us\tobserved_monotonic_ns");
+      synchronized(witness){for(int i=0;i<witness.n;i++)w.println(witness.worldUs[i]+"\t"+witness.observedNs[i]);}
+      if(w.checkError())throw new java.io.IOException("witness write failed");
+    }
+  }
   private static void jpeg(File path,Bitmap bitmap)throws Exception{
     check(bitmap!=null,"missing screenshot/decoded frame");
     try{
@@ -138,6 +164,7 @@ final class FlightVfrActivityQa {
       while(ex.getSampleTime()>=0){long t=ex.getSampleTime();if(afirst<0)afirst=t;check(t>alast,"audio PTS");alast=t;audioSamples++;ex.advance();}
       check(audioSamples>0&&afirst>=0&&afirst<=120_000&&Math.abs((alast-afirst)+1024L*1_000_000L/Mix.RATE-30_000_000L)<150_000,"AAC sample timeline");
     }finally{ex.release();}
+    java.util.ArrayList<String> seekFailures=new java.util.ArrayList<>();
     MediaMetadataRetriever retriever=new MediaMetadataRetriever();
     long duration;
     try{
@@ -145,8 +172,16 @@ final class FlightVfrActivityQa {
       check(ms!=null,"missing MP4 duration");duration=Long.parseLong(ms);check(Math.abs(duration-30000)<=150,"container duration");
       long previousSignature=0;int distinctTransitions=0;
       for(int s:new int[]{2,7,18,28}){
-        Bitmap b=retriever.getFrameAtTime(s*1_000_000L,MediaMetadataRetriever.OPTION_CLOSEST);
-        check(b!=null&&b.getWidth()==w&&b.getHeight()==h,"actual gallery frame decode "+s);
+        Bitmap b=null;String outcome;
+        try{
+          b=retriever.getFrameAtTime(s*1_000_000L,MediaMetadataRetriever.OPTION_CLOSEST);
+          outcome=b==null?"null":b.getWidth()+"x"+b.getHeight();
+        }catch(RuntimeException failure){outcome="exception="+failure.getClass().getSimpleName();}
+        String observation="MMR "+label+" t="+s+"s result="+outcome;stage.accept(observation);
+        append(new File(output,label+"-qa.txt"),observation);
+        if(b==null||b.getWidth()!=w||b.getHeight()!=h){
+          seekFailures.add(observation);if(b!=null)b.recycle();continue;
+        }
         int peak=0,low=255;long signature=1;
         for(int y=5;y<h;y+=Math.max(1,h/20))for(int x=5;x<w;x+=Math.max(1,w/20)){
           int p=b.getPixel(x,y),v=Math.max((p>>>16)&255,Math.max((p>>>8)&255,p&255));peak=Math.max(peak,v);low=Math.min(low,v);signature=31*signature+p;}
@@ -154,7 +189,7 @@ final class FlightVfrActivityQa {
         if(s!=2&&signature!=previousSignature)distinctTransitions++;previousSignature=signature;
         jpeg(new File(output,label+"-decoded-"+s+".jpg"),b);
       }
-      check(distinctTransitions>=2,"decoded virtual scene stays frozen");
+      if(distinctTransitions<2)seekFailures.add("decoded virtual scene lacks distinct transitions: "+distinctTransitions);
     }finally{retriever.release();}
     // Framework playback open/advance (muted) plus independently decoded image samples.
     // There is no assertion that a third-party gallery UI or physical handset was tested.
@@ -168,6 +203,7 @@ final class FlightVfrActivityQa {
     }finally{player.release();}
     stage.accept("actual Activity gallery "+label+": "+w+"x"+h+" frames="+videoFrames+" durationMs="+duration+
       " AAC samples="+audioSamples+" firstAudioUs="+afirst+" lastAudioUs="+alast+" framework playback advanced; actual UI/decoded screenshots retained");
+    check(seekFailures.isEmpty(),"full-sized Android MMR lookup/actual frame checks: "+seekFailures);
   }
   private static void clip(Instrumentation i,Context app,boolean portrait,File out,Consumer<String> stage)throws Exception{
     String label=portrait?"portrait":"landscape";Set<Long> rows=FlightRecordingInstrumentation.galleryRows(app);
@@ -192,26 +228,41 @@ final class FlightVfrActivityQa {
       jpeg(new File(out,label+"-ui.jpg"),i.getUiAutomation().takeScreenshot());
       observeUntil(f,began,label+" actual finish/save",()->!f.recordingSnapshot().busy(),420000,stage);
       FlightRecorderState.Snapshot s=f.recordingSnapshot();
-      check(s.phase==FlightRecorderState.Phase.SAVED&&s.realtime&&s.frames>=2&&s.limitUs==30_000_000&&s.atLimit(),"Activity terminal state "+describe(f,began,label));
+      check(s.phase==FlightRecorderState.Phase.SAVED,"Activity terminal state "+describe(f,began,label));
+      Set<Long> created=newRows(app,rows);check(created.size()==1,"expected one actual new gallery row");
+      owned=uri(created.iterator().next());
+      // Save the exact original and timeline BEFORE image, audio or player assertions, including on failure.
+      copyOwnedMedia(app,owned,out,label,witness);
+      Mix reference=f.copyReplayAudioForTest(30*Mix.RATE);
+      check(s.realtime&&s.frames>=2&&s.limitUs==30_000_000&&s.atLimit(),"Activity terminal timeline "+describe(f,began,label));
       check(s.width==(portrait?1080:1920)&&s.height==(portrait?1920:1080),"Activity snapshot output dimensions");
       waitFor(()->ui(i,()->{View v=recordView(f.findViewById(android.R.id.content));return v instanceof android.widget.TextView&&"录制".contentEquals(((android.widget.TextView)v).getText());}),15000,"Activity did not return to record-idle UI");
-      Set<Long> created=newRows(app,rows);
-      check(created.size()==1,"expected one actual new gallery row");
-      owned=uri(created.iterator().next());
-      // No observation can append once the generation is SAVED. Read after the
-      // instrumented callback's synchronized publication, not from estimated fps.
       synchronized(witness){check(witness.n==s.frames,"save and source count mismatch");}
-      validate(app,owned,portrait,out,label,witness,s,stage);
-      FlightSceneRecordingInstrumentation.verifyRealtimeAudio(app,owned,f.copyReplayAudioForTest(30*Mix.RATE),stage);
-      // Disposable camera/mic-denied guest only. Preserve exact generated bytes for an
-      // independent decode, before removing the owned synthetic gallery row.
-      File mp4=new File(out,label+".mp4");
-      try(java.io.InputStream in=app.getContentResolver().openInputStream(owned);FileOutputStream dst=new FileOutputStream(mp4)){
-        check(in!=null,"no media stream");byte[] buffer=new byte[65536];int count;long bytes=0;
-        while((count=in.read(buffer))!=-1){bytes+=count;check(bytes<=64L*1024*1024,"clip exceeds evidence bound");dst.write(buffer,0,count);}
-      }
-    }finally{
+      // Match opening the gallery: the simulation is not left drawing hundreds of
+      // extra 3-D frames while Android's retriever/player opens the completed file.
       f.frameWitness=null;i.runOnMainSync(f::finish);
+      waitFor(()->ui(i,f::isDestroyed)&&!f.recordingSnapshot().busy(),30000,"Activity close before gallery playback");
+      check(temp.equals(FlightRecordingInstrumentation.artifacts(app)),"save resources still live at gallery open");
+      java.util.ArrayList<String> errors=new java.util.ArrayList<>();
+      try{validate(app,owned,portrait,out,label,witness,s,stage);}
+      catch(Exception|AssertionError failure){errors.add("Android video/player: "+failure);}
+      try{FlightSceneRecordingInstrumentation.verifyRealtimeAudio(app,owned,reference,line->{
+        stage.accept(line);
+        try{append(new File(out,label+"-qa.txt"),line);}
+        catch(java.io.IOException failure){throw new IllegalStateException("cannot retain synthetic SFX reference",failure);}
+      });}
+      catch(Exception|AssertionError failure){errors.add("Android AAC: "+failure);}
+      if(!errors.isEmpty()){append(new File(out,label+"-qa.txt"),"FAIL "+errors);throw new AssertionError(errors.toString());}
+      append(new File(out,label+"-qa.txt"),"PASS Android media checks");
+    }finally{
+      // A terminal state might have arrived before a UI assertion completed.
+      // Salvage only this fixture's single confirmed published gallery clip.
+      if(!new File(out,label+".mp4").exists()&&f.recordingSnapshot().phase==FlightRecorderState.Phase.SAVED){
+        Set<Long> extra=newRows(app,rows);
+        if(extra.size()==1){try{copyOwnedMedia(app,uri(extra.iterator().next()),out,label,witness);}
+          catch(Exception|AssertionError error){append(new File(out,label+"-qa.txt"),"evidence copy: "+error);}}
+      }
+      f.frameWitness=null;if(!ui(i,f::isDestroyed))i.runOnMainSync(f::finish);
       waitFor(()->ui(i,f::isDestroyed)&&!f.recordingSnapshot().busy(),30000,"Activity close/cleanup failed");
       if(owned!=null)check(app.getContentResolver().delete(owned,null,null)==1,"owned test row cleanup failed");
       // Fresh guest only: remove only additional generated Sky_FPV rows in app's album.
@@ -227,7 +278,18 @@ final class FlightVfrActivityQa {
     FlightRecordingInstrumentation.irregularFiles(app);
     stage.accept("VFR irregular known-time manual metadata/actual AVC/AAC checks passed, tail gaps 300/600ms");
     File out=new File(app.getFilesDir(),"p0vfr");check(!out.exists()&&out.mkdir(),"fresh evidence directory");
-    clip(i,app,false,out,stage);clip(i,app,true,out,stage);
+    java.util.ArrayList<String> errors=new java.util.ArrayList<>();Set<Long> rows=FlightRecordingInstrumentation.galleryRows(app);
+    Set<String> cache=FlightRecordingInstrumentation.artifacts(app);
+    for(boolean portrait:new boolean[]{false,true}){
+      check(rows.equals(FlightRecordingInstrumentation.galleryRows(app))&&cache.equals(FlightRecordingInstrumentation.artifacts(app)),"previous case left unexpected resources");
+      String label=portrait?"portrait":"landscape";
+      try{clip(i,app,portrait,out,stage);}
+      catch(Exception|AssertionError failure){
+        String reason=label+": "+failure;errors.add(reason);stage.accept(reason);
+        append(new File(out,label+"-qa.txt"),reason);
+      }
+    }
+    check(errors.isEmpty(),"actual Android VFR acceptance "+errors);
     return "\nSKYBLOOM_FPV_VFR_ACTIVITY_PASS actual long press, landscape and portrait 30s VFR gallery save, real scene times, AVC/AAC endpoints, SFX sync, playback, cleanup. Emulator only; no handset FPS claim.\n";
   }
 }

@@ -69,10 +69,11 @@ final class FlightRecorderState {
       }
       elapsedNs=Math.min(nowNs-mediaStart,limitNs());
       if(elapsedNs>=limitNs()||frames>=limitFrames)return 0;
-      // At most one distinct picture per nominal slot, never a catch-up loop.
-      // Tolerate 1us clock quantization, but do not submit a burst across a slot boundary.
+      // Absolute slots set the long-run rate; never demand a full period since the
+      // previous observation as well (that halves a capable 31 Hz input). Only reject
+      // a near-coincident pair straddling a boundary. Unspent slots never accumulate.
       long slot=(elapsedNs+1000L)*FPS/SECOND_NS;
-      if(slot>=limitFrames||slot<=lastSlot||(lastSampleNs>=0&&elapsedNs-lastSampleNs<32_333_333L))return 0;
+      if(slot>=limitFrames||slot<=lastSlot||(lastSampleNs>=0&&elapsedNs-lastSampleNs<SECOND_NS/(4*FPS)))return 0;
       proposalNs=elapsedNs;return 1;
     }
     long delta=nowNs-origin,seconds=delta/SECOND_NS;
