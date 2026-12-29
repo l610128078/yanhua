@@ -412,6 +412,8 @@ class Session implements SensorEventListener {
 
   public void onAccuracyChanged(Sensor s, int a) {}
 
+  private final SavePreviewPacer savePreview = new SavePreviewPacer();
+
   void frame(SurfaceTexture st) {
     if (closed) return;
     try {
@@ -420,6 +422,10 @@ class Session implements SensorEventListener {
       if(cameraStamp>0&&cameraStamp==lastCameraStamp)return;
       long frameTarget=cameraStamp-lastCameraStamp;
       lastCameraStamp=cameraStamp;
+      // Always acquire the newest texture and track the real camera interval.
+      // Only the idle preview competes with a stopped movie being exported.
+      boolean idleExport = ui.exportingMovie && ready && movie == null && demo == null && show == null;
+      if (savePreview.skip(idleExport, idleExport ? SystemClock.elapsedRealtimeNanos() : 0)) return;
       st.getTransformMatrix(lens.matrix);
       Framing.normalize(lens.matrix);
       float target=ui.zoom, optical=lastDelivered;
