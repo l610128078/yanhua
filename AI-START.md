@@ -65,3 +65,7 @@
 ## 2026-12-29 23:46 用户批准三项独立逻辑并行（优先于前述等待限制）
 
 P1-REGISTER 已 DONE 且当前登记 beta READY，用户批准 FPV-OBSERVER、FPV-PIP-PERF、FPV-PIP-REC 三个纯逻辑任务提前解锁，仅在任务表 FREE 状态下由指定 AI 或受其分配的唯一代号子代理原子认领、回读、建立独立分支。第一位架构与共享场景 AI 优先 FPV-OBSERVER（先完成原 ART 补件）；第二位性能与录像 AI 优先 FPV-PIP-PERF；第三位交互与状态 AI 优先 FPV-PIP-REC（仅录制输出选择 UI/状态契约，第二位可做独立性能复审）。各自严格限定账本两新增文件、合成测试和已登记基线，独立验收最多 READY；不接真实设备、导航或控制，不写共享渲染、Activity、录制器、全局设定和注册。原 P1-INTEGRATE 唯一 owner 保留。六模块的共享登记、实际接线、合入 beta、DONE、实际录制、手机及正式/测试发布仍必须经过 P1-INTEGRATE DONE 和原依赖、完整独立验收。禁止长久建议 HOLD 自动解锁、重复 CI、自审、抢占或为消耗额度制造无价值工作；额度不足前保存确切源码和交接。
+
+## 2026-12-30 P2 六模块统一注册（P1实际技术验收已完成）
+
+P1 #141 exact 9e872a6 两CI及独立原片/主机均GO，保护分支合并45809003，账本P1-INTEGRATE DONE，DEVICE-QA真实手机仍未验。现六个P2纯逻辑PR均READY，由总协调者指定唯一 P2-REGISTER 认领，先按最新登记beta做12个独占源码/测试 exact 注册及 `scripts/check.sh` 最小六类入口，必要时依据最新基线做狭窄兼容适配先报协调者。不得 cherry pick 覆盖原有共享文件，不修改原PR、世界/Activity/录制器，不创建第二世界，不自行合并。完整原主机/Android/AOSP（固定900×2、VFR横竖实际媒体、真实P1 Activity/GLES）一次准确候选CI、非作者独立验收，合beta后六独占行与P2-REGISTER DONE。其后才由唯一集成者认领 FPV-DUAL-INTEGRATE，真实双场景共享世界单时钟与单音轨、同 seed 跨帧率全城事件收敛、双视角实际绘制/缓存、主画面优先、无UI合成、真机及完整录制另验。长久HOLD、原实际门槛及发布边界不变。
