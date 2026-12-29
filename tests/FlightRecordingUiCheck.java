@@ -328,15 +328,106 @@ public final class FlightRecordingUiCheck {
     s=s.observe(limited(21,PREPARING,0,5400,""));
     yes(s.limitFrames==5400&&s.frames==0,"new generation can change cap from 900 to 5400");
   }
+  private static FlightRecorderState.Snapshot vfr(long g,FlightRecorderState.Phase p,int frames,int cap,long us,String reason){
+    return new FlightRecorderState.Snapshot(g,p,1080,1920,frames,cap,reason,true,us);
+  }
+  private static void actualVfrDeadline(int w,int h,int samples){
+    FlightRecorderState r=new FlightRecorderState();
+    FlightRecordingUi.State s=FlightRecordingUi.initial(r.snapshot(),false);
+    FlightRecordingUi.Decision start=s.click(START);
+    long g=r.start(w,h,900,true),origin=1000;
+    yes(g>0,"realtime generation starts");
+    s=start.state.observe(r.snapshot());
+    yes(s.realtime&&s.limitUs==30_000_000L&&s.elapsedUs==0,"realtime contract imported");
+    yes(s.view().resolutionText.contains("目标 30 FPS"),"target not actual FPS");
+    yes(r.ready(g,origin),"realtime ready");
+    s=s.observe(r.snapshot());
+    for(int i=0;i<samples;i++){
+      long tick=origin+i*30_000_000_000L/samples;
+      yes(r.due(g,tick)==1&&r.submitted(g,i),"actual VFR sample "+i);
+      s=s.progress(r.snapshot());
+      yes(s.frames==i+1&&s.elapsedUs==(tick-origin)/1000,"actual elapsed follows real time");
+      yes(s.view().durationUs==s.elapsedUs&&s.limitUs==30_000_000L,"duration and real cap");
+      if(i==0){
+        yes(!s.view().canSave&&s.view().canCancel,"one VFR sample cannot SAVE");
+        blocked(s,SAVE);
+        yes(r.due(g,tick+1_000_000L)==0,"same slot no duplicate sample");
+        s=s.progress(r.snapshot());
+        yes(s.frames==1&&s.elapsedUs==1000&&s.view().durationUs==1000,"same-frame elapsed update");
+      }
+    }
+    yes(s.view().canSave&&!s.atLimit,"manual save before deadline");
+    FlightRecordingUi.Decision save=s.click(SAVE);
+    s=save.state;
+    yes(r.due(g,origin+30_000_000_000L)==0,"deadline has no fabricated final sample");
+    FlightRecorderState.Snapshot end=r.snapshot();
+    s=s.progress(end);
+    yes(s.frames==samples&&s.limitFrames==900&&s.atLimit,"elapsed deadline reached below 900 frames");
+    yes(s.view().elapsedText.equals("00:30")&&s.view().durationUs==30_000_000L&&
+       s.view().statusText.contains("时长上限"),"30 seconds displayed from actual elapsed");
+    blocked(s,SAVE);blocked(s,CANCEL);
+    s=s.rejected(save.command);
+    yes(!s.view().canSave&&s.view().canCancel&&s.view().statusText.contains("时长上限"),"late SAVE rejection leaves auto-stop");
+    blocked(s,SAVE);
+    FlightRecordingUi.State initial=FlightRecordingUi.initial(end,true);
+    yes(!initial.view().canSave&&initial.view().canCancel&&initial.atLimit&&initial.view().elapsedText.equals("00:30"),"initial below nominal frame cap at deadline");
+    yes(r.requestStop(g,origin+30_000_000_000L),"actual stop");
+    s=s.observe(r.snapshot());
+    yes(s.phase==STOPPING&&s.frames==samples&&s.elapsedUs==30_000_000L,"frozen real duration");
+    yes(r.saving(g)&&r.saved(g),"actual state save");
+    s=s.observe(r.snapshot());
+    yes(s.phase==SAVED&&s.frames==samples&&s.elapsedUs==30_000_000L&&s.view().canStart,"saved actual duration");
+    yes(s.observe(end)==s,"stale recording callback ignored after save");
+    yes(r.cleanupFailed(g),"actual saved cleanup warning");
+    s=s.observe(r.snapshot());
+    yes(s.view().statusText.contains("清理未确认")&&s.elapsedUs==30_000_000L,"saved warning retains real duration");
+    FlightRecordingUi.State next=startLimited(r,s,h,w,5400);
+    yes(!next.realtime&&next.limitUs==180_000_000L&&next.elapsedUs==0,"cross generation mode/cap reset");
+    yes(next.observe(end)==next,"old VFR callback ignored");
+  }
+  private static void vfrGuardAndInsufficientFrames(){
+    FlightRecorderState r=new FlightRecorderState();
+    long g=r.start(1080,1920,900,true);yes(r.ready(g,1000),"one-frame ready");
+    yes(r.due(g,1000)==1&&r.submitted(g,0),"one real sample");
+    FlightRecordingUi.State s=FlightRecordingUi.initial(r.snapshot(),true);
+    yes(!s.view().canSave&&s.view().canCancel&&s.view().statusText.contains("动态画面"),"one-frame guard and feedback");
+    blocked(s,SAVE);
+    yes(r.requestStop(g,100_001_000),"automatic/host stop with one frame");
+    s=s.observe(r.snapshot());
+    yes(s.phase==CANCELLED&&s.view().statusText.equals("没有足够的动态画面"),"accurate one-frame cancellation");
+    yes(r.cleanupFailed(g),"one-frame cleanup failure");
+    s=s.observe(r.snapshot());
+    yes(s.phase==FAILED&&s.view().statusText.contains("清理未确认"),"cleanup failure preserved");
+    FlightRecordingUi.State a=FlightRecordingUi.initial(vfr(20,RECORDING,10,900,2_000_000,""),false);
+    yes(a.observe(vfr(20,RECORDING,10,900,1_000_000,""))==a,"same generation elapsed cannot regress");
+    yes(a.progress(vfr(20,RECORDING,10,900,2_100_000,"")).elapsedUs==2_100_000,"same-frame progress not discarded");
+    yes(a.progress(vfr(20,RECORDING,10,900,3_100_000,"")).view().elapsedText.equals("00:03"),"same-frame time visibly advances");
+    for(String failure:new String[]{"录像画面或编码未能继续，已停止","录制时钟异常","没有可保存的画面"})
+      yes(a.observe(vfr(20,FAILED,10,900,2_000_000,failure)).view().statusText.equals(failure),"known realtime failure mapped accurately");
+    yes(a.observe(vfr(20,RECORDING,10,5400,2_100_000,""))==a,"same generation cap cannot change");
+    yes(a.observe(limited(20,RECORDING,10,900,""))==a,"same generation realtime cannot change");
+    yes(a.observe(vfr(20,RECORDING,10,900,-1,""))==a&&
+       a.observe(vfr(20,RECORDING,10,900,30_000_001,""))==a,"invalid real elapsed refused");
+    s=a.observe(vfr(20,STOPPING,10,900,2_500_000,""));
+    yes(s.phase==STOPPING&&s.elapsedUs==2_500_000,"first finalize can advance elapsed");
+    yes(s.observe(vfr(20,SAVING,10,900,2_500_001,""))==s,"finalized duration fixed");
+    yes(s.observe(vfr(20,SAVING,11,900,2_500_000,""))==s,"finalized count fixed");
+    s=s.observe(vfr(20,CANCELLED,10,900,2_500_000,"已取消录制"));
+    yes(s.phase==CANCELLED,"valid cancel with equal time/count");
+    s=s.observe(vfr(20,FAILED,10,900,2_500_000,"录像资源清理未能确认"));
+    yes(s.phase==FAILED&&s.view().statusText.contains("清理未确认"),"valid cleanup failure with equal time/count");
+  }
   public static void main(String[] args){
     success(720,1280,FlightRecordingUi.Output.PORTRAIT);
     success(1280,720,FlightRecordingUi.Output.LANDSCAPE);
     cancellationAndFailure();maximumAndHidden();finalizedFramesAndGenerationLimit();
     actualLimitsAndAutoStop(1080,1920,false);actualLimitsAndAutoStop(1920,1080,true);
     malformedLimitsAndFixedGeneration();
+    actualVfrDeadline(1920,1080,292);actualVfrDeadline(1080,1920,304);
+    vfrGuardAndInsufficientFrames();
     boolean rejected=false;
     try{FlightRecordingUi.initial(null,false);}catch(IllegalArgumentException expected){rejected=true;}
     yes(rejected,"bad initial snapshot rejected");
-    System.out.println("FlightRecordingUiCheck PASS "+checks+" assertions; exact recorder state; both orientations, 900-frame clips, 5400-frame cap, hidden controls, duplicate requests and terminal rollback");
+    System.out.println("FlightRecordingUiCheck PASS "+checks+" assertions; exact recorder state; both orientations, fixed 900/5400-frame and realtime 292/304-sample 30s clips, hidden controls, duplicate requests and terminal rollback");
   }
 }

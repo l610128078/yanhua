@@ -36,7 +36,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
   private volatile Probe probe;
   private int checks;
   private Context app;
-  private boolean recorderSyntheticOnly,sceneRecordingOnly;
+  private boolean recorderSyntheticOnly,sceneRecordingOnly,vfrActivityOnly;
 
   static final class Probe implements Updates.Reader {
     final AtomicInteger calls=new AtomicInteger(), manifests=new AtomicInteger(), assets=new AtomicInteger();
@@ -77,6 +77,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     super.onCreate(args);
     recorderSyntheticOnly=args!=null&&"recorder".equals(args.getString("sky_gate"));
     sceneRecordingOnly=args!=null&&"scene".equals(args.getString("sky_gate"));
+    vfrActivityOnly=args!=null&&"vfr_activity".equals(args.getString("sky_gate"));
     start();
   }
   @Override public Activity newActivity(ClassLoader loader,String className,Intent intent)
@@ -598,6 +599,12 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
   @Override public void onStart(){
     if(recorderSyntheticOnly){recorderSynthetic();return;}
     if(sceneRecordingOnly){sceneRecording();return;}
+    if(vfrActivityOnly){
+      Bundle outcome=new Bundle();
+      try{outcome.putString("stream",FlightVfrActivityQa.run(this,getTargetContext().getApplicationContext(),this::stage));finish(Activity.RESULT_OK,outcome);}
+      catch(Throwable error){outcome.putString("stream","\nSKYBLOOM_FPV_VFR_ACTIVITY_FAIL "+android.util.Log.getStackTraceString(error)+"\n");finish(Activity.RESULT_CANCELED,outcome);}
+      return;
+    }
     Bundle report=new Bundle();
     try{
       app=getTargetContext().getApplicationContext();

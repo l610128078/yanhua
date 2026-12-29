@@ -25,6 +25,14 @@ public final class FlightActivity extends Activity {
   volatile int renderedFrames,particleFrames,landmarkFrames,successfulRecordingStarts,replayCount;
   volatile long sceneTimeUs;
   volatile int sceneCueCount;
+  // Null in normal builds. A package-private witness lets instrumentation compare the
+  // actual scene clock and elapsed wall times against the file, not a CFR index.
+  interface FrameWitness { void sample(long worldUs,long observedNs); }
+  volatile FrameWitness frameWitness;
+  Mix copyReplayAudioForTest(int samples)throws java.io.IOException{
+    if(frameWitness==null||samples<1||samples>30*Mix.RATE)throw new IllegalStateException("no replay QA");
+    return FlightRecorder.copyAudio(pilot.flight.show.sound,0,samples);
+  }
 
   private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
 
@@ -108,10 +116,10 @@ public final class FlightActivity extends Activity {
   private void recordChanged(FlightRecorderState.Snapshot s,android.net.Uri uri){
     if(isDestroyed()||s.generation<uiGeneration)return;uiGeneration=s.generation;
     switch(s.phase){
-      case PREPARING:record.setText("准备中");recordStatus.setVisibility(View.VISIBLE);recordStatus.setText("1080p · 30帧");break;
-      case RECORDING:record.setText("结束");recordStatus.setVisibility(View.VISIBLE);recordStatus.setText(String.format(java.util.Locale.ROOT,"%02d:%02d",s.frames/30/60,s.frames/30%60));break;
+      case PREPARING:record.setText("准备中");recordStatus.setVisibility(View.VISIBLE);recordStatus.setText("1080p · 自适应帧率");break;
+      case RECORDING:record.setText("结束");recordStatus.setVisibility(View.VISIBLE);recordStatus.setText(String.format(java.util.Locale.ROOT,"%02d:%02d",s.durationUs()/60_000_000L,s.durationUs()/1_000_000L%60));break;
       case STOPPING:case SAVING:record.setText("取消");recordStatus.setVisibility(View.VISIBLE);recordStatus.setText("正在保存");break;
-      case SAVED:record.setText("录制");recordStatus.setVisibility(View.GONE);Toast.makeText(this,uri!=null?"已保存到相册"+(s.reason.isEmpty()?"":" · "+s.reason):"录像保存状态异常",Toast.LENGTH_LONG).show();break;
+      case SAVED:record.setText("录制");recordStatus.setVisibility(View.GONE);Toast.makeText(this,uri!=null?"已保存到相册"+(s.realtime&&s.durationUs()>0?String.format(java.util.Locale.ROOT," · 实录 %.1f 帧/秒",s.frames*1_000_000.0/s.durationUs()):"")+(s.reason.isEmpty()?"":" · "+s.reason):"录像保存状态异常",Toast.LENGTH_LONG).show();break;
       case FAILED:case CANCELLED:record.setText("录制");recordStatus.setVisibility(View.GONE);Toast.makeText(this,s.reason.isEmpty()?"录制已结束":s.reason,Toast.LENGTH_SHORT).show();break;
       default:record.setText("录制");recordStatus.setVisibility(View.GONE);
     }
@@ -205,7 +213,7 @@ public final class FlightActivity extends Activity {
     int width,height;
     float turn,lift,side,speed;
     long last,nsRemainder,recordBaseUs;
-    int recordFrame,stopAfterFrames,reportedSecond=-1;
+    int reportedSecond=-1;
     Pilot(int[] options){flight=new Flight(options);recorder=new FlightRecorder(FlightActivity.this,FlightActivity.this::recordChanged);}
     void closeAudio(){if(flight.show.sound!=null)flight.show.sound.close();flight.show.sound=null;last=0;nsRemainder=0;}
     void pauseOnGl(){if(recorder.rendering())recorder.surfaceLost();last=0;nsRemainder=0;}
@@ -226,10 +234,10 @@ public final class FlightActivity extends Activity {
     }
     void startRecord(boolean replay30){
       if(width<1||height<1||renderer==null||recorder.snapshot().busy())return;
-      ensureAudio();recordBaseUs=flight.timeUs();recordFrame=0;reportedSecond=-1;
-      stopAfterFrames=replay30?900:FlightRecorderState.MAX_FRAMES;Show show=flight.show;
-      long g=recorder.start(width,height,show.sound,Math.max(0,flight.time-show.audioOffset),stopAfterFrames);
-      if(g>0)successfulRecordingStarts++;else stopAfterFrames=0;
+      ensureAudio();recordBaseUs=flight.timeUs();reportedSecond=-1;
+      Show show=flight.show;
+      long g=recorder.startRealtime(width,height,show.sound,Math.max(0,flight.time-show.audioOffset),replay30?30:180);
+      if(g>0)successfulRecordingStarts++;
       last=android.os.SystemClock.elapsedRealtimeNanos();nsRemainder=0;
     }
     @Override public void onSurfaceCreated(GL10 gl,EGLConfig config){
@@ -248,10 +256,12 @@ public final class FlightActivity extends Activity {
       if(renderer==null||width<1||height<1)return;
       ensureAudio();long now=android.os.SystemClock.elapsedRealtimeNanos(),delta=last==0?0:Math.min(100_000_000L,Math.max(0,now-last));last=now;
       if(recorder.rendering()){
-        boolean painted=recorder.draw(width,height,(w,h,dt)->{
-          flight.advanceTo(recordBaseUs+recordFrame*1_000_000L/FlightRecorderState.FPS,turn,lift,side,speed);recordFrame++;drawScene(w,h,true);
+        boolean painted=recorder.drawRealtime(width,height,(w,h,sampleUs)->{
+          FrameWitness witness=frameWitness;
+          if(witness!=null)witness.sample(recordBaseUs+sampleUs,android.os.SystemClock.elapsedRealtimeNanos());
+          flight.advanceTo(recordBaseUs+sampleUs,turn,lift,side,speed);drawScene(w,h,true);
         });
-        FlightRecorderState.Snapshot snap=recorder.snapshot();int seconds=snap.frames/FlightRecorderState.FPS;
+        FlightRecorderState.Snapshot snap=recorder.snapshot();int seconds=(int)(snap.durationUs()/1_000_000L);
         if(snap.phase==FlightRecorderState.Phase.RECORDING&&seconds!=reportedSecond){
           reportedSecond=seconds;runOnUiThread(()->{if(!isDestroyed()&&uiGeneration==snap.generation&&recorder.snapshot().phase==FlightRecorderState.Phase.RECORDING)
             recordStatus.setText(String.format(java.util.Locale.ROOT,"%02d:%02d",seconds/60,seconds%60));});
