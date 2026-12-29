@@ -1,0 +1,76 @@
+name: Publish SkyBloom 1.14.19
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-1.14.19.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'l610128078/yanhua' && github.event.before == '98d9755d895d837b49f438a715559f9d2f21e9c9'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify and publish v1.14.19 signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: l610128078/yanhua
+        run: |
+          set -euo pipefail
+          tag=v1.14.19
+          apk=SkyBloom-1.14.19.apk
+          expected=9ed5b265be001cb6e6faee713fb92e3c736f8d50caef876df696445595a55210
+          target="$GITHUB_SHA"
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          cp "downloads/$apk" "$dir/$apk"
+          cp LICENSE NOTICE THIRD_PARTY_NOTICES.md "$dir/"
+          printf '%s  %s\n' "$expected" "$apk" > "$dir/SHA256SUMS.txt"
+          (cd "$dir" && sha256sum -c SHA256SUMS.txt)
+          grep -Fx "  versionCode 52" app/build.gradle
+          grep -Fx '  versionName "1.14.19"' app/build.gradle
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          if [[ ! -x "$bt/apksigner" ]]; then
+            bt="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          fi
+          "$bt/apksigner" verify --print-certs "$dir/$apk" | grep -F 'certificate SHA-256 digest: 45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211'
+          "$bt/aapt" dump badging "$dir/$apk" | grep -m1 -F "package: name='cn.sky.bloom' versionCode='52' versionName='1.14.19'"
+          cat > "$dir/notes.md" <<'NOTES'
+          **Android 10 及以上**：下载签名 APK，可覆盖安装旧版，无须卸载。
+
+          - [备用线路（jsDelivr）](https://cdn.jsdelivr.net/gh/l610128078/yanhua@v1.14.19/downloads/SkyBloom-1.14.19.apk)
+          - [备用线路（Fastly）](https://fastly.jsdelivr.net/gh/l610128078/yanhua@v1.14.19/downloads/SkyBloom-1.14.19.apk)
+          - [备用线路（Gcore）](https://gcore.jsdelivr.net/gh/l610128078/yanhua@v1.14.19/downloads/SkyBloom-1.14.19.apk)
+
+          ### 这次更新
+          - 新增可选电影化烟花表现：火星亮芯和层次、连续拖尾、辉光曝光、动态染色烟雾、艺术配色、分阶段爆开。
+          - 优化金柳与巨型金冠样板，动态控制高密度渲染预算，原普通模式仍可用。
+          - 修复录像末尾音画时长不一致，优化密集烟花的录后混音及取消清理。
+          - 保存视频时减少后台预览资源竞争，改善横竖屏保存稳定性，保留正常取景和原有画质、音效及设置。
+          - 本版不含 FPV；已经安装 FPV 测试版且希望保留虚拟观景的用户可等待新测试版。关闭测试版更新不会自动降级。
+
+          ### 验证
+          普通正式版 [PR #143](https://github.com/l610128078/yanhua/pull/143) exact ee844a31 独立软件验收，实际模拟器低/标准/高画质横竖六组录像全部成功保存并完整解码，音画尾差均低于 250ms。[六格测试](https://github.com/l610128078/yanhua/actions/runs/52474296349)；原正常 Android [52571101692](https://github.com/l610128078/yanhua/actions/runs/52571101692) 和实际 AOSP [52571101755](https://github.com/l610128078/yanhua/actions/runs/52571101755) 启动、原模式与电影化样板等回归通过，原证书保留。实际手机相机、温升、性能和长期使用体验尚未验证；欢迎反馈问题。
+
+          ### 许可
+          允许非商业使用、修改、二创及非商业分发；保留作者繁星所爱之人（@l610128078）署名及原项目链接。商业使用须另行取得授权。软件采用 [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/)，原创文档、演示按 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)，第三方资源遵循自身许可。
+          NOTES
+          files=("$dir/$apk" "$dir/SHA256SUMS.txt" "$dir/LICENSE" "$dir/NOTICE" "$dir/THIRD_PARTY_NOTICES.md")
+          if gh release view "$tag" --repo "$GH_REPO" >/dev/null 2>&1; then
+            git fetch --no-tags origin "refs/tags/$tag:refs/tags/$tag"
+            [[ "$(git rev-parse "refs/tags/$tag^{}")" == "$target" ]]
+            mkdir "$dir/verified"
+            gh release download "$tag" --repo "$GH_REPO" --dir "$dir/verified" --pattern "$apk"
+            printf '%s  %s\n' "$expected" "$apk" | (cd "$dir/verified" && sha256sum -c -)
+            for asset in "${files[@]}"; do
+              if ! gh release view "$tag" --repo "$GH_REPO" --json assets --jq '.assets[].name' | grep -Fxq "$(basename "$asset")"; then
+                gh release upload "$tag" "$asset" --repo "$GH_REPO"
+              fi
+            done
+          else
+            gh release create "$tag" "${files[@]}" --repo "$GH_REPO" --target "$target" --title '天幕烟花 v1.14.19 · 电影化烟花与录像保存优化' --notes-file "$dir/notes.md" --latest=true
+          fi
+          gh release view "$tag" --repo "$GH_REPO" --json url,tagName,isDraft,isPrerelease,assets
