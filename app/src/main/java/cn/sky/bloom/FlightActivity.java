@@ -22,6 +22,10 @@ public final class FlightActivity extends Activity {
   private FrameLayout root;
   private GLSurfaceView sky;
   private Pilot pilot;
+  private FlightInsetControls inset;
+  private volatile boolean observerPrimary; private boolean recordBoth;
+  private boolean hint,fastBlink,tealDot,hideWhenLow;
+  private int observerPointer=-1;private float observerX,observerY;
   private Stick left,right;
   private TextView exit,route,toggle,record,recordStatus;
   private SharedPreferences prefs;
@@ -49,6 +53,17 @@ public final class FlightActivity extends Activity {
   });}
   interface FrameWitness { void sample(long worldUs,long observedNs); }
   volatile FrameWitness frameWitness;
+  interface DualWitness {
+    void encoded(boolean before,long rawNs,long us,int w,int h,FlightDualRecordingUi.Bounds bounds,boolean include,boolean observer);
+  }
+  volatile DualWitness dualWitness;
+  interface DualObserver{void read(boolean observer,long world,long draws,long composites,boolean shown,boolean presented,double yaw,double pitch);}
+  void observeDual(DualObserver out){sky.queueEvent(()->{
+    FlightDualPresentation d=pilot.dual;FlightDualView.Snapshot v=d.state==null?null:d.state.snapshot();
+    out.read(d.observer(),pilot.flight.timeUs(),d.actualDraws,d.actualComposites,d.visiblyPresented(),v!=null&&v.insetCompositionReady,
+      v==null?0:v.observerPose.yaw,v==null?0:v.observerPose.pitch);
+  });}
+
   Mix copyReplayAudioForTest(int samples)throws java.io.IOException{
     if(frameWitness==null||samples<1||samples>30*Mix.RATE)throw new IllegalStateException("no replay QA");
     return FlightRecorder.copyAudio(pilot.flight.show.sound,0,samples);
@@ -66,13 +81,16 @@ public final class FlightActivity extends Activity {
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     prefs=getSharedPreferences("fpv-display",MODE_PRIVATE);
     leftHand=prefs.getBoolean("left-hand",false);reflections=prefs.getBoolean("water-reflections",true);
+    recordBoth=prefs.getBoolean("record-both",false);hint=prefs.getBoolean("observer-hint",false);
+    fastBlink=prefs.getBoolean("observer-fast",false);tealDot=prefs.getBoolean("observer-teal",false);hideWhenLow=prefs.getBoolean("inset-hide-low",false);
     controls=new FlightControls(Flight.BAY,prefs.getBoolean("reduce-motion",false));
     root=new FrameLayout(this);root.setMotionEventSplittingEnabled(true);
     sky=new GLSurfaceView(this);sky.setEGLContextClientVersion(2);sky.setEGLConfigChooser(FlightRecorder.configChooser());
     int[] saved=Options.load(this),options=Options.def.clone();
     for(int key:new int[]{3,6,Quality.KEY,Mix.SOURCE,Show.TRAIL_WIDTH_KEY,Show.TRAIL_DENSITY_KEY,Show.ASCENT_LENGTH_KEY,Show.ASCENT_WIDTH_KEY,Show.ASCENT_DENSITY_KEY,Show.ASCENT_RATIO_KEY})options[key]=saved[key];
-    FlightArtBridge.Selection library=FlightArtBridge.capture(ArtEditor.collection(getSharedPreferences("sparkArt",0)),saved);
-    pilot=new Pilot(library.copyVisualOptions(options),library);
+    ArtCollection originals=ArtEditor.collection(getSharedPreferences("sparkArt",0));
+    FlightArtBridge.Selection library=FlightArtBridge.capture(originals,saved);
+    pilot=new Pilot(library.copyVisualOptions(saved),library,saved,originals);
     recordingUi=FlightRecordingUi.initial(pilot.recorder.snapshot(),prefs.getBoolean("hide-hud",false));
     sky.setRenderer(pilot);sky.setOnTouchListener((v,e)->backgroundTouch(e));root.addView(sky);
     exit=button("退出","退出虚拟观景");exit.setOnClickListener(v->finish());
@@ -96,12 +114,19 @@ public final class FlightActivity extends Activity {
       return true;
     });
     recordStatus=button("","录像状态");recordStatus.setFocusable(false);recordStatus.setTextSize(12);
+    inset=new FlightInsetControls(root,prefs,new FlightInsetControls.Host(){
+      public void inset(FlightDualRecordingUi.Bounds b,int w,int h){sky.queueEvent(()->pilot.dual.inset(b,w,h));}
+      public void swap(){sky.queueEvent(()->{if(pilot.dual.swap()){
+        if(pilot.dual.observer()&&pilot.flight.mode==Flight.MANUAL)pilot.flight.freezeManual();
+        observerPrimary=pilot.dual.observer();runOnUiThread(()->{if(!isDestroyed()){cancelPointers();layoutHud();}});}});}
+    });
     root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(r-l!=or-ol||b-t!=ob-ot)layoutHud();});
     root.setOnApplyWindowInsetsListener((v,insets)->{v.post(this::layoutHud);return insets;});
     setContentView(root);root.post(this::layoutHud);
     Toast.makeText(this,"轻推摇杆接管，拖动天空环视；长按录制可重播30秒",Toast.LENGTH_SHORT).show();
   }
   private void routeMenu(){
+    if(observerPrimary)return;
     final long token=controls.openOverlay();if(token==0)return;forgetPointers();
     AlertDialog dialog=new AlertDialog.Builder(this).setTitle("飞行方式")
       .setSingleChoiceItems(ROUTES,controls.snapshot().selectedPreset,(d,index)->{
@@ -110,15 +135,22 @@ public final class FlightActivity extends Activity {
       .setPositiveButton("观景设置",(d,w)->settings()).create();
     dialog.setOnDismissListener(d->controls.closeOverlay(token));dialog.show();
   }
+  private FlightObserverView.Style markerStyle(){return new FlightObserverView.Style(tealDot?0x53f5ec:0xffdc80,fastBlink?700000L:1200000L,hint);}
   private void settings(){
     final long token=controls.openOverlay();if(token==0)return;forgetPointers();
-    boolean[] chosen={controls.snapshot().reducedMotion,leftHand,reflections};
+    boolean[] chosen={controls.snapshot().reducedMotion,leftHand,reflections,recordBoth,hint,fastBlink,tealDot,hideWhenLow};
     AlertDialog dialog=new AlertDialog.Builder(this).setTitle("观景设置").setMultiChoiceItems(
-      new String[]{"减弱环视与倾斜","录制按钮靠左","显示水面反光"},chosen,(d,i,on)->{
+      new String[]{"减弱环视与倾斜","录制按钮靠左","显示水面反光","录像包含小窗（默认仅主画面）","离屏方向提示","定位点快速闪烁","定位点使用青色","低画质时暂停小窗"},chosen,(d,i,on)->{
         if(i==0){controls.setReducedMotion(on);prefs.edit().putBoolean("reduce-motion",on).apply();}
         if(i==1){leftHand=on;prefs.edit().putBoolean("left-hand",on).apply();layoutHud();}
+        if(i>=4){
+          if(i==4)hint=on;if(i==5)fastBlink=on;if(i==6)tealDot=on;if(i==7)hideWhenLow=on;
+          prefs.edit().putBoolean("observer-hint",hint).putBoolean("observer-fast",fastBlink).putBoolean("observer-teal",tealDot).putBoolean("inset-hide-low",hideWhenLow).apply();
+          FlightObserverView.Style style=markerStyle();boolean low=hideWhenLow;sky.queueEvent(()->{pilot.dual.style=style;pilot.dual.hideWhenLow=low;pilot.dual.clearCache();});
+        }
+        if(i==3){recordBoth=on;prefs.edit().putBoolean("record-both",on).apply();sky.queueEvent(()->pilot.dual.choose(on));}
         if(i==2){reflections=on;prefs.edit().putBoolean("water-reflections",on).apply();}
-      }).setPositiveButton("完成",null).create();
+      }).setNeutralButton("显示/隐藏小窗",(d,w)->inset.toggle()).setPositiveButton("完成",null).create();
     dialog.setOnDismissListener(d->controls.closeOverlay(token));dialog.show();
   }
   private void replayOnly(){
@@ -131,9 +163,18 @@ public final class FlightActivity extends Activity {
     String name=ROUTES[controls.snapshot().selectedPreset];route.setText(name+"  ▾");route.setContentDescription("选择观景路线："+name);
   }
   private void forgetPointers(){lookHandle=null;if(left!=null)left.resetLocal();if(right!=null)right.resetLocal();}
-  private void cancelPointers(){controls.cancelAll();forgetPointers();}
+  private void cancelPointers(){observerPointer=-1;controls.cancelAll();forgetPointers();if(inset!=null)inset.cancel();}
   private boolean backgroundTouch(MotionEvent e){
     int action=e.getActionMasked();
+    if(observerPrimary){
+      if(action==MotionEvent.ACTION_DOWN){observerPointer=e.getPointerId(0);observerX=e.getX();observerY=e.getY();return true;}
+      int at=e.findPointerIndex(observerPointer);
+      if(action==MotionEvent.ACTION_MOVE&&at>=0){
+        float x=e.getX(at),y=e.getY(at);double dx=(observerX-x)/Math.max(1,sky.getWidth())*2.3,dy=(y-observerY)/Math.max(1,sky.getHeight())*1.8;
+        observerX=x;observerY=y;sky.queueEvent(()->pilot.dual.turn(dx,dy));
+      }else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_UP&&e.getPointerId(e.getActionIndex())==observerPointer)observerPointer=-1;
+      return true;
+    }
     if(action==MotionEvent.ACTION_DOWN){
       if(recordingUi.hudHidden)return true;
       lookHandle=controls.begin(FlightControls.Target.LOOK,e.getPointerId(0),lookX(e,0),lookY(e,0));return true;
@@ -171,10 +212,10 @@ public final class FlightActivity extends Activity {
     FlightHudLayout next=FlightHudLayout.of((int)(root.getWidth()/den),(int)(root.getHeight()/den),(int)Math.ceil(il/den),(int)Math.ceil(it/den),
       (int)Math.ceil(ir/den),(int)Math.ceil(ib/den),getResources().getConfiguration().fontScale,leftHand?FlightHudLayout.Hand.LEFT:FlightHudLayout.Hand.RIGHT,rv.sceneHudVisible,rv.recordingStripVisible);
     if(next.padsChangedFrom(hud)){controls.layoutChanged();forgetPointers();}hud=next;
-    place(exit,hud.exit,true);place(route,hud.route,true);place(toggle,hud.hudToggle,true);
-    place(left,hud.leftPad,true);place(right,hud.rightPad,true);place(record,hud.record,true);
+    place(exit,hud.exit,true);place(route,hud.route,!observerPrimary);place(toggle,hud.hudToggle,true);
+    place(left,hud.leftPad,!observerPrimary);place(right,hud.rightPad,!observerPrimary);place(record,hud.record,true);
     toggle.setText(recordingUi.hudHidden?"显示":"收起");toggle.setContentDescription(recordingUi.hudHidden?"显示观景控件；长按设置":"收起观景控件；长按设置");
-    syncRoute();paintRecording();
+    syncRoute();paintRecording();if(inset!=null)inset.layout(hud);
   }
   private String progressText(FlightRecordingUi.View v){
     return recordingUi.phase==FlightRecorderState.Phase.RECORDING?v.elapsedText:v.statusText;
@@ -267,14 +308,15 @@ public final class FlightActivity extends Activity {
   }
   /** A single GL-thread owner for the world, GPU state, and recorder commands. */
   private final class Pilot implements GLSurfaceView.Renderer {
-    final Flight flight;final FlightRecorder recorder;final FlightQuality quality;
+    boolean lowPaused;final FlightDualPresentation dual;final Flight flight;final FlightRecorder recorder;final FlightQuality quality;
     final android.os.PowerManager power;
     FlightQuality.Budget frameBudget;
     FlightSceneRenderer renderer;int width,height;
     long last,nsRemainder,recordBaseUs,lastChoice=-1,lastUi,lastSample,lastHeaps;
     int lastUiSecond=-1,lastUiFrames=-1;boolean thermalAvailable=true;
-    Pilot(int[] options,FlightArtBridge.Selection selection){
-      flight=new Flight(options,Flight.DEFAULT_SEED,selection);
+    Pilot(int[] options,FlightArtBridge.Selection selection,int[] saved,ArtCollection originals){
+      dual=new FlightDualPresentation(saved,originals);dual.choose(recordBoth);dual.style=markerStyle();dual.hideWhenLow=hideWhenLow;
+      flight=new Flight(options,Flight.DEFAULT_SEED,selection);flight.useOrdinaryProgram();
       quality=new FlightQuality(Quality.level(options),FlightRecorderState.FPS);
       power=(android.os.PowerManager)getSystemService(POWER_SERVICE);
       recorder=new FlightRecorder(FlightActivity.this,FlightActivity.this::recordChanged);
@@ -283,12 +325,13 @@ public final class FlightActivity extends Activity {
     void resetPerf(){lastSample=0;lastHeaps=0;quality.resetTiming();}
     void pauseOnGl(){
       if(recorder.rendering())recorder.surfaceLost();
+      dual.foreground(false);dual.release();
       if(renderer!=null){renderer.close();renderer=null;}
       closeAudio();resetPerf();
     }
     void replayOnGl(){
       if(recorder.snapshot().busy())return;
-      closeAudio();flight.restart();lastChoice=-1;replayCount++;last=0;nsRemainder=0;resetPerf();
+      closeAudio();flight.restart();dual.recreateWorld();lastChoice=-1;replayCount++;last=0;nsRemainder=0;resetPerf();
     }
     void ensureAudio(){
       Show show=flight.show;
@@ -307,32 +350,45 @@ public final class FlightActivity extends Activity {
       last=SystemClock.elapsedRealtimeNanos();nsRemainder=0;resetPerf();return g>0;
     }
     @Override public void onSurfaceCreated(GL10 gl,EGLConfig cfg){
-      if(recorder.rendering())recorder.surfaceLost();renderer=new FlightSceneRenderer(flight.scene);
+      if(recorder.rendering())recorder.surfaceLost();dual.foreground(true);renderer=new FlightSceneRenderer(flight.scene);
       glClearColor(.016f,.028f,.068f,1);glEnable(GL_BLEND);glBlendFunc(GL_ONE,GL_ONE);last=0;nsRemainder=0;resetPerf();
     }
     @Override public void onSurfaceChanged(GL10 gl,int w,int h){
-      width=Math.max(1,w);height=Math.max(1,h);glViewport(0,0,width,height);resetPerf();
+      width=Math.max(1,w);height=Math.max(1,h);dual.viewport(width,height);glViewport(0,0,width,height);resetPerf();
     }
     private void drawScene(int w,int h,boolean commit){
-      frameBudget=quality.budget();int count=renderer.draw(flight,w,h,frameBudget,reflections);Show show=flight.show;
+      frameBudget=quality.budget();FlightRecorderState.Snapshot s=recorder.snapshot();
+      int count=dual.draw(flight,renderer,w,h,quality,reflections,s.phase==FlightRecorderState.Phase.RECORDING,s.generation,SystemClock.elapsedRealtimeNanos());Show show=flight.show;
+      boolean lowNow=dual.rect!=null&&dual.rate.status()==FlightDualViewBudget.Status.LOW_DISABLED;
+      if(lowPaused!=lowNow){lowPaused=lowNow;runOnUiThread(()->{if(!isDestroyed()&&inset!=null)inset.setPaused(lowNow);});}
       if(commit&&show.sound!=null)show.sound.commitFrame(flight.time-show.audioOffset);
       renderedFrames++;if(count>0)particleFrames++;if(renderer.landmarkCount>0)landmarkFrames++;
-      sceneTimeUs=flight.timeUs();sceneCueCount=flight.snapshot().activeCues.size();
+      sceneTimeUs=flight.timeUs();sceneCueCount=flight.snapshot().activeCues.size()+(flight.ordinary==null?0:flight.ordinary.shots.size());
+    }
+    void advance(long us,FlightControls.Snapshot input){
+      if(observerPrimary)flight.advanceTo(us,0,0,0,0);else flight.advanceTo(us,input.leftX,input.leftY,input.rightX,input.rightY);
     }
     @Override public void onDrawFrame(GL10 gl){
       if(renderer==null||width<1||height<1||!resumed)return;
       long now=SystemClock.elapsedRealtimeNanos(),cpuStart=Debug.threadCpuTimeNanos();
       try {
         FlightControls.Snapshot input=controls.snapshot();
-        if(input.selectionRevision!=lastChoice){flight.select(input.selectedPreset);lastChoice=input.selectionRevision;}
-        flight.setViewOffset(input.lookX,input.lookY,input.comfortScale);
-        ensureAudio();long delta=last==0?0:Math.min(100_000_000L,Math.max(0,now-last));last=now;
+        if(input.selectionRevision!=lastChoice){if(!observerPrimary)flight.select(input.selectedPreset);lastChoice=input.selectionRevision;}
+        if(!observerPrimary)flight.setViewOffset(input.lookX,input.lookY,input.comfortScale);
+        ensureAudio();long delta=last==0?0:Math.max(0,now-last);last=now;
         if(recorder.rendering()){
           boolean painted=recorder.drawRealtime(width,height,(w,h,sampleUs)->{
             FrameWitness witness=frameWitness;
             if(witness!=null)witness.sample(recordBaseUs+sampleUs,SystemClock.elapsedRealtimeNanos());
-            flight.advanceTo(recordBaseUs+sampleUs,input.leftX,input.leftY,input.rightX,input.rightY);drawScene(w,h,true);
+            FlightRecorderState.Snapshot live=recorder.snapshot();long rawNs=recorder.proposedRealtimePtsNs(live.generation);
+            if(rawNs/1000!=sampleUs)throw new IllegalStateException("recording PTS mismatch");
+            dual.beginSample(live.generation);advance(recordBaseUs+sampleUs,input);drawScene(w,h,true);
+            DualWitness witnessDual=dualWitness;
+            if(witnessDual!=null)witnessDual.encoded(true,rawNs,sampleUs,w,h,dual.rect,false,dual.latestMainObserver);
+            dual.encodeComposition(flight,w,h,rawNs);
+            if(witnessDual!=null)witnessDual.encoded(false,rawNs,sampleUs,w,h,dual.rect,dual.lastEncodedInset,dual.latestMainObserver);
           });
+          if(painted&&dual.lastEncodedInset)dual.presentedPreview();
           FlightRecorderState.Snapshot snap=recorder.snapshot();int seconds=(int)(snap.durationUs()/1_000_000L);
           if(snap.phase==FlightRecorderState.Phase.RECORDING&&(seconds!=lastUiSecond||lastUiFrames<2&&snap.frames>=2||now-lastUi>=500_000_000L)){
             lastUiSecond=seconds;lastUiFrames=snap.frames;lastUi=now;
@@ -341,9 +397,16 @@ public final class FlightActivity extends Activity {
           if(!painted&&!android.opengl.EGL14.EGL_NO_CONTEXT.equals(android.opengl.EGL14.eglGetCurrentContext()))drawScene(width,height,false);
           nsRemainder=0;
         }else{
+          FlightRecorderState.Snapshot terminal=recorder.snapshot();
+          if(terminal.phase==FlightRecorderState.Phase.STOPPING||terminal.phase==FlightRecorderState.Phase.SAVING||
+             terminal.phase==FlightRecorderState.Phase.SAVED||terminal.phase==FlightRecorderState.Phase.CANCELLED||terminal.phase==FlightRecorderState.Phase.FAILED)
+            dual.finishGeneration(terminal.generation);
           long ns=delta+nsRemainder;nsRemainder=ns%1000;
-          flight.advanceTo(flight.timeUs()+ns/1000,input.leftX,input.leftY,input.rightX,input.rightY);drawScene(width,height,true);
+          flight.advancePreviewTo(flight.timeUs()+ns/1000,observerPrimary?0:input.leftX,observerPrimary?0:input.leftY,observerPrimary?0:input.rightX,observerPrimary?0:input.rightY);drawScene(width,height,true);
         }
+        // Recorder has submitted and blitted its pristine source; UI is never in the texture.
+        // MAIN_ONLY draws its inset only on this default (preview) surface.
+        if(!recorder.rendering()||!dual.lastEncodedInset)dual.composite(flight,width,height);
       } finally {
         long interval=lastSample>0?now-lastSample:-1,cpu=Debug.threadCpuTimeNanos()-cpuStart;lastSample=now;
         long heap=-1,nativeHeap=-1;int thermal=FlightQuality.THERMAL_UNKNOWN;

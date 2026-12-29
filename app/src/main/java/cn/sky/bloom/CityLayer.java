@@ -81,7 +81,8 @@ final class CityLayer {
     boolean audioPlayed;
     float emphasis;
 
-    Burst(Site site,float when) {
+    Burst(Site site,float when){this(site,when,false,null);}
+    Burst(Site site,float when,boolean indexed,SparkArt work) {
       start = when; sector = site.sector;visibleAscent=show.showAscent(fired+1);
       double bearing = site.bearing + (rand() - .5) * .038;
       range = Math.min(bound * .99f, Observation.range(show.opt,site.range * (.91f + .13f * rand())));
@@ -96,7 +97,7 @@ final class CityLayer {
       ascent=Math.min(2.9f,1.05f+1.55f*(z-groundZ)/450f);
       time=start+ascent;
       float pick = rand();
-      design=show.cityArtMix.next(show.designs);
+      design=indexed?work:show.cityArtMix.next(show.designs);
       kind = design!=null?1:pick < .18f ? 0 : pick < .68f ? 1 : pick < .88f ? 2 : 3;
       radius = site.size * (.62f + .76f * rand()) * (kind == 0 ? .48f : 1)
           * (design==null?1:design.sizeFactor());
@@ -304,6 +305,11 @@ final class CityLayer {
       for(int i=0;i<perSector;i++)sites[sector*perSector+i]=new Site(sector,i);
   }
 
+  // Only the FPV timeline calls this; ordinary AR keeps its original RNG and advance().
+  Burst flightBurst(int site,long startUs,long key,long ordinal,SparkArt art){
+    if(!show.flight)throw new IllegalStateException("virtual city only");
+    random.setSeed(key);fired=ordinal;return new Burst(sites[site],(float)(startUs/1e6),true,art);
+  }
   void advance(float now) {
     float before=last;
     float elapsed=Math.max(0,Math.min(10,now-last));

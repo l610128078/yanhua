@@ -10,7 +10,7 @@ class Show {
       ByteBuffer.allocateDirect(70000 * 32).order(ByteOrder.nativeOrder()).asFloatBuffer();
   final FloatBuffer smokePoints=ByteBuffer.allocateDirect(4096*32).order(ByteOrder.nativeOrder()).asFloatBuffer();
   int smokeCount,groundPoints,groundSmoke;
-  boolean liveCamera,flight;
+  boolean liveCamera,flight,flightCaptureAll;
   float flightAltitude;
   GroundPlane.View groundView;
 
@@ -612,7 +612,7 @@ class Show {
       if (t < 0) {
         if(!visibleAscent&&!worldCue)return;
         // Reject launch paths behind the camera before drawing their sparks.
-        if (-(m[2] * x + m[5] * y) + Math.max(0, -m[8] * z) < -65 && Math.hypot(x, y) > 100) return;
+        if (!flightCaptureAll && -(m[2] * x + m[5] * y) + Math.max(0, -m[8] * z) < -65 && Math.hypot(x, y) > 100) return;
         boolean baseVisible=supported(launchX(-delay),launchY(-delay),groundZ);
         // Long luminous segments retain a recognizable ascending trace even
         // when distant shells use fewer particles. All shells get this pass.
@@ -1109,40 +1109,9 @@ class Show {
     float sample=Math.max(0,Math.min(1,(milliseconds-18)/28));
     loadPressure=loadPressure*.91f+sample*.09f;
   }
-  int frame(float t, float[] rotation, float horizontal, float vertical) {
-    points.clear();
-    smokePoints.clear();
-    m = rotation;
-    fx = horizontal;
-    fy = vertical;
-    mainArtPoints=0;
-    if(GiantShow.solo(opt)){
-      groundPoints=groundSmoke=0;
-      drawGiants(t);return finishFrame();
-    }
-    if(GroundShow.active(opt)){
-      if(ground==null)ground=new GroundShow(this);
-      ground.frame(t);
-    }
-    if(GroundShow.mode(opt)==GroundShow.ORIGINAL&&GroundEffects.enabled(opt)){if(near==null)near=new NearLayer(this);near.frame(t);}
-    groundPoints=points.position()/8;groundSmoke=smokePoints.position()/8;
-    // Keep the verified ground prefix intact. The feature event shares only
-    // the camera, audio clock and particle budget with the regular programme.
-    if(GiantShow.mixed(opt)&&t>=3.5f){
-      drawGiants(t);
-    }
-    if(GroundShow.mode(opt)==GroundShow.ONLY)return finishFrame();
-    if(profile!=null&&profile.pattern==6&&previewDesign==null){
-      if(newYear==null)newYear=new NewYear(this);
-      newYear.frame(t);
-      return finishFrame();
-    }
-    if(NewYear.selection(opt)!=0&&previewDesign==null){
-      if(newYear==null)newYear=new NewYear(this);
-      newYear.selectedFrame(t);
-      if(opt[0]==Flowers.CUSTOM&&Flowers.mask(opt)==0)return finishFrame();
-    }
-    if(mainArt!=null)mainArt.launch(this,t);
+  // Extracted verbatim from frame: the ordinary screen and FPV consume this SAME wave planner.
+  // It advances only when due, using the supplied Show's original patterns, bag and art mixer.
+  void planOrdinaryWave(float t){
     if (t >= next) {
       int n = new int[] {1, 3, 6}[opt[1]];
       if(density==1)n=Math.max(1,(n+1)/2);
@@ -1204,6 +1173,42 @@ class Show {
       wave++;
       next = t + period + rand() * .33f;
     }
+  }
+  int frame(float t, float[] rotation, float horizontal, float vertical) {
+    points.clear();
+    smokePoints.clear();
+    m = rotation;
+    fx = horizontal;
+    fy = vertical;
+    mainArtPoints=0;
+    if(GiantShow.solo(opt)){
+      groundPoints=groundSmoke=0;
+      drawGiants(t);return finishFrame();
+    }
+    if(GroundShow.active(opt)){
+      if(ground==null)ground=new GroundShow(this);
+      ground.frame(t);
+    }
+    if(GroundShow.mode(opt)==GroundShow.ORIGINAL&&GroundEffects.enabled(opt)){if(near==null)near=new NearLayer(this);near.frame(t);}
+    groundPoints=points.position()/8;groundSmoke=smokePoints.position()/8;
+    // Keep the verified ground prefix intact. The feature event shares only
+    // the camera, audio clock and particle budget with the regular programme.
+    if(GiantShow.mixed(opt)&&t>=3.5f){
+      drawGiants(t);
+    }
+    if(GroundShow.mode(opt)==GroundShow.ONLY)return finishFrame();
+    if(profile!=null&&profile.pattern==6&&previewDesign==null){
+      if(newYear==null)newYear=new NewYear(this);
+      newYear.frame(t);
+      return finishFrame();
+    }
+    if(NewYear.selection(opt)!=0&&previewDesign==null){
+      if(newYear==null)newYear=new NewYear(this);
+      newYear.selectedFrame(t);
+      if(opt[0]==Flowers.CUSTOM&&Flowers.mask(opt)==0)return finishFrame();
+    }
+    if(mainArt!=null)mainArt.launch(this,t);
+    planOrdinaryWave(t);
     int active = 0;
     illumination = 0;
     if(cityMode){

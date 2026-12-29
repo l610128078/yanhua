@@ -10,7 +10,15 @@ final class FlightArtRuntime {
   private final long seed;
   private final int[] kinds;
   private final HashMap<String,FlightArtBridge.Work> works=new HashMap<>();
-  private long cycle=-1, lastDraw=-1, lastRound=-1;
+  private long cycle=-1,lastRound=-1;
+  FlightCityTimeline cityClock;
+  private long silenceUs=-1;
+  void silenceThrough(long us){silenceUs=us;for(GiantShow s:show.giants)silenceGiant(s);}
+  private void silenceGiant(GiantShow s){if(silenceUs<0)return;
+    if(silenceUs>=Math.round((double)s.start*1e6))s.launched=true;
+    if(silenceUs>=Math.round((double)s.burst*1e6))s.reported=true;
+    if(silenceUs>=Math.round((double)s.burst*1e6)+800000)s.secondary=true;
+  }
   private LayerShow show;
   enum MainRole { NONE, TEXT, IMAGE }
   private FlightWorld.Cue textCue,imageCue;
@@ -34,25 +42,30 @@ final class FlightArtRuntime {
   private static final class LayerShow extends Show {
     float east,north,up;
     int end,smokeEnd;
-    boolean layer;
+    boolean layer;FlightProjectionFrame.Builder capture;
     LayerShow(int[] o){super(o,Show.upright(0,0),null);}
     @Override void stroke(float x,float y,float z,float size,int color,float power,
                           float haze,float dx,float dy,float dz){
       if(layer){
-        if(points.position()>=end)return;
+        if(capture==null&&points.position()>=end)return;
         x-=east;y-=north;z-=up;
       }
-      super.stroke(x,y,z,size,color,power,haze,dx,dy,dz);
+      if(capture!=null)capture.add(x,y,z,size,color,power,haze,dx,dy,dz);
+      if(!layer||points.position()<end)super.stroke(x,y,z,size,color,power,haze,dx,dy,dz);
     }
     @Override void cloud(float x,float y,float z,float size,int color,float opacity,float phase){
       if(layer){
-        if(smokePoints.position()>=smokeEnd)return;
+        if(capture==null&&smokePoints.position()>=smokeEnd)return;
         x-=east;y-=north;z-=up;
       }
-      super.cloud(x,y,z,size,color,opacity,phase);
+      if(capture!=null)capture.cloud(x,y,z,size,color,opacity,phase);
+      if(!layer||smokePoints.position()<smokeEnd)super.cloud(x,y,z,size,color,opacity,phase);
     }
   }
 
+  void partition(int group,int quota){if(show.capture!=null)show.capture.partition(group,quota);}
+  private int layerRoom(){return show.capture==null?(show.end-show.points.position())/8:show.capture.layerRoom();}
+  void capture(FlightProjectionFrame.Builder value){show.capture=value;show.flightCaptureAll=value!=null;}
   static Show newShow(int[] options){
     int[] o=options.clone();
     // FlightActivity copies density but may leave the virtual field at zero.
@@ -98,13 +111,14 @@ final class FlightArtRuntime {
   }
 
   void reset(Flight f){
-    cycle=lastDraw=lastRound=-1;
+    cycle=lastRound=-1;silenceUs=-1;
     works.clear();
     show.giants.clear();
     show.giant=null;
     show.cityArtRandom.setSeed(seed^0x43697479536c6f74L);
     show.designs=selection.copyMixDesigns();
     show.city=selection.city.enabled?new CityLayer(show,new Random(seed^0x43495459L)):null;
+    cityClock=show.city==null?null:new FlightCityTimeline(show.city,seed^0x54574f56494557L);
   }
 
   // Slot selection is independent of visibility and FPS. Reconstruct just
@@ -186,7 +200,7 @@ final class FlightArtRuntime {
           shell.launched=now-start>.15f;
           shell.reported=now-shell.burst>.15f;
           shell.secondary=now-shell.burst>.95f;
-          show.giants.add(shell);
+          silenceGiant(shell);show.giants.add(shell);
         }
       }
       lastRound=round;
@@ -195,38 +209,49 @@ final class FlightArtRuntime {
   }
 
   void draw(Flight f,FlightQuality.Budget budget){
-    if(!selection.giant.active && show.city==null)return;
+    boolean special=f.ordinary!=null&&!GiantShow.solo(show.opt)&&(GroundShow.active(show.opt)||Presets.newYear(show.opt)||NewYear.selection(show.opt)!=0);
+    if(!selection.giant.active && show.city==null&&!special)return;
     float now=f.time;
-    int room=show.points.remaining()/8;
+    int room=show.capture==null?show.points.remaining()/8:show.capture.room();
     FlightArtBridge.FrameBudget b=selection.budget(budget.preset,room,0,
         selection.giant.active && (!selection.giant.mixed || now>=3.5f)?64000:0,
         show.city==null?0:23000);
     show.east=f.east;show.north=f.north;show.up=f.altitude-show.eye;
     show.layer=true;
     try{
+      if(show.capture!=null)show.capture.smokeBudget(budget);
       show.smokeEnd=show.smokePoints.position()+8*budget.smokePuffs(show.smokePoints.remaining()/8);
+      if(special){
+        Sound original=show.sound;show.end=show.points.limit();partition(1,room);
+        if(f.ordinary.silentSpecial)show.sound=null;
+        try {
+          if(GroundShow.active(show.opt)){if(show.ground==null)show.ground=new GroundShow(show);show.ground.frame(now);}
+          if(GroundShow.mode(show.opt)!=GroundShow.ONLY&&(Presets.newYear(show.opt)||NewYear.selection(show.opt)!=0)){
+            if(show.newYear==null)show.newYear=new NewYear(show);
+            if(Presets.newYear(show.opt))show.newYear.frame(now);else show.newYear.selectedFrame(now);
+          }
+        }finally{show.sound=original;f.ordinary.silentSpecial=false;}
+      }
       show.end=show.points.position()+8*b.giant;
-      giants(now);
+      partition(2,b.giant);giants(now);
       CityLayer city=show.city;
       if(city!=null){
-        if(lastDraw!=f.timeUs()){
-          city.advance(now);
-          lastDraw=f.timeUs();
-        }
+        partition(3,b.city);
+        // Already advanced by the world owner; presentation never schedules city events.
         int start=show.points.position();
         show.end=start+8*b.city;
         // CityLayer.lights culls from the static observer. Use its existing
         // burst renderers and let Show project from the moving eye instead.
         int far=0;
         for(CityLayer.Burst burst:city.bursts){
-          if(show.points.position()>=show.end)break;
-          if(burst.rising(now))burst.renderLaunch(now,(show.end-show.points.position())/8);
+          if(layerRoom()<=0)break;
+          if(burst.rising(now))burst.renderLaunch(now,layerRoom());
         }
         for(CityLayer.Burst burst:city.bursts){
-          if(show.points.position()>=show.end)break;
+          if(layerRoom()<=0)break;
           if(!burst.live(now))continue;
           if(burst.far() && far++%budget.farDecorationStride!=0)continue;
-          if(burst.drawBudget()<=(show.end-show.points.position())/8)burst.renderVisible(now);
+          if(burst.drawBudget()<=layerRoom())burst.renderVisible(now);
         }
         city.lastPoints=(show.points.position()-start)/8;
         city.smoke(now);
