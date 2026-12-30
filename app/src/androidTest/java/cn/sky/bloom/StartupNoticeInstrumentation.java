@@ -44,12 +44,15 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     final byte[] signed;final boolean beta;
     Probe(boolean blocked)throws Exception{this(blocked,false);}
     Probe(boolean blocked,boolean beta) throws Exception {
+      this(blocked,beta,99,beta?"1.14.99-beta.1":"1.14.99");
+    }
+    Probe(boolean blocked,boolean beta,long code,String name) throws Exception {
       this.beta=beta;
       gate=new CountDownLatch(blocked?1:0);
       KeyPairGenerator generator=KeyPairGenerator.getInstance("RSA");
       generator.initialize(2048);key=generator.generateKeyPair();
       String sha=Release.digest("fixture only, no APK".getBytes(StandardCharsets.UTF_8));
-      String properties="versionCode=99\nversionName="+(beta?"1.14.99-beta.1":"1.14.99")+"\nnotes=仅限隔离验收\nsha256="+sha+"\n";
+      String properties="versionCode="+code+"\nversionName="+name+"\nnotes=仅限隔离验收\nsha256="+sha+"\n";
       Release unsigned=new Release(properties);
       Signature signer=Signature.getInstance("SHA256withRSA");
       signer.initSign(key.getPrivate());signer.update(unsigned.signingBytes());
@@ -680,6 +683,20 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
       await(()->Updates.betaEnabled(app),5000,"Beta checkbox did not persist on");
       click("接收测试版更新");
       await(()->!Updates.betaEnabled(app),5000,"Beta checkbox did not persist off");
+      // Use the real manual check UI with a signed synthetic manifest for
+      // the opposite channel at precisely the installed internal version.
+      long localCode=Updates.installed(app).getLongVersionCode();
+      String localName=Updates.installed(app).versionName;
+      boolean targetBeta=!localName.contains("-beta.");
+      String targetName=targetBeta?localName+"-beta.1":localName.split("-beta",2)[0];
+      require(app.getSharedPreferences("updates",0).edit().putBoolean(Updates.BETA_KEY,targetBeta).commit(),"Choose opposite channel");
+      Probe paired=new Probe(false,targetBeta,localCode,targetName);
+      runOnMainSync(()->Updates.check(settings,true,paired));
+      await(()->windowText("直接下载")&&windowText((targetBeta?"切换到测试版 v":"切换到正式版 v")+targetName),10000,"Equal-code channel switch missing");
+      require(paired.manifests.get()==UpdateNetwork.checks(targetBeta).length,"Not exactly selected channel");
+      noDownload(paired,"paired channel details only");
+      sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+      require(app.getSharedPreferences("updates",0).edit().putBoolean(Updates.BETA_KEY,false).commit(),"Reset channel");
       runOnMainSync(settings::finish);
       await(()->focused(off),15000,"Return from settings failed");
       finishMain(off);

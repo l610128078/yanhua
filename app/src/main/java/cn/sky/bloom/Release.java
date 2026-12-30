@@ -65,6 +65,19 @@ final class Release {
     return code > installed;
   }
 
+  // Same generation on the opposite channel is a deliberate replacement,
+  // not a downgrade. Never offer an unsigned legacy manifest for a switch.
+  boolean switchesChannel(long installed, String installedName) {
+    if (code != installed || signature.isEmpty() || !validVersionName(installedName)) return false;
+    boolean installedBeta = installedName.contains("-beta.");
+    return beta() != installedBeta
+        && name.split("-beta\\.", 2)[0].equals(installedName.split("-beta\\.", 2)[0]);
+  }
+
+  boolean installable(long installed, String installedName) {
+    return newer(installed) || switchesChannel(installed, installedName);
+  }
+
   byte[] signingBytes() {
     // LF-separated, UTF-8 canonical form. Notes contain decoded Properties escapes.
     return ("SkyBloom-update-v1\n" + code + "\n" + name + "\n" + sha256 + "\n" + notes + "\n")

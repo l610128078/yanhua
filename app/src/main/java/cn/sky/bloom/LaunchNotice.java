@@ -23,8 +23,8 @@ final class LaunchNotice {
     started=true;
     return enabled;
   }
-  void offer(Release r,long installed,boolean enabled){
-    pending=enabled&&r!=null&&r.newer(installed)?r:null;
+  void offer(Release r,long installed,String installedName,boolean enabled){
+    pending=enabled&&r!=null&&r.installable(installed,installedName)?r:null;
     if(observer!=null)observer.run();
   }
   Release show(boolean enabled,boolean idle,long now){
@@ -38,11 +38,10 @@ final class LaunchNotice {
     dismiss();
     return r;
   }
-  // Called on focus/accept after changes made in Settings. A previously
-  // checked beta notice must not survive disabling beta updates.
-  boolean discardBeta(){
-    if(pending!=null&&pending.beta())pending=null;
-    if(visible!=null&&visible.beta()){dismiss();return true;}
+  // A notice on the previously selected channel must not survive a switch.
+  boolean discardOtherChannel(boolean beta){
+    if(pending!=null&&pending.beta()!=beta)pending=null;
+    if(visible!=null&&visible.beta()!=beta){dismiss();return true;}
     return false;
   }
   void dismiss(){visible=null;}
