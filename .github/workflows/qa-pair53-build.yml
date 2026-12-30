@@ -1,0 +1,40 @@
+name: Build unsigned SkyBloom 1.14.20 release candidate
+on:
+  push:
+    branches: ['qa/stable-1.14.20-pair53-unsigned']
+    paths: ['.github/workflows/qa-pair53-build.yml']
+permissions:
+  contents: read
+jobs:
+  unsigned:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: '2727fcad12c6e65b4d0bc7dde260c30ad8a9611f'
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Build exact non-debuggable release
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "2727fcad12c6e65b4d0bc7dde260c30ad8a9611f"
+          ./gradlew --no-daemon :app:assembleRelease
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          test -s "$apk"
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          "$bt/aapt" dump badging "$apk" | grep -F "package: name='cn.sky.bloom' versionCode='53' versionName='1.14.20'"
+          ! "$bt/aapt" dump xmltree "$apk" AndroidManifest.xml | grep -F 'android:debuggable'
+          unzip -p "$apk" assets/changelog.md | cmp - CHANGELOG.md
+          "$bt/zipalign" -c -P 16 4 "$apk"
+          sha256sum "$apk"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: SkyBloom-1.14.20-unsigned-release
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 3
