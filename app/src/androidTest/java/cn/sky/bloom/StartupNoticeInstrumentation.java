@@ -353,7 +353,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     try(java.io.InputStreamReader reader=new java.io.InputStreamReader(app.getAssets().open(ReleaseHistory.ASSET),StandardCharsets.UTF_8)){
       java.util.List<ReleaseHistory.Entry> records=ReleaseHistory.read(reader);
       long current=Updates.installed(app).getLongVersionCode();
-      require(ReleaseHistory.current(records,current)!=null&&ReleaseHistory.previous(records,current).get(0).code==51&&records.get(records.size()-1).code==1,"Packaged full history through 1.0");
+      require(ReleaseHistory.current(records,current)!=null&&ReleaseHistory.previous(records,current).get(0).code==52&&ReleaseHistory.previous(records,current).get(1).code==51&&records.get(records.size()-1).code==1,"Packaged full history through 1.0");
     }
   }
   private boolean enterText(AccessibilityNodeInfo n,String value){
