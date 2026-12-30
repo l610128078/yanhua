@@ -13,10 +13,11 @@ final class ReleaseHistoryCheck {
     java.util.regex.Matcher m=java.util.regex.Pattern.compile("versionCode\\s+(\\d+)").matcher(gradle);require(m.find(),"version code");long installed=Long.parseLong(m.group(1));
     ReleaseHistory.Entry current=ReleaseHistory.current(rows,installed);
     require(current!=null&&current==rows.get(0)&&gradle.contains("versionName \""+current.version+"\""),"current matches build, not online release");
-    require(current.notes.contains("• ")&&current.notes.contains("音画时长不一致"),"rendered notes");
+    require(current.notes.contains("• ")&&current.notes.contains("升空尾迹颜色")&&current.notes.contains("跟随即将绽放"),"rendered notes");
     List<ReleaseHistory.Entry> old=ReleaseHistory.previous(rows,installed);
-    require(current.matches("  V"+current.version+" ")&&current.matches("后台预览资源竞争")&&current.matches("")
+    require(current.matches("  V"+current.version+" ")&&current.matches("升空尾迹颜色")&&current.matches("")
         &&!current.matches("unmatched-term-09731"),"offline filtering");
+    require(old.stream().anyMatch(e->e.code==52&&e.matches("音画时长不一致")&&e.matches("后台预览资源竞争")&&e.matches("电影化")),"prior 1.14.19 remains searchable");
     require(old.stream().anyMatch(e->e.code==51&&e.matches("观看距离范围")&&e.matches("360° 环绕")),"prior 1.14.18 distance and 360 history remains searchable");
     require(old.stream().anyMatch(e->e.code==49&&e.matches("三羊开泰")),"prior stable release remains");
     require(old.stream().anyMatch(e->e.matches("卡片对齐")),"previous fix remains in history");
