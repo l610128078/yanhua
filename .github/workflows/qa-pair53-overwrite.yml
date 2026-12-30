@@ -1,0 +1,119 @@
+name: Verify signed stable and beta reciprocal overwrite
+on:
+  push:
+    branches: ['qa/stable-1.14.20-pair53-overwrite']
+    paths: ['.github/workflows/qa-pair53-overwrite.yml']
+permissions:
+  contents: read
+jobs:
+  compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify all APK identities
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out/pair53
+          cp downloads/SkyBloom-1.14.20.apk out/pair53/stable.apk
+          curl --fail --location --retry 2 -o out/pair53/beta.apk https://github.com/l610128078/yanhua/releases/download/v1.14.20-beta.1/SkyBloom-1.14.20-beta.1.apk
+          curl --fail --location --retry 2 -o out/pair53/old.apk https://github.com/l610128078/yanhua/releases/download/v1.14.19/SkyBloom-1.14.19.apk
+          (cd out/pair53; printf '%s  %s\n' '782a4bf72e9ea644948a66663ffdf78418082c5fbce67ec681a12855ba0515ba' stable.apk '107d52752e1f5584da4a0dacecd0c139e88c2ef9d59a2b59f6dddf69fb5fa1b2' beta.apk '9ed5b265be001cb6e6faee713fb92e3c736f8d50caef876df696445595a55210' old.apk | sha256sum -c -)
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          for v in stable beta old; do
+            "$bt/apksigner" verify --print-certs "out/pair53/$v.apk" | grep -F 'certificate SHA-256 digest: 45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211'
+            ! "$bt/aapt" dump xmltree "out/pair53/$v.apk" AndroidManifest.xml | grep -F 'android:debuggable'
+          done
+          "$bt/aapt" dump badging out/pair53/stable.apk | grep -F "package: name='cn.sky.bloom' versionCode='53' versionName='1.14.20'"
+          "$bt/aapt" dump badging out/pair53/beta.apk | grep -F "package: name='cn.sky.bloom' versionCode='53' versionName='1.14.20-beta.1'"
+          "$bt/aapt" dump badging out/pair53/old.apk | grep -F "package: name='cn.sky.bloom' versionCode='52' versionName='1.14.19'"
+      - name: Real Android install, upgrade and reciprocal replacement
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          avdmanager="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          "$sdkmanager" --install emulator platform-tools 'system-images;android-30;default;x86_64'
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/pair53-user"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          unset ANDROID_SDK_HOME
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$avdmanager" create avd --force -n pair53 -k 'system-images;android-30;default;x86_64' --device pixel_4 --path "$ANDROID_AVD_HOME/pair53.avd"
+          emulator -avd pair53 -no-window -noaudio -no-boot-anim -gpu swiftshader_indirect -memory 4096 -cores 2 -no-snapshot > out/pair53/emulator.log 2>&1 &
+          pid=$!
+          trap 'adb logcat -b crash -d > out/pair53/crash.log || true; adb emu kill || true; kill "$pid" || true' EXIT
+          export PID="$pid"
+          timeout 300s bash -c 'until [ "$(adb get-state 2>/dev/null || true)" = device ]; do kill -0 "$PID" || exit 1; sleep 2; done; until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do kill -0 "$PID" || exit 1; sleep 2; done'
+          adb shell input keyevent 82
+          for attempt in 1 2 3; do
+            if timeout 15s adb wait-for-device && timeout 15s adb root && timeout 30s adb wait-for-device && [ "$(timeout 10s adb shell id -u | tr -d "\r")" = 0 ]; then break; fi
+          done
+          test "$(adb shell id -u | tr -d "\r")" = 0
+          adb shell 'iptables -w 30 -I OUTPUT 1 ! -o lo -j DROP'
+          adb shell 'ip6tables -w 30 -I OUTPUT 1 ! -o lo -j DROP'
+          adb shell 'iptables -w 30 -C OUTPUT ! -o lo -j DROP'
+          adb shell 'ip6tables -w 30 -C OUTPUT ! -o lo -j DROP'
+          adb logcat -c
+          pkg=cn.sky.bloom
+          data=/data/user/0/$pkg
+          adb install -g out/pair53/old.apk | tee out/pair53/installs.txt
+          adb shell am force-stop "$pkg"
+          old_uid="$(adb shell stat -c %u "$data" | tr -d "\r")"
+          old_time="$(adb shell dumpsys package "$pkg" | tr -d "\r" | grep -m1 'firstInstallTime=')"
+          test -n "$old_uid" && test -n "$old_time"
+          # Only disposable synthetic data. Add a shared setting plus an extra stable-only key.
+          printf '<?xml version="1.0" encoding="utf-8" standalone="yes" ?><map><boolean name="openingDemoSeen" value="true" /><boolean name="openingDemoRequested" value="false" /><int name="k70" value="2" /></map>' > out/pair53/show.xml
+          printf '<?xml version="1.0" encoding="utf-8" standalone="yes" ?><map><boolean name="checkOnLaunch" value="false" /><boolean name="includeBetaUpdates" value="true" /></map>' > out/pair53/updates.xml
+          adb shell "mkdir -p '$data/shared_prefs'; chown $old_uid:$old_uid '$data/shared_prefs'; chmod 771 '$data/shared_prefs'; restorecon -R '$data/shared_prefs'"
+          for pref in show updates; do
+            adb push "out/pair53/$pref.xml" "/data/local/tmp/pair53-$pref.xml"
+            adb shell "cp /data/local/tmp/pair53-$pref.xml '$data/shared_prefs/$pref.xml'; chown $old_uid:$old_uid '$data/shared_prefs/$pref.xml'; chmod 660 '$data/shared_prefs/$pref.xml'; restorecon '$data/shared_prefs/$pref.xml'"
+          done
+          adb shell "printf 'pair53-synthetic-sentinel' > '$data/pair53-sentinel'; chown $old_uid:$old_uid '$data/pair53-sentinel'; chmod 600 '$data/pair53-sentinel'; restorecon '$data/pair53-sentinel'"
+          check_installed() {
+            local expected="$1"
+            adb shell dumpsys package "$pkg" | tr -d "\r" > out/pair53/package-latest.txt
+            grep -F 'versionCode=53' out/pair53/package-latest.txt
+            grep -E "^ *versionName=$expected$" out/pair53/package-latest.txt
+            test "$(adb shell stat -c %u "$data" | tr -d "\r")" = "$old_uid"
+            test "$(grep -m1 'firstInstallTime=' out/pair53/package-latest.txt)" = "$old_time"
+            test "$(adb shell cat "$data/pair53-sentinel" | tr -d "\r")" = pair53-synthetic-sentinel
+            adb shell cat "$data/shared_prefs/show.xml" | grep -F 'name="k70" value="2"'
+            adb shell cat "$data/shared_prefs/updates.xml" | grep -F 'name="includeBetaUpdates" value="true"'
+            adb shell am start -W -n "$pkg/.Main" | tee -a out/pair53/installs.txt
+            sleep 3
+            adb shell pidof "$pkg" | grep -E '[0-9]+'
+            adb shell am start -W -n "$pkg/.Options" | tee -a out/pair53/installs.txt
+            sleep 2
+            adb shell pidof "$pkg" | grep -E '[0-9]+'
+            adb shell am force-stop "$pkg"
+            adb shell 'iptables -w 30 -C OUTPUT ! -o lo -j DROP'
+            adb shell 'ip6tables -w 30 -C OUTPUT ! -o lo -j DROP'
+            echo "PAIR_PASS $expected same UID, firstInstallTime, preferences and sentinel"
+          }
+          adb install -r out/pair53/stable.apk | tee -a out/pair53/installs.txt
+          check_installed '1\.14\.20'
+          adb install -r out/pair53/beta.apk | tee -a out/pair53/installs.txt
+          check_installed '1\.14\.20-beta\.1'
+          adb install -r out/pair53/stable.apk | tee -a out/pair53/installs.txt
+          check_installed '1\.14\.20'
+          adb logcat -b crash -d > out/pair53/crash.log
+          ! grep -F 'FATAL EXCEPTION' out/pair53/crash.log
+          echo 'PAIR53_RECIPROCAL_OVERWRITE_PASS'
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: SkyBloom-pair53-overwrite-evidence
+          path: |
+            out/pair53/installs.txt
+            out/pair53/package-latest.txt
+            out/pair53/crash.log
+            out/pair53/emulator.log
+          retention-days: 3
