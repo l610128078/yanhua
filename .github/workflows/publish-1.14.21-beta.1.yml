@@ -1,0 +1,70 @@
+name: Publish SkyBloom 1.14.21-beta.1
+on:
+  push:
+    branches: ['release/skybloom-1.14.21-beta.1']
+    paths: ['.github/workflows/publish-1.14.21-beta.1.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'l610128078/yanhua' && github.event.before == '36d5dd5fbade469fa565197c4c7b39a4b3e2ebb6'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify and publish v1.14.21-beta.1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: l610128078/yanhua
+        run: |
+          set -euo pipefail
+          tag=v1.14.21-beta.1
+          apk=SkyBloom-1.14.21-beta.1.apk
+          expected=229d532ad5ef9da28de8faebeb3114572f80d6322e4d76868217bd5c23d28d80
+          target="$GITHUB_SHA"
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          cp "downloads/$apk" "$dir/$apk"
+          cp LICENSE NOTICE THIRD_PARTY_NOTICES.md "$dir/"
+          printf '%s  %s\n' "$expected" "$apk" > "$dir/SHA256SUMS.txt"
+          (cd "$dir" && sha256sum -c SHA256SUMS.txt)
+          grep -Fx '  versionCode 54' app/build.gradle
+          grep -Fx '  versionName "1.14.21-beta.1"' app/build.gradle
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          if [[ ! -x "$bt/apksigner" ]]; then bt="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"; fi
+          "$bt/apksigner" verify --print-certs "$dir/$apk" | grep -F 'certificate SHA-256 digest: 45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211'
+          "$bt/aapt" dump badging "$dir/$apk" | grep -m1 -F "package: name='cn.sky.bloom' versionCode='54' versionName='1.14.21-beta.1'"
+          ! "$bt/aapt" dump badging "$dir/$apk" | grep -F 'application-debuggable'
+          unzip -p "$dir/$apk" assets/changelog.md | cmp - CHANGELOG.md
+          cat > "$dir/notes.md" <<'NOTES'
+          **Android 10 及以上**：使用原签名，可覆盖安装旧版，无须卸载。
+
+          - [备用线路（jsDelivr）](https://cdn.jsdelivr.net/gh/l610128078/yanhua@v1.14.21-beta.1/downloads/SkyBloom-1.14.21-beta.1.apk)
+          - [备用线路（Fastly）](https://fastly.jsdelivr.net/gh/l610128078/yanhua@v1.14.21-beta.1/downloads/SkyBloom-1.14.21-beta.1.apk)
+          - [备用线路（Gcore）](https://gcore.jsdelivr.net/gh/l610128078/yanhua@v1.14.21-beta.1/downloads/SkyBloom-1.14.21-beta.1.apk)
+
+          ### 这次更新
+          - 关闭「接收测试版更新」只检查正式版，开启只检查测试版。
+          - 同代正式版与测试版共用内部版本号 54 和原签名，应用内可双向覆盖切换；低版本不强制降级，保留数据与系统安装确认。
+          - 测试版保留虚拟 FPV 双视角烟花海、小窗和录制；仍为测试版，不替换正式版 Latest。
+          - 旧版首次升级如误选渠道，可直接下载所需 APK 覆盖安装。
+
+          ### 验证
+          [正式版 #155](https://github.com/l610128078/yanhua/pull/155) 与 [测试版 #156](https://github.com/l610128078/yanhua/pull/156) 主机、Android 和 AOSP 回归；[原签名双向覆盖验证](https://github.com/l610128078/yanhua/actions/runs/52869323525)。真实手机尚未单独验证。
+
+          ### 许可
+          允许非商业使用、修改、二创及非商业分发；保留作者繁星所爱之人（@l610128078）署名及原项目链接。商业使用须另行取得授权。软件采用 [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/)，原创文档、演示按 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)，第三方资源遵循自身许可。
+          NOTES
+          files=("$dir/$apk" "$dir/SHA256SUMS.txt" "$dir/LICENSE" "$dir/NOTICE" "$dir/THIRD_PARTY_NOTICES.md")
+          if gh release view "$tag" --repo "$GH_REPO" >/dev/null 2>&1; then
+            git fetch --no-tags origin "refs/tags/$tag:refs/tags/$tag"
+            [[ "$(git rev-parse "refs/tags/$tag^{}")" == "$target" ]]
+            mkdir "$dir/verified"
+            gh release download "$tag" --repo "$GH_REPO" --dir "$dir/verified" --pattern "$apk"
+            printf '%s  %s\n' "$expected" "$apk" | (cd "$dir/verified" && sha256sum -c -)
+          else
+            gh release create "$tag" "${files[@]}" --repo "$GH_REPO" --target "$target" --title '天幕烟花 v1.14.21-beta.1 · 更新渠道切换（FPV 测试版）' --notes-file "$dir/notes.md" --prerelease --latest=false
+          fi
+          gh release view "$tag" --repo "$GH_REPO" --json url,tagName,isDraft,isPrerelease,assets
