@@ -1,0 +1,86 @@
+name: Validate signed channel pair 54
+on:
+  push:
+    branches: [qa/channel-pair54-signed]
+    paths: ['.github/workflows/qa-channel-pair54-signed.yml']
+permissions:
+  contents: read
+jobs:
+  pair-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify signed pair and actual Android coverage
+        run: |
+          set -euo pipefail
+          mkdir -p out/pair54
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          if [[ ! -x "$bt/apksigner" ]]; then bt="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)"; fi
+          stable=downloads/SkyBloom-1.14.21.apk
+          beta=downloads/SkyBloom-1.14.21-beta.1.apk
+          old=downloads/SkyBloom-1.14.20.apk
+          printf '%s  %s\n' a6c52e9859ed548ba5ed74bca6bce61d13b85257642979b54cc6e34600e7702c "$stable" 229d532ad5ef9da28de8faebeb3114572f80d6322e4d76868217bd5c23d28d80 "$beta" 782a4bf72e9ea644948a66663ffdf78418082c5fbce67ec681a12855ba0515ba "$old" | sha256sum -c -
+          for apk in "$old" "$stable" "$beta"; do
+            "$bt/apksigner" verify --print-certs "$apk" | grep -F 'certificate SHA-256 digest: 45fcded3824d95601fb68d0b57ad899ed23a6bb9e95f6a7aeec04a6116543211'
+            ! "$bt/aapt" dump badging "$apk" | grep -q '^application-debuggable'
+          done
+          "$bt/aapt" dump badging "$stable" | grep -m1 -F "package: name='cn.sky.bloom' versionCode='54' versionName='1.14.21'"
+          "$bt/aapt" dump badging "$beta" | grep -m1 -F "package: name='cn.sky.bloom' versionCode='54' versionName='1.14.21-beta.1'"
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          avdmanager="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          "$sdkmanager" --install emulator platform-tools 'system-images;android-30;default;x86_64'
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/sky-user"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          unset ANDROID_SDK_HOME
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$avdmanager" create avd --force -n sky54 -k 'system-images;android-30;default;x86_64' --device pixel_4 --path "$ANDROID_AVD_HOME/sky54.avd"
+          emulator -avd sky54 -no-window -noaudio -no-boot-anim -gpu swiftshader_indirect -memory 4096 -cores 2 -no-snapshot > out/pair54/emulator.log 2>&1 &
+          export PID=$!
+          trap 'timeout 10 adb logcat -b crash -d > out/pair54/crash.log || true; timeout 10 adb emu kill || true; kill "$PID" || true' EXIT
+          timeout 300 bash -c 'until [ "$(adb get-state 2>/dev/null || true)" = device ]; do kill -0 "$PID" || exit 1; sleep 2; done; until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do kill -0 "$PID" || exit 1; sleep 2; done'
+          adb root; adb wait-for-device; test "$(adb shell id -u | tr -d '\r')" = 0
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb shell input keyevent 82
+          adb install "$old" | grep Success
+          pkg=cn.sky.bloom
+          adb shell pm grant "$pkg" android.permission.CAMERA
+          adb shell pm grant "$pkg" android.permission.RECORD_AUDIO
+          id="$(adb shell dumpsys package "$pkg" | tr -d '\r' | grep -m1 'userId=')"
+          first="$(adb shell dumpsys package "$pkg" | tr -d '\r' | grep -m1 'firstInstallTime=')"
+          uid="$(adb shell stat -c %u /data/user/0/$pkg | tr -d '\r')"
+          adb shell "mkdir -p /data/user/0/$pkg/shared_prefs"
+          printf '<map><boolean name="checkOnLaunch" value="false"/><boolean name="includeBetaUpdates" value="true"/></map>' > /tmp/updates.xml
+          adb push /tmp/updates.xml "/data/user/0/$pkg/shared_prefs/updates.xml"
+          adb shell "chown -R $uid:$uid /data/user/0/$pkg/shared_prefs; chmod 600 /data/user/0/$pkg/shared_prefs/updates.xml; restorecon -RF /data/user/0/$pkg/shared_prefs"
+          printf 'pair54-sentinel\n' >/tmp/pair54-sentinel
+          adb push /tmp/pair54-sentinel "/data/user/0/$pkg/pair54-sentinel"
+          adb shell "chown $uid:$uid /data/user/0/$pkg/pair54-sentinel; chmod 600 /data/user/0/$pkg/pair54-sentinel; restorecon /data/user/0/$pkg/pair54-sentinel"
+          for apk in "$stable" "$beta" "$stable"; do
+            adb install -r "$apk" | grep Success
+            [[ "$(adb shell dumpsys package "$pkg" | tr -d '\r' | grep -m1 'userId=')" = "$id" ]]
+            [[ "$(adb shell dumpsys package "$pkg" | tr -d '\r' | grep -m1 'firstInstallTime=')" = "$first" ]]
+            adb shell dumpsys package "$pkg" | grep -m1 'versionCode=54'
+            adb shell cat "/data/user/0/$pkg/pair54-sentinel" | grep -Fx pair54-sentinel
+            adb shell cat "/data/user/0/$pkg/shared_prefs/updates.xml" | grep -q 'includeBetaUpdates.*true'
+            adb shell am start -W -n "$pkg/.Main" | tee -a out/pair54/launch.txt | grep -F 'Status: ok'
+            adb shell am force-stop "$pkg"
+            adb shell am start -W -n "$pkg/.Options" | tee -a out/pair54/launch.txt | grep -F 'Status: ok'
+            adb shell am force-stop "$pkg"
+          done
+          adb logcat -b crash -d > out/pair54/crash.log
+          test ! -s out/pair54/crash.log
+          echo 'PASS original signed code 53 -> stable 54 -> beta 54 -> stable 54, retained identity, preferences and data.'
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: pair54-install-evidence
+          path: out/pair54/
+          retention-days: 1
