@@ -272,7 +272,7 @@ final class FlightVfrActivityQa {
   }
   static String run(Instrumentation i,Context app,Consumer<String> stage)throws Exception{
     check(Build.FINGERPRINT.contains("generic")&&(Build.HARDWARE.contains("ranchu")||Build.HARDWARE.contains("goldfish")),"refuse outside disposable AOSP emulator");
-    check("cn.sky.bloom".equals(app.getPackageName())&&Updates.installed(app).getLongVersionCode()==53&&"1.14.20-beta.1".equals(Updates.installed(app).versionName),"unexpected APK");
+    check("cn.sky.bloom".equals(app.getPackageName())&&Updates.installed(app).getLongVersionCode()==54&&"1.14.21-beta.1".equals(Updates.installed(app).versionName),"unexpected APK");
     check(app.checkSelfPermission(android.Manifest.permission.CAMERA)!=android.content.pm.PackageManager.PERMISSION_GRANTED
         &&app.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED,"camera/mic permissions must stay denied");
     FlightRecordingInstrumentation.irregularFiles(app);

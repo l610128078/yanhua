@@ -799,7 +799,7 @@ public class Options extends Activity {
     beta.setOnCheckedChangeListener((button,on)->
         getSharedPreferences("updates",0).edit().putBoolean(Updates.BETA_KEY,on).apply());
     autoCard.addView(beta,new LinearLayout.LayoutParams(-1,-2));
-    TextView betaHelp=row("默认只检查正式版。开启后也可收到测试版提醒。测试版可能不稳定，关闭后不自动降级，待更高版本的正式版发布后可正常更新。",14,0xffc5cde2);
+    TextView betaHelp=row("关闭只检查正式版，开启只检查测试版。同代或更高版本可覆盖安装切换；低版本不会强制降级。测试版可能不稳定。",14,0xffc5cde2);
     betaHelp.setPadding(0,0,0,0);autoCard.addView(betaHelp);
     if("cn.sky.bloom.review".equals(getPackageName())){
       TextView sample=row("验收版仅可预览提醒 · 点击演示",14,0xffffcb88);

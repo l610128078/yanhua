@@ -36,8 +36,7 @@ final class UpdateNetwork {
 
   static Route[] checks(boolean includeBeta) {
     ArrayList<Route> routes = new ArrayList<>();
-    addChecks(routes, false);
-    if (includeBeta) addChecks(routes, true);
+    addChecks(routes, includeBeta);
     return routes.toArray(new Route[0]);
   }
 
@@ -161,7 +160,7 @@ final class UpdateNetwork {
 
   private static Release newest(Release old,Release r) {
     if (old==null || r.code>old.code) return r;
-    if (r.code==old.code && old.beta()&&!r.beta()) return r; // conservative tie
+    if (r.code==old.code && old.signature.isEmpty()&&!r.signature.isEmpty()) return r;
     return old;
   }
 
@@ -184,7 +183,7 @@ final class UpdateNetwork {
 
   /** Real checks run the reachable routes concurrently with a shared deadline.
       In particular, an authentic but stale official response cannot hide a
-      newer signed CDN response, and enabling beta never blocks stable fallback. */
+      newer signed CDN response. All routes belong to the selected channel. */
   static Release checkLive(Transport transport,PublicKey key,long installed,
       boolean includeBeta) throws IOException {
     return checkLive(transport,key,installed,includeBeta,15000);
@@ -226,8 +225,8 @@ final class UpdateNetwork {
   }
 
   static String download(Transport transport, Release r, PublicKey key, long installed,
-      File part, Progress progress, Cancel cancel) throws IOException {
-    if (!r.newer(installed) || !r.authentic(key)) throw new IOException("Untrusted update");
+      String installedName, File part, Progress progress, Cancel cancel) throws IOException {
+    if (!r.installable(installed, installedName) || !r.authentic(key)) throw new IOException("Untrusted update");
     IOException last = new IOException("No route available");
     for (Route route : assets(r)) {
       if (cancel.stopped()) throw new InterruptedIOException("Canceled");
