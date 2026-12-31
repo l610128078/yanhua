@@ -1,0 +1,52 @@
+name: Build exact channel pair 54 unsigned
+on:
+  push:
+    branches: [qa/channel-pair54-unsigned]
+    paths: ['.github/workflows/qa-channel-pair54-unsigned.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - channel: stable
+            ref: 27b2e3a968090c1ce5b7942e2e1041daa7a7a308
+            version: 1.14.21
+          - channel: beta
+            ref: 36d5dd5fbade469fa565197c4c7b39a4b3e2ebb6
+            version: 1.14.21-beta.1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Exact source and build release APK
+        env:
+          SOURCE: ${{ matrix.ref }}
+          VERSION: ${{ matrix.version }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          grep -Fx '  versionCode 54' app/build.gradle
+          grep -Fx "  versionName \"$VERSION\"" app/build.gradle
+          ./gradlew --no-daemon :app:assembleRelease
+          mkdir -p out/release
+          cp app/build/outputs/apk/release/app-release-unsigned.apk out/release/
+          unzip -p out/release/app-release-unsigned.apk assets/changelog.md | cmp - CHANGELOG.md
+          printf '%s\n' "$SOURCE" > out/release/source.txt
+          (cd out/release && sha256sum app-release-unsigned.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v6
+        with:
+          name: pair54-${{ matrix.channel }}-unsigned
+          path: out/release/
+          if-no-files-found: error
+          retention-days: 1
