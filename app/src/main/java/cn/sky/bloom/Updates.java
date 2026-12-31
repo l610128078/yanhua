@@ -23,10 +23,10 @@ final class Updates {
   }
   static final String BETA_KEY="includeBetaUpdates";
   static boolean betaEnabled(Context a){return a.getSharedPreferences("updates",0).getBoolean(BETA_KEY,false);}
-  static boolean allowedChannel(Context a,Release r){return r!=null&&(!r.beta()||betaEnabled(a));}
+  static boolean allowedChannel(Context a,Release r){return r!=null&&r.beta()==betaEnabled(a);}
   static boolean requireChannel(Activity a,Release r){
     if(allowedChannel(a,r))return true;
-    toast(a,"测试版更新已关闭，请重新检查更新。");return false;
+    toast(a,"更新渠道已切换，请重新检查更新。");return false;
   }
   static final AtomicBoolean manualCheck = new AtomicBoolean();
   static final String AUTHOR = "繁星所爱之人";
@@ -79,7 +79,10 @@ final class Updates {
       Release result;
       try{result=reader.read(application);}catch(Exception ignored){result=null;}
       final Release r=result;
-      ui.post(()->notice.offer(allowedChannel(application,r)?r:null,installed(application).getLongVersionCode(),autoEnabled(application)));
+      ui.post(()->{
+        PackageInfo local=installed(application);
+        notice.offer(allowedChannel(application,r)?r:null,local.getLongVersionCode(),local.versionName,autoEnabled(application));
+      });
     },"SkyBloomStartupUpdate").start();
   }
 
@@ -94,9 +97,10 @@ final class Updates {
       if (!Release.hex(hash.digest()).equals(r.sha256)) throw new IOException("Checksum mismatch");
     } catch (GeneralSecurityException bad) { throw new IOException(bad); }
     PackageInfo archive = a.getPackageManager().getPackageArchiveInfo(file.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES);
+    PackageInfo local=installed(a);
     if (archive == null || !a.getPackageName().equals(archive.packageName)
         || archive.getLongVersionCode() != r.code || !r.name.equals(archive.versionName)
-        || !r.newer(installed(a).getLongVersionCode()))
+        || !r.installable(local.getLongVersionCode(),local.versionName))
       throw new IOException("Incorrect package or version");
     signer(archive); // Android's parser verifies the signature; the signer must match SkyBloom's original certificate.
   }
@@ -125,6 +129,8 @@ final class Updates {
 
   static void install(Activity a, File file, Release r) {
     if(!requireChannel(a,r))return;
+    try { verifyArchive(a,file,r); }
+    catch(IOException invalid){toast(a,"安装包或版本已变化，请重新检查更新。");return;}
     if (!a.getPackageManager().canRequestPackageInstalls()) {
       new AlertDialog.Builder(a).setTitle("允许安装应用更新")
           .setMessage("安装包已验证。请在系统设置中允许天幕烟花安装应用，然后回来点击直接下载，不用重新下载。")
@@ -163,15 +169,16 @@ final class Updates {
       String route = null;
       try {
         PublicKey key = trustedKey(a);
-        long installed = installed(a).getLongVersionCode();
-        if (!allowedChannel(a,r) || !r.authentic(key) || !r.newer(installed)) throw new IOException("Untrusted manifest");
+        PackageInfo local=installed(a);
+        long installed=local.getLongVersionCode();
+        if (!allowedChannel(a,r) || !r.authentic(key) || !r.installable(installed,local.versionName)) throw new IOException("Untrusted manifest");
         if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Storage unavailable");
         if (verified.exists()) {
           try { verifyArchive(a, verified, r); route = "已校验的本地安装包"; }
           catch (IOException bad) { if (!verified.delete()) throw bad; }
         }
         if (route == null) {
-          route = UpdateNetwork.download(UpdateNetwork::openHttp, r, key, installed, part,
+          route = UpdateNetwork.download(UpdateNetwork::openHttp, r, key, installed, local.versionName, part,
               (source, bytes, total) -> a.runOnUiThread(() -> {
                 if (a.isDestroyed() || !dialog.isShowing()) return;
                 dialog.setMessage(source + " · " + (bytes / 1024) + " KB，失败自动切换");
@@ -263,10 +270,11 @@ final class Updates {
   static void details(Activity a,Release r){
     if(!requireChannel(a,r))return;
     PackageInfo local=installed(a);
-    boolean newer=r.newer(local.getLongVersionCode());
+    boolean switching=r.switchesChannel(local.getLongVersionCode(),local.versionName);
+    boolean newer=r.installable(local.getLongVersionCode(),local.versionName);
     AlertDialog.Builder box = new AlertDialog.Builder(a);
     if (newer) {
-      box.setTitle((r.beta()?"发现测试版 v":"发现新版本 v") + r.name)
+      box.setTitle((switching?(r.beta()?"切换到测试版 v":"切换到正式版 v"):(r.beta()?"发现测试版 v":"发现正式版 v")) + r.name)
           .setMessage(
               "当前 v"
                   + local.versionName
@@ -274,17 +282,18 @@ final class Updates {
                   + r.name
                   + "\n\n本次更新\n"
                   + r.notes
-                  + (r.beta()?"\n\n这是测试版，可能不稳定。关闭测试版更新不会自动降级，之后可等待版本号更高的正式版。":"")
+                  + (r.beta()?"\n\n这是测试版，可能不稳定。关闭开关后可切换同代或更高的正式版。":"")
+                  + (switching?"\n\n同代版本可覆盖安装，保留现有应用数据。":"")
                   + "\n\n点击直接下载即可自动选择可用线路，验证安装包后由系统提示安装。")
           .setPositiveButton("直接下载", (d, w) -> download(a, r))
           .setNeutralButton("浏览器下载", (d, w) -> browserDownload(a, r))
           .setNegativeButton("稍后", null);
     } else {
-      box.setTitle((r.code==local.getLongVersionCode()?"已是最新版本 v":"暂无可更新版本 · 当前 v") + local.versionName)
+      box.setTitle((r.code==local.getLongVersionCode()&&r.name.equals(local.versionName)?"已是最新版本 v":"暂无可切换版本 · 当前 v") + local.versionName)
           .setMessage(
-              r.code == local.getLongVersionCode()
+              r.code == local.getLongVersionCode() && r.name.equals(local.versionName)
                   ? "本次更新\n" + r.notes
-                  : "查到的版本号比你手机上的低，可能是备用线路还没同步。")
+                  : "所选渠道暂无可安全覆盖安装的版本，请等待同代或更高版本发布。")
           .setPositiveButton("知道了", null);
     }
     box.show();

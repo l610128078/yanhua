@@ -20,7 +20,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
   UpdateStrip strip;
   void showUpdateIfIdle(){
     if(strip==null)return;
-    if(!Updates.betaEnabled(this)&&updates.discardBeta())strip.dismiss();
+    if(updates.discardOtherChannel(Updates.betaEnabled(this)))strip.dismiss();
     boolean idle=resumed&&hasWindowFocus()&&!recording&&!calibrating&&!busy
         &&(shutter.isEnabled()||session==null&&!requesting||cameraFailed);
     Release r=updates.show(Updates.autoEnabled(this),idle,SystemClock.uptimeMillis());
@@ -31,7 +31,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
     if(strip!=null)strip.dismiss();
   }
   void acceptUpdate(){
-    if(!Updates.betaEnabled(this))updates.discardBeta();
+    updates.discardOtherChannel(Updates.betaEnabled(this));
     Release r=updates.accept(Updates.autoEnabled(this),SystemClock.uptimeMillis());
     strip.dismiss();
     if(r!=null&&resumed&&hasWindowFocus()&&!recording&&!busy&&!calibrating)

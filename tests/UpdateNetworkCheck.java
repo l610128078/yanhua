@@ -81,18 +81,35 @@ class UpdateNetworkCheck {
           key.getPublic(),100,false);
       throw new AssertionError("beta leak into stable channel");
     } catch(IOException expected) {}
-    Release fall=UpdateNetwork.check((route,manifest)->response(stableNew.getBytes(StandardCharsets.UTF_8),-1),
-        key.getPublic(),97,true);
-    if(fall.beta()||fall.code!=100)throw new AssertionError("wrong-channel stable on beta route");
+    // A selected beta channel never silently falls back to a different channel.
+    try {
+      UpdateNetwork.check((route,manifest)->response(stableNew.getBytes(StandardCharsets.UTF_8),-1),
+          key.getPublic(),97,true);
+      throw new AssertionError("wrong-channel stable on beta route");
+    } catch(IOException expected) {}
     String unsignedBeta="versionCode=101\nversionName=9.9.11-beta.1\nnotes=fixture\n";
-    Release noUnsigned=UpdateNetwork.check((route,manifest)->
-        response((route.beta?unsignedBeta:stableNew).getBytes(StandardCharsets.UTF_8),-1),
-        key.getPublic(),101,true);
-    if(noUnsigned.beta()||noUnsigned.code!=100)throw new AssertionError("unsigned beta accepted");
-    String stableLater=signed(key,Release.digest(apk),102,"9.9.12");
-    Release preferStable=UpdateNetwork.check((route,manifest)->response((route.beta?betaNew:stableLater).getBytes(StandardCharsets.UTF_8),-1),
-        key.getPublic(),101,true);
-    if(preferStable.beta()||preferStable.code!=102)throw new AssertionError("later stable supersedes beta");
+    try {
+      UpdateNetwork.check((route,manifest)->response(unsignedBeta.getBytes(StandardCharsets.UTF_8),-1),
+          key.getPublic(),101,true);
+      throw new AssertionError("unsigned beta accepted");
+    } catch(IOException expected) {}
+    String stablePair=signed(key,Release.digest(apk),101,"9.9.11");
+    Release pairStable=UpdateNetwork.check((route,manifest)->{
+      if(route.beta)throw new AssertionError("stable preference checked beta");
+      return response(stablePair.getBytes(StandardCharsets.UTF_8),-1);
+    },key.getPublic(),101,false);
+    Release pairBeta=UpdateNetwork.check((route,manifest)->{
+      if(!route.beta)throw new AssertionError("beta preference checked stable");
+      return response(betaNew.getBytes(StandardCharsets.UTF_8),-1);
+    },key.getPublic(),101,true);
+    if(!pairStable.switchesChannel(101,"9.9.11-beta.1") ||
+       !pairBeta.switchesChannel(101,"9.9.11"))throw new AssertionError("same-code channel replacements");
+    reject(pairStable.installable(101,"9.9.11"),"same stable install");
+    reject(pairBeta.installable(101,"9.9.11-beta.1"),"same beta install");
+    reject(pairBeta.installable(101,"9.9.11-beta.2"),"same-channel equal code");
+    reject(pairStable.installable(102,"9.9.12-beta.1"),"downgrade");
+    reject(pairStable.installable(101,"9.9.10-beta.1"),"unrelated generation with reused code");
+    reject(new Release(stablePair.substring(0,stablePair.indexOf("signature="))).installable(101,"9.9.11-beta.1"),"unsigned equal-code switch");
     long start=System.nanoTime();
     Release bounded=UpdateNetwork.checkLive((route,manifest)->{
       if(route.url.contains("fastly")&&route.beta)return response(betaNew.getBytes(StandardCharsets.UTF_8),-1);
@@ -119,28 +136,37 @@ class UpdateNetworkCheck {
         if (attempted.size() == 1) throw new IOException("direct timeout");
         if (attempted.size() == 2) return response("tampered".getBytes(StandardCharsets.UTF_8), 8);
         return response(apk, apk.length);
-      }, r, key.getPublic(), 88, part, (source, count, total) -> {}, () -> false);
+      }, r, key.getPublic(), 88, "9.9.8", part, (source, count, total) -> {}, () -> false);
       if (!route.contains("fastly") || attempted.size() != 3
           || !Arrays.equals(Files.readAllBytes(part.toPath()), apk)) throw new AssertionError("asset fallback");
       if (!attempted.get(0).contains("/releases/download/v9.9.9/")
           || !attempted.get(2).contains("@v9.9.9/downloads/")) throw new AssertionError("mutable mirror asset");
       try {
         UpdateNetwork.download((source, manifest) -> response(apk, apk.length + 2),
-            r, key.getPublic(), 88, part, (s,n,t) -> {}, () -> false);
+            r, key.getPublic(), 88, "9.9.8", part, (s,n,t) -> {}, () -> false);
         throw new AssertionError("truncated response accepted");
       } catch (IOException expected) { if (part.exists()) throw new AssertionError("bad APK retained"); }
       try {
         UpdateNetwork.download((source, manifest) -> response(apk, apk.length),
-            r, key.getPublic(), 99, part, (s,n,t) -> {}, () -> false);
+            r, key.getPublic(), 99, "9.9.9", part, (s,n,t) -> {}, () -> false);
         throw new AssertionError("same version accepted");
       } catch (IOException expected) {}
+      for(Release target:new Release[]{pairStable,pairBeta}){
+        String from=target.beta()?pairStable.name:pairBeta.name;
+        UpdateNetwork.download((source,manifest)->response(apk,apk.length),target,key.getPublic(),101,from,part,(s,n,t)->{},()->false);
+        if(!Arrays.equals(Files.readAllBytes(part.toPath()),apk))throw new AssertionError("paired verified download");
+        try {
+          UpdateNetwork.download((source,manifest)->response(apk,apk.length),target,key.getPublic(),102,from,part,(s,n,t)->{},()->false);
+          throw new AssertionError("downgrade download accepted");
+        }catch(IOException expected){}
+      }
       AtomicBoolean canceled = new AtomicBoolean();
       try {
         UpdateNetwork.download((source, manifest) -> response(apk, apk.length),
-            r, key.getPublic(), 88, part, (s,n,t) -> canceled.set(true), canceled::get);
+            r, key.getPublic(), 88, "9.9.8", part, (s,n,t) -> canceled.set(true), canceled::get);
         throw new AssertionError("cancel ignored");
       } catch (IOException expected) { if (part.exists()) throw new AssertionError("partial retained"); }
     } finally { part.delete(); }
-    System.out.println("PASS signed update channels, default-off isolation, opt-in, stale official and newest trusted CDN, bounded parallel deadline, immutable tags, existing tamper/redirect/download/downgrade checks.");
+    System.out.println("PASS signed update channels, default-off isolation, strict channel selection, paired replacements, stale official and newest trusted CDN, bounded parallel deadline, immutable tags, existing tamper/redirect/download/downgrade checks.");
   }
 }
