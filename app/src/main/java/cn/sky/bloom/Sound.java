@@ -15,6 +15,10 @@ class Sound extends Mix {
   volatile boolean ready;
   volatile long fadeStart;
   int exportOffset;
+  // FPV uses a distinct preview strategy; ordinary AR and export stay unchanged.
+  private boolean fpvPreview;
+  volatile long previewMixed,previewQuiet,previewSkipped;
+  volatile int previewPosition,previewUnderruns,previewWriteError;
   static final int BLOCK=256;
   // Give the renderer enough time to register a first-visible-frame anchor
   // before its samples are mixed. This is not distance-dependent delay.
@@ -36,6 +40,22 @@ class Sound extends Mix {
     epoch=originNanos;
     prepare();
   }
+
+  void startFpvAt(long originNanos){
+    fpvPreview=true;
+    startAt(originNanos);
+  }
+  static final class PreviewStats {
+    final boolean ready;
+    final long mixed,quiet,skipped;
+    final int position,committed,underruns,writeError;
+    PreviewStats(Sound sound){
+      ready=sound.ready; mixed=sound.previewMixed; quiet=sound.previewQuiet;
+      skipped=sound.previewSkipped; position=sound.previewPosition;
+      committed=sound.committed; underruns=sound.previewUnderruns; writeError=sound.previewWriteError;
+    }
+  }
+  PreviewStats previewStats(){return new PreviewStats(this);}
 
   // Rendering may stall after reading the frame timestamp. Do not mix
   // past a frame before its visual events have been enqueued. The small
@@ -59,6 +79,7 @@ class Sound extends Mix {
       int channels=AudioFormat.CHANNEL_OUT_STEREO, format=AudioFormat.ENCODING_PCM_16BIT;
       int min=AudioTrack.getMinBufferSize(RATE,channels,format);
       int bytes=Math.max(BLOCK*8,min);
+      if(fpvPreview)bytes=Math.max(bytes,RATE*4*80/1000);
       try{
         player=new AudioTrack.Builder()
             .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
@@ -67,7 +88,7 @@ class Sound extends Mix {
                 .setEncoding(format).setChannelMask(channels).build())
             .setTransferMode(AudioTrack.MODE_STREAM)
             .setBufferSizeInBytes(bytes)
-            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY).build();
+            .setPerformanceMode(fpvPreview?AudioTrack.PERFORMANCE_MODE_NONE:AudioTrack.PERFORMANCE_MODE_LOW_LATENCY).build();
       }catch(RuntimeException ignored){}
       if(player==null||player.getState()!=AudioTrack.STATE_INITIALIZED){
         if(player!=null)player.release();
@@ -77,13 +98,36 @@ class Sound extends Mix {
       activeTrack=player;
       short[] data=new short[BLOCK*2];
       // Warm up the output route before the first burst, including cold start.
-      player.write(data,0,data.length);
+      if(fpvPreview){
+        // Prime before playing, bounded by the actual device buffer. Do not
+        // block on a full pre-play buffer; the rest is supplied after play.
+        int prime=Math.min(RATE*60/1000,player.getBufferSizeInFrames());
+        short[] zeros=new short[2*Math.max(0,prime)];
+        int off=0;
+        while(off<zeros.length&&!stopped){
+          int wrote=player.write(zeros,off,zeros.length-off,AudioTrack.WRITE_NON_BLOCKING);
+          if(wrote<0){previewWriteError=wrote;return;}
+          if(wrote==0)break;
+          off+=wrote;
+        }
+      }else player.write(data,0,data.length);
+      if(stopped)return;
       player.play();
       ready=true;
       int pos=0;
+      PreviewAudioClock preview=fpvPreview?new PreviewAudioClock():null;
+      int diagnosticBlocks=0;
       while(!stopped){
         long start=epoch;
-        if(start==0){
+        int previewSource=-1;
+        if(preview!=null){
+          // World commits (not wall-clock time since encoder setup) determine
+          // what audio exists. If a frame is late, supply a gently faded quiet
+          // block without consuming source samples. No wait-and-underrun loop.
+          previewSource=preview.next(committed);
+          if(previewSource>=0)render(previewSource,BLOCK,data);
+          preview.finish(data,previewSource>=0);
+        }else if(start==0){
           Arrays.fill(data,(short)0);
         }else{
           int now=(int)((android.os.SystemClock.elapsedRealtimeNanos()-start)*RATE/1000000000L);
@@ -100,8 +144,13 @@ class Sound extends Mix {
         int off=0;
         while(off<data.length&&!stopped){
           int wrote=player.write(data,off,data.length-off);
-          if(wrote<=0)return;
+          if(wrote<=0){if(preview!=null&&!stopped)previewWriteError=wrote==0?Integer.MIN_VALUE:wrote;return;}
           off+=wrote;
+        }
+        if(preview!=null&&!stopped){
+          if(previewSource>=0)previewMixed++;else previewQuiet++;
+          previewPosition=preview.position();previewSkipped=preview.skipped;
+          if((++diagnosticBlocks&63)==0)previewUnderruns=player.getUnderrunCount();
         }
       }
     }catch(RuntimeException e){

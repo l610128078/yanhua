@@ -64,6 +64,10 @@ public final class FlightActivity extends Activity {
       v==null?0:v.observerPose.yaw,v==null?0:v.observerPose.pitch);
   });}
 
+  // Disposable software QA reads anonymous counters, never audio samples.
+  void observePreviewAudio(java.util.function.Consumer<Sound.PreviewStats> out){sky.queueEvent(()->{
+    Sound sound=pilot.flight.show.sound;out.accept(sound==null?null:sound.previewStats());
+  });}
   Mix copyReplayAudioForTest(int samples)throws java.io.IOException{
     if(frameWitness==null||samples<1||samples>30*Mix.RATE)throw new IllegalStateException("no replay QA");
     return FlightRecorder.copyAudio(pilot.flight.show.sound,0,samples);
@@ -337,7 +341,7 @@ public final class FlightActivity extends Activity {
       Show show=flight.show;
       if(last==0&&show.volume>0&&show.sound==null){
         try{show.sound=new Sound(getApplicationContext(),show.opt);show.audioOffset=flight.time;flight.beginAudioAtCurrentTime();
-          show.sound.startAt(android.os.SystemClock.elapsedRealtimeNanos());}
+          show.sound.startFpvAt(android.os.SystemClock.elapsedRealtimeNanos());}
         catch(java.io.IOException e){android.util.Log.w("Sky","飞行音效不可用",e);}
       }
     }

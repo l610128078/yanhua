@@ -224,6 +224,18 @@ final class FlightVfrActivityQa {
       observeUntil(f,began,label+" encoder prepare",()->f.successfulRecordingStarts>0&&f.replayCount>0&&f.recordingSnapshot().realtime&&f.recordingSnapshot().limitUs==30_000_000L,90000,stage);
       observeUntil(f,began,label+" four elapsed seconds or terminal",()->f.recordingSnapshot().durationUs()>=4_000_000L||!f.recordingSnapshot().busy(),120000,stage);
       check(f.recordingSnapshot().busy()&&f.recordingSnapshot().phase==FlightRecorderState.Phase.RECORDING,"recording failed before screenshot; "+describe(f,began,label));
+      // Observe the actual AudioTrack preview path, not the exported AAC file.
+      java.util.concurrent.CountDownLatch previewLatch=new java.util.concurrent.CountDownLatch(1);
+      java.util.concurrent.atomic.AtomicReference<Sound.PreviewStats> previewRef=new java.util.concurrent.atomic.AtomicReference<>();
+      f.observePreviewAudio(stats->{previewRef.set(stats);previewLatch.countDown();});
+      check(previewLatch.await(15,java.util.concurrent.TimeUnit.SECONDS),"FPV live sound diagnostics timeout");
+      Sound.PreviewStats preview=previewRef.get();
+      check(preview!=null&&preview.ready&&preview.mixed>0&&preview.position>0&&preview.position<=preview.committed
+          &&preview.writeError==0,"FPV live preview did not supply committed mixed PCM");
+      String previewEvidence="FPV live AudioTrack "+label+" mixedBlocks="+preview.mixed+" quietBlocks="+preview.quiet+
+          " skippedFrames="+preview.skipped+" committed="+preview.committed+" position="+preview.position+
+          " underruns="+preview.underruns+" writeError="+preview.writeError+" (AOSP only; no hardware audio claim)";
+      stage.accept(previewEvidence);append(new File(out,label+"-qa.txt"),previewEvidence);
       check(ui(i,f::hasWindowFocus),"virtual Activity is not active; do not capture");
       jpeg(new File(out,label+"-ui.jpg"),i.getUiAutomation().takeScreenshot());
       observeUntil(f,began,label+" actual finish/save",()->!f.recordingSnapshot().busy(),420000,stage);
