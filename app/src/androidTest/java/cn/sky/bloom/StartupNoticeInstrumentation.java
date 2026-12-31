@@ -333,13 +333,13 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
   private void history(Options o)throws Exception{
     runOnMainSync(()->o.openSettingsPage(SettingSections.ABOUT,0));
     scrollAboutTo(o,"本次更新日志");click("本次更新日志");
-    await(()->windowText("当前安装版本 v"+Updates.installed(app).versionName)&&windowText("升空尾迹颜色")&&windowText("跟随即将绽放"),8000,"Current actual version notes absent");
+    await(()->windowText("当前安装版本 v"+Updates.installed(app).versionName)&&windowText("接收测试版更新")&&windowText("同代同内部版本号"),8000,"Current actual version notes absent");
     click("‹ 返回");
     scrollAboutTo(o,"历史版本更新日志");click("历史版本更新日志");
-    String prior="v1.14.19";
+    String prior="v1.14.20";
     await(()->windowText(prior),8000,"Prior version is not first visible");
     actionOnDescription(prior+"，展开更新内容",AccessibilityNodeInfo.ACTION_CLICK);
-    await(()->windowText("音画时长不一致")&&windowText("电影化"),8000,"Previous release must expand");
+    await(()->windowText("升空尾迹颜色")&&windowText("跟随即将绽放"),8000,"Previous release must expand");
     await(()->enterText(getUiAutomation().getRootInActiveWindow(),"v1.14.18"),8000,"Cannot filter distance release");
     await(()->windowText("共 1 个历史版本")&&windowText("v1.14.18"),8000,"Exact distance release filter");
     actionOnDescription("v1.14.18，展开更新内容",AccessibilityNodeInfo.ACTION_CLICK);
@@ -356,7 +356,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
     try(java.io.InputStreamReader reader=new java.io.InputStreamReader(app.getAssets().open(ReleaseHistory.ASSET),StandardCharsets.UTF_8)){
       java.util.List<ReleaseHistory.Entry> records=ReleaseHistory.read(reader);
       long current=Updates.installed(app).getLongVersionCode();
-      require(ReleaseHistory.current(records,current)!=null&&ReleaseHistory.previous(records,current).get(0).code==52&&ReleaseHistory.previous(records,current).get(1).code==51&&records.get(records.size()-1).code==1,"Packaged full history through 1.0");
+      require(ReleaseHistory.current(records,current)!=null&&ReleaseHistory.previous(records,current).get(0).code==53&&ReleaseHistory.previous(records,current).get(1).code==52&&ReleaseHistory.previous(records,current).get(2).code==51&&records.get(records.size()-1).code==1,"Packaged full history through 1.0");
     }
   }
   private boolean enterText(AccessibilityNodeInfo n,String value){
@@ -611,7 +611,7 @@ public final class StartupNoticeInstrumentation extends Instrumentation {
       stage("ordinary AR MP4 VFR tail: 33/300/600 ms native controls");
       MovieTailInstrumented.run(this);
       require("cn.sky.bloom".equals(app.getPackageName()),"Expected normal application id, not review APK");
-      require(Updates.installed(app).getLongVersionCode()==53&&"1.14.20".equals(Updates.installed(app).versionName),"Expected stable candidate 1.14.20 / code 53");
+      require(Updates.installed(app).getLongVersionCode()==54&&"1.14.21".equals(Updates.installed(app).versionName),"Expected stable candidate 1.14.21 / code 54");
       stage("updateFileProvider"); updateFileProvider();
       // Isolate the update flow from the separate first-run show. This is
       // an existing local preference in a disposable emulator install.
