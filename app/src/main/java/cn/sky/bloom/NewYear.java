@@ -273,16 +273,18 @@ final class NewYear {
     // Lower tiers retain the same dominant silhouettes and colors.
     if(s.loadPressure>.65f)n=Math.max(7,n-4);
     n=Math.max(3,Math.round(n*density));
-    float drift=GardenAtmosphere.transport(age,initialX,s.wind/unit,1.15f);
-    float spread=radius*(.37f+1.08f*ease(age*.31f));
-    float curl=radius*(.11f*sin(age*.82f+key*.57f)+.08f*sin(age*1.37f+key*1.13f));
-    float lift=GardenAtmosphere.transport(age,initialY,buoyancy,1.35f);
+    // Smoke particles are emitted at a world position fixed by their
+    // release timestamp; they are not attached to the current spark.
+    float drift=GardenAtmosphere.retainedSmoke(age,initialX,s.wind/unit);
+    float spread=radius*(.37f+1.02f*ease(age*.29f));
+    float curl=radius*.025f*sin(key*.57f);
+    float lift=GardenAtmosphere.retainedSmoke(age,initialY,Math.max(-.012f,Math.min(.012f,buoyancy*.45f)));
     for(int k=0;k<n;k++){
       float r=rnd(key*113+k*19),u=rnd(key*37+k*61),j=rnd(key*177+k*23);
-      float a=k*2.399963f+key*.63f+age*(.13f+.11f*r);
-      float px=x+drift+curl+spread*cos(a)*(.24f+.62f*r)+radius*.10f*sin(age*2.1f+k);
-      float py=y+lift+spread*sin(a)*(.23f+.51f*u)+radius*.08f*cos(age*1.6f+k);
-      float pz=depth+(j-.5f)*radius*.92f+radius*.09f*sin(age*.8f+k);
+      float a=k*2.399963f+key*.63f;
+      float px=x+drift+curl+spread*cos(a)*(.24f+.62f*r)+radius*.024f*sin(age*.62f+k);
+      float py=y+lift+spread*sin(a)*(.23f+.51f*u)+radius*.020f*cos(age*.55f+k);
+      float pz=depth+(j-.5f)*radius*.92f+radius*.018f*sin(age*.48f+k);
       float fold=.5f+.32f*cos(a+age*.68f)+.18f*sin(a*2.3f-age*.39f+j*7);
       float op=(s.smokeMode==2?.56f:.29f)*fade*light*(.72f+.28f*j);
       int tint=garden.shade(color,px,py,pz,fold);
@@ -293,16 +295,18 @@ final class NewYear {
       boolean trailing=initialY<-.035f||density<.65f;
       int shape=trailing?(k%5==0?0:k%5==4?2:1):(k%5==4?2:0);
       float wx=-d*b[2]+unit*(px*b[0]+py*b[1]),wy=-d*b[5]+unit*(px*b[3]+py*b[4]),wz=-d*b[8]+unit*py*b[7];
-      float vx=GardenAtmosphere.transportVelocity(age,initialX,s.wind/unit,1.15f)*mirror;
-      // Orient wisps by initial path as well as current wind, so an aging
-      // descending cloud does not snap round when its vertical speed decays.
-      float vy=.55f*initialY+.45f*GardenAtmosphere.transportVelocity(age,initialY,buoyancy,1.35f);
+      // The world-space strand keeps its initial axis, even after the
+      // spark moves away. Current air velocity translates its centre only.
+      float vx=initialX*mirror,vy=initialY;
       if(Math.abs(vx)+Math.abs(vy)<.015f)vy=.045f;
       vx+=.025f*(r-.5f);vy+=.024f*(j-.5f);
-      float seed=s.gardenSmokeSeed(shape,u*5.0f+j*.5f+age*.11f,wx,wy,wz,
+      float seed=s.gardenSmokeSeed(shape,u*5.0f+j*.5f,wx,wy,wz,
           vx*b[0]+vy*b[1],vx*b[3]+vy*b[4],vy*b[7]);
-      float size=unit*radius*(.34f+.44f*r+age*.042f)*(shape==1?1.84f:shape==2?1.47f:1f);
-      float opacity=op*(shape==1?1.18f:shape==2?.75f:1f);
+      float size=unit*radius*(.34f+.44f*r+age*.042f)*(shape==1?1.43f:shape==2?1.36f:1f);
+      // Aging threads lose coherence first; adjacent diffuse wisps survive
+      // a little longer. No arbitrary phase changes or cloth-like flapping.
+      float thinning=1-.48f*GardenAtmosphere.smooth((age-1.4f)/3.5f);
+      float opacity=op*(shape==1?1.06f*thinning:shape==2?.80f:1f);
       s.cloud(wx,wy,wz,size,tint,Math.min(.74f,opacity),seed);
     }
   }
@@ -336,20 +340,22 @@ final class NewYear {
     }else{
       // The dense colored curtain residue already carries downward air
       // motion; the warm central flash smoke is less strongly entrained.
-      gardenCloud(id,x,y-.09f,.05f,age,9.8f,radius*.90f,curtainTint(palette,0),.94f,0,-.085f,.018f,1f);
-      gardenCloud(id+8100,x+radius*.30f,y-.16f,.07f,age-.25f,8.7f,radius*.66f,curtainTint(palette,.75f),.79f,.055f,-.22f,-.032f,1f);
-      gardenCloud(id+8200,x-radius*.27f,y-.23f,.08f,age-.42f,9f,radius*.69f,curtainTint(palette,-.75f),.77f,-.055f,-.19f,-.024f,1f);
+      float rootFade=1-.55f*GardenAtmosphere.smooth((age-1.25f)/2.0f);
+      gardenCloud(id,x,y-.09f,.05f,age,9.8f,radius*.90f,curtainTint(palette,0),.90f*rootFade,0,-.085f,.018f,.72f);
+      gardenCloud(id+8100,x+radius*.30f,y-.16f,.07f,age-.25f,8.7f,radius*.66f,curtainTint(palette,.75f),.79f*rootFade,.055f,-.22f,-.032f,.68f);
+      gardenCloud(id+8200,x-radius*.27f,y-.23f,.08f,age-.42f,9f,radius*.69f,curtainTint(palette,-.75f),.77f*rootFade,-.055f,-.19f,-.024f,.68f);
       // Release compact pigment clouds from fixed timestamps on the falling
       // virtual filaments. Continue their movement with drag, wind and buoyancy,
       // independently of the current render timestep and after the flame fades.
-      for(int k=0;k<5;k++){
-        float emitted=.85f+k*.88f,a=(k%3-1)*.69f;
+      for(int k=0;k<7;k++){
+        float emitted=k==0?.72f:k==1?1.43f:k==2?2.18f:k==3?2.58f:k==4?2.98f:k==5?3.65f:4.40f;
+        float a=k%2==0?-.69f:.69f;
         float px=x+radius*a*.86f*ease(emitted)+emitted*s.wind/unit*.76f;
         float py=y+radius*.45f*(1-a*a)*ease(emitted*2)-.0525f*emitted*emitted;
         float vx=radius*a*.86f*2.4f*(float)Math.exp(-emitted*2.4f)+s.wind/unit*.76f;
         float vy=radius*.45f*(1-a*a)*4.8f*(float)Math.exp(-emitted*4.8f)-.105f*emitted;
-        gardenCloud(id+11000+k*997,px,py,.03f+(k%3-1)*.07f,age-emitted,6.0f,radius*(k>=3?.46f:.36f),
-            curtainTint(palette,a),k>=3?1.03f:.83f,vx*.75f,vy*.72f,k>=3?-.020f:.019f,.34f);
+        gardenCloud(id+11000+k*997,px,py,.03f+(k%3-1)*.07f,age-emitted,6.0f,radius*(k>=2?.43f:.31f),
+            curtainTint(palette,a),k>=2?1.14f:.64f,vx*.75f,vy*.72f,k>=3?-.020f:.019f,k>=2?.42f:.24f);
       }
     }
     if(age>=life)return;

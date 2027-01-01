@@ -40,6 +40,12 @@ final class GardenAtmosphere {
     float t=Math.max(0,age),d=Math.max(.10f,tau);
     return ambient*t+(initial-ambient)*d*(float)(-Math.expm1(-t/d));
   }
+  /** Residual smoke is released into air at a fixed world point, not
+   * constrained to the following luminous filament. A short impulse
+   * damps rapidly; only ambient wind/weak buoyancy keeps moving it. */
+  static float retainedSmoke(float age,float releaseVelocity,float ambientVelocity){
+    return transport(age,clamp(releaseVelocity,-.20f,.20f),ambientVelocity,.34f);
+  }
   static float transportVelocity(float age,float initial,float ambient,float tau){
     return ambient+(initial-ambient)*(float)Math.exp(-Math.max(0,age)/Math.max(.10f,tau));
   }

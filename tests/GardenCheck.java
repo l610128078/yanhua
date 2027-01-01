@@ -41,6 +41,22 @@ final class GardenCheck {
     ok(total>0,"visible smoke");
     return weighted/total;
   }
+  static float[] retainedFixture(int wind,float age){
+    int[] opt=settings(Quality.HIGH,2);opt[7]=wind;
+    float[] pose=Show.upright(0,Show.elevation(opt));Show scene=new Show(opt,pose,null);
+    scene.frame(0,pose,2,2);scene.smokePoints.clear();scene.beginGarden();
+    NewYear effect=new NewYear(scene);
+    effect.gardenCloud(12037,.03f,.04f,0,age,7,.09f,0xc7a1ed,.86f,.17f,-.19f,.018f,.55f);
+    FloatBuffer b=scene.smokePoints;int n=b.position()/8;
+    ok(n>3,"isolated released smoke visible");
+    float x=0,y=0;int strands=0;
+    for(int i=0;i<n;i++){
+      x+=b.get(i*8);y+=b.get(i*8+1);
+      if(GardenAtmosphere.smokeShape(b.get(i*8+7))==1)strands++;
+    }
+    ok(strands>0,"isolated released strand morphology");
+    return new float[]{x/n,y/n,n};
+  }
   public static void main(String[] args)throws Exception{
     if(args.length>0){export();return;}
     for(int shape=0;shape<=2;shape++)for(int i=0;i<128;i++){
@@ -49,6 +65,19 @@ final class GardenCheck {
       ok(GardenAtmosphere.smokeShape(seed)==shape,"encoded morphology type");
       ok(Float.isFinite(seed),"finite morphology encoding");
     }
+    // In still air the original release impulse cannot carry a detached
+    // smoke marking indefinitely. Wind, not a moving spark, advects it.
+    for(int i=0;i<=60;i++){
+      float t=i*.1f;
+      ok(Math.abs(GardenAtmosphere.retainedSmoke(t,.9f,0))<=.0681f,"bounded smoke impulse");
+      ok(Math.abs(GardenAtmosphere.retainedSmoke(t,-.9f,0))<=.0681f,"bounded falling impulse");
+    }
+    ok(Math.abs(GardenAtmosphere.retainedSmoke(6,.20f,0)-GardenAtmosphere.retainedSmoke(2,.20f,0))<.001f,"released residue stays put in still air");
+    ok(GardenAtmosphere.retainedSmoke(5,0,.03f)>.12f&&GardenAtmosphere.retainedSmoke(5,0,-.03f)<-.12f,"real wind drifts released residue");
+    float[] youngCloud=retainedFixture(0,1),aged=retainedFixture(0,4),leftDrift=retainedFixture(1,4),rightDrift=retainedFixture(2,4);
+    ok(Math.abs(youngCloud[0]-aged[0])<.035f&&Math.abs(youngCloud[1]-aged[1])<.035f,"actual still-air smoke stays near release");
+    ok(leftDrift[0]<aged[0]-.035f&&rightDrift[0]>aged[0]+.035f,"actual wind advects opposite directions");
+    System.out.println("Detached smoke still-air centroid "+youngCloud[0]+","+youngCloud[1]+" -> "+aged[0]+","+aged[1]+" wind left/right "+leftDrift[0]+"/"+rightDrift[0]);
     // Inertia initially carries cool smoke down; drag gradually brings
     // ordinary warm smoke back toward the ambient flow. Dense residue sinks.
     float lastMotion=GardenAtmosphere.transport(0,-.18f,.03f,1.35f);
