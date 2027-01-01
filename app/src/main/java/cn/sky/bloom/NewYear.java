@@ -226,6 +226,18 @@ final class NewYear {
     s.stroke(-d*b[2]+x*b[0]+y*b[1],-d*b[5]+x*b[3]+y*b[4],-d*b[8]+y*b[7],
       width*size,color,light*(gardenMode?garden.exposure():1),0,a*b[0]+c*b[1],a*b[3]+c*b[4],c*b[7]);
   }
+  /** Draw a chord between successive actual virtual path samples. Unlike
+   * disconnected tangent sprites the sections meet at the sample boundary. */
+  void gardenSegment(float x0,float y0,float x1,float y1,float depth,float size,int color,float light){
+    float dx=x1-x0,dy=y1-y0,mirror=s.opt[10]==1?-1:1,d=420+depth*unit;
+    int sections=GardenAtmosphere.filamentSections(dx,dy,width*size/unit);
+    float ax=dx*unit*mirror/sections,ay=dy*unit/sections;
+    for(int k=0;k<sections;k++){
+      float f=(k+.5f)/sections,x=unit*(x0+dx*f)*mirror,y=unit*(y0+dy*f);
+      s.gardenStroke(-d*b[2]+x*b[0]+y*b[1],-d*b[5]+x*b[3]+y*b[4],-d*b[8]+y*b[7],
+          width*size,color,light*garden.exposure(),ax*b[0]+ay*b[1],ax*b[3]+ay*b[4],ay*b[7]);
+    }
+  }
   // Coloured billows are rendered separately from additive sparks. Each
   // compact cloud has an opaque-looking lit core and soft expanding edges.
   static int illuminatedSmoke(int color,float light){
@@ -357,6 +369,17 @@ final class NewYear {
         gardenCloud(id+11000+k*997,px,py,.03f+(k%3-1)*.07f,age-emitted,6.0f,radius*(k>=2?.43f:.31f),
             curtainTint(palette,a),k>=2?1.14f:.64f,vx*.75f,vy*.72f,k>=3?-.020f:.019f,k>=2?.42f:.24f);
       }
+      // Sparse thin residuals at two additional actual filaments. Their
+      // emission coordinates remain fixed after release as in garden.5.
+      for(int k=0;k<2;k++){
+        float emitted=2.68f+k*.92f,a=k==0?-.56f:.56f;
+        float px=x+radius*a*.86f*ease(emitted)+emitted*s.wind/unit*.76f;
+        float py=y+radius*.45f*(1-a*a)*ease(emitted*2)-.0525f*emitted*emitted;
+        float vx=radius*a*.86f*2.4f*(float)Math.exp(-emitted*2.4f)+s.wind/unit*.76f;
+        float vy=radius*.45f*(1-a*a)*4.8f*(float)Math.exp(-emitted*4.8f)-.105f*emitted;
+        gardenCloud(id+14500+k*997,px,py,.02f,age-emitted,4.8f,radius*.22f,curtainTint(palette,a),
+            .68f,vx*.65f,vy*.65f,.006f,.23f);
+      }
     }
     if(age>=life)return;
     cue(at,x,.51f,FieldAudio.HEAVY);
@@ -378,8 +401,21 @@ final class NewYear {
         light*=.76f+.24f*sin(t*21+i*.79f);
         float vx=spread*2.4f*(float)Math.exp(-t*2.4f)+.029f*cos(t*1.6f+i*3.4f)*(r+.26f)+s.wind/unit*(r+.26f);
         float vy=radius*(.24f+.41f*r)*(1-a*a)*4.8f*(float)Math.exp(-t*4.8f)-2*(.039f+.027f*u)*t;
-        rainbowRibbon(px,py,depth,k==0?2.3f:1.55f,col,light*1.55f,vx*.055f,vy*.055f);
-        if(k==0&&i%7==0)star(px,py,depth,2.45f,WHITE,light*.61f);
+        if(gardenMode){
+          float q=Math.max(0,t-.051f);
+          float sx=x+spread*ease(q)+(.018f*sin(q*1.6f+i*3.4f)+q*s.wind/unit)*(r+.26f);
+          float sy=y+radius*(.24f+.41f*r)*(1-a*a)*ease(q*2)-(.039f+.027f*u)*q*q;
+          gardenSegment(sx,sy,px,py,depth,k==0?1.75f:1.22f,col,light*1.30f);
+          if(k==0){
+            int core=GardenAtmosphere.hotColor(col,.67f);
+            star(px,py,depth,i%5==0?2.65f:1.6f,core,light*(i%5==0?1.22f:.79f));
+            if(i%5==0)gardenSegment(sx,sy,px,py,depth,.74f,core,light*.62f);
+          }
+          if(k==tails&&i%11==0&&age>1.1f)star(sx,sy,depth,1.05f,GardenAtmosphere.hotColor(col,.12f),light*.48f);
+        }else{
+          rainbowRibbon(px,py,depth,k==0?2.3f:1.55f,col,light*1.55f,vx*.055f,vy*.055f);
+          if(k==0&&i%7==0)star(px,py,depth,2.45f,WHITE,light*.61f);
+        }
       }
     }
   }
@@ -426,8 +462,16 @@ final class NewYear {
         int tint=r<.20f?WHITE:rainbowTint(palette+(int)(u*3));
         float vx=sin(angle)*speed*2.4f*1.28f*(float)Math.exp(-t*2.4f)+s.wind/unit;
         float vy=cos(angle)*speed*1.7f*(float)Math.exp(-t*1.7f)-.128f*t*(.75f+.5f*u);
-        rainbowRibbon(px,py,(gardenMode?.42f:.10f)*(r-.5f),k==0?3.4f:1.9f,tint,
-            1.45f*fade*(.45f+.45f*r)*(1-k/(tails+1f)*.85f)*(.84f+.16f*sin(t*21+i)),vx*.061f,vy*.061f);
+        float gain=1.45f*fade*(.45f+.45f*r)*(1-k/(tails+1f)*.85f)*(.84f+.16f*sin(t*21+i));
+        if(gardenMode){
+          float q=Math.max(0,t-.058f);
+          float sx=x+sin(angle)*speed*ease(q)*1.28f+q*s.wind/unit;
+          float sy=y+cos(angle)*speed*(1-(float)Math.exp(-q*1.7f))-.064f*q*q*(.75f+.5f*u);
+          float depth=.42f*(r-.5f);
+          gardenSegment(sx,sy,px,py,depth,k==0?2.1f:1.38f,tint,gain*.92f);
+          if(k==0)star(px,py,depth,i%6==0?3.0f:1.68f,GardenAtmosphere.hotColor(tint,.76f),gain*.73f);
+          if(k==0&&i%6==0)gardenSegment(sx,sy,px,py,depth,.8f,WHITE,gain*.58f);
+        }else rainbowRibbon(px,py,.10f*(r-.5f),k==0?3.4f:1.9f,tint,gain,vx*.061f,vy*.061f);
       }
     }
   }
@@ -464,16 +508,40 @@ final class NewYear {
     for(int i=0;i<n;i++){
       float a=i*2.399963f+id,r=rnd(id*127+i*23);
       float vx=radius*cos(a)*(.68f+.32f*r),vy=radius*sin(a)*(.56f+.44f*r);
-      for(int k=0;k<9;k++){
-        float t=age-k*.072f;if(t<0)continue;
-        float px=x+vx*ease(t)+.009f*sin(t*9+i)+t*s.wind/unit;
-        float py=y+vy*ease(t)-.018f*t*t;
-        float gain=fade*(1-k/9f)*(.75f+.25f*r);
-        if(gardenMode&&k>0){
-          float dx=vx*2.4f*(float)Math.exp(-t*2.4f)+.081f*cos(t*9+i)+s.wind/unit;
-          float dy=vy*2.4f*(float)Math.exp(-t*2.4f)-.036f*t;
-          rainbowRibbon(px,py,(r-.5f)*.10f,1.10f,ICE,gain*.80f,dx*.080f,dy*.080f);
-        }else star(px,py,(r-.5f)*.10f,k==0?3.5f:1.1f,k==0?WHITE:ICE,gain);
+      if(gardenMode){
+        // The blue-white crown retains a full fine radiating path, not
+        // merely a short ring of disconnected tail dots near each tip.
+        float begin=Math.max(0,age-2.8f),span=age-begin;
+        int segments=s.quality==Quality.LOW?8:s.quality==Quality.HIGH?16:12;
+        float depth=(r-.5f)*.16f;
+        float lastX=x+vx*ease(begin)+begin*s.wind/unit+.004f*sin(begin*11+i)*ease(begin*2);
+        float lastY=y+vy*ease(begin)-.018f*begin*begin+.003f*cos(begin*13+i)*ease(begin*2);
+        for(int k=1;k<=segments;k++){
+          float t=begin+span*k/segments;
+          float px=x+vx*ease(t)+t*s.wind/unit+.004f*sin(t*11+i)*ease(t*2);
+          float py=y+vy*ease(t)-.018f*t*t+.003f*cos(t*13+i)*ease(t*2);
+          float gain=fade*(.50f+.32f*r)*(.48f+.52f*k/segments);
+          gardenSegment(lastX,lastY,px,py,depth,.88f,ICE,gain);
+          lastX=px;lastY=py;
+        }
+        star(lastX,lastY,depth,2.65f+1.35f*r,WHITE,fade*(.9f+.4f*r));
+        if(i%8==0)star(lastX,lastY,depth,5.4f,ICE,fade*.18f);
+        if(i%8==0){
+          // Faint white-blue vapor along a fixed sample on the ray.
+          float emitted=.60f+.23f*(i%3);
+          float px=x+vx*ease(emitted)+emitted*s.wind/unit;
+          float py=y+vy*ease(emitted)-.018f*emitted*emitted;
+          gardenCloud(id+16000+i*37,px,py,depth,age-emitted,3.2f,.036f,0x96afc4,.35f,
+              vx*.34f,vy*.34f,.009f,.20f);
+        }
+      }else{
+        for(int k=0;k<9;k++){
+          float t=age-k*.072f;if(t<0)continue;
+          float px=x+vx*ease(t)+.009f*sin(t*9+i)+t*s.wind/unit;
+          float py=y+vy*ease(t)-.018f*t*t;
+          float gain=fade*(1-k/9f)*(.75f+.25f*r);
+          star(px,py,(r-.5f)*.10f,k==0?3.5f:1.1f,k==0?WHITE:ICE,gain);
+        }
       }
     }
   }

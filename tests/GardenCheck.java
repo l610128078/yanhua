@@ -59,6 +59,10 @@ final class GardenCheck {
   }
   public static void main(String[] args)throws Exception{
     if(args.length>0){export();return;}
+    ok(GardenAtmosphere.filamentSections(.001f,.001f,.01f)==1,"short chord one raster section");
+    ok(GardenAtmosphere.filamentSections(.20f,0,.01f)==3,"long chord subdivision");
+    ok(GardenAtmosphere.filamentSections(100,100,.0001f)==4,"bounded sections");
+    ok(GardenAtmosphere.hotColor(0x1020f0,1)==0xffffff&&GardenAtmosphere.hotColor(0x1020f0,0)==0x1020f0,"hot core palette");
     for(int shape=0;shape<=2;shape++)for(int i=0;i<128;i++){
       float a=i*(float)Math.PI/64;
       float seed=GardenAtmosphere.smokeSeed(shape,.37f,(float)Math.cos(a),(float)Math.sin(a));
@@ -168,6 +172,21 @@ final class GardenCheck {
     plume.frame(3.50f,pose,2,2);float late=smokeMeanY(plume.gardenLayers);
     ok(late<early-.025f,"actual descending curtain plume centroid "+early+" -> "+late);
     System.out.println("Curtain smoke centroid "+early+" -> "+late);
+    // Actual isolated crown: a visible near-origin, mid-radial and outer
+    // segment population, rather than an annular tail around its tips.
+    int[] crown=NewYear.preview(settings(Quality.HIGH,2),NewYear.BASE+NewYear.RAINBOW_FIRST+3);
+    float[] crownPose=Show.upright(0,Show.elevation(crown));Show crownShow=new Show(crown,crownPose,null);
+    crownShow.frame(1.1f,crownPose,2,2);
+    FloatBuffer rays=crownShow.gardenLayers.sparks;
+    float maxRadius=0;int nn=rays.limit()/8,streaks=0;int[] radial=new int[3];
+    for(int i=0;i<rays.limit();i+=8)maxRadius=Math.max(maxRadius,(float)Math.hypot(rays.get(i),rays.get(i+1)-.091f));
+    for(int i=0;i<rays.limit();i+=8){
+      float r=(float)Math.hypot(rays.get(i),rays.get(i+1)-.091f);
+      radial[Math.min(2,(int)(3*r/maxRadius))]++;
+      if(Math.hypot(rays.get(i+6),rays.get(i+7))>.001f)streaks++;
+    }
+    ok(streaks>nn*.75f&&radial[0]>nn*.08f&&radial[1]>nn*.08f&&radial[2]>nn*.08f,"actual continuous radial rays");
+    System.out.println("Crown radial populations "+java.util.Arrays.toString(radial)+" strokes="+streaks+"/"+nn);
     // Actual scene distribution: mid/lower colored smoke must remain visible
     // beneath the high flower canopy, not only as an upper cloud bank.
     int[] full=settings(Quality.STANDARD,2);float[] fullPose=Show.upright(0,Show.elevation(full));

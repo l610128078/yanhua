@@ -109,6 +109,17 @@ puff=form(2.3);horizontal=form(-1.05);vertical=form(-1.45);veil=form(-17.05)
 assert horizontal[0]>horizontal[1]*2.6 and vertical[1]>vertical[0]*2.6,(horizontal,vertical)
 assert veil[1]>horizontal[1]*1.5 and veil[1]<puff[1]*.85,(veil,horizontal,puff)
 print("PASS GLES soft puff, oriented wisp and translucent veil",puff,horizontal,vertical,veil)
+# Real shader: six adjacent short luminous chords form a continuous line.
+G.glClearColor(F(0),F(0),F(0),F(1));G.glClear(16384)
+for k in range(6):
+    # width .014 NDC, chord .12 NDC. The actual shader covers the full chord
+    # at this fixed projected length and each adjacent pair shares an endpoint.
+    draw_stream(one((-.30+k*.12,0,.014,.75,.85,1.,.12/.014,0)),lights,False)
+G.glReadPixels(0,0,W,H,6408,5121,im)
+pixels=np.frombuffer(im.raw,dtype=np.uint8).reshape(H,W,4)
+row=pixels[H//2,int(W*.33):int(W*.67),2]
+assert np.min(row)>14,("gap in actual luminous chord chain",row.min())
+print("PASS GLES continuous virtual filament chain min blue",int(row.min()))
 # Five actual independent previews, with the same depth composition as live rendering.
 with (directory/"tiles.bin").open("rb") as f:
     tiles=Image.new("RGB",(1280,256))

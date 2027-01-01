@@ -24,6 +24,19 @@ final class GardenAtmosphere {
   static float sat(float a){return clamp(a,0,1);}
   // Negative seed marks garden-only elongated or veil smoke; the existing
   // eight-float particle stream, ordinary cloud shader and depth bins stay intact.
+  /** Cover the virtual chord using contiguous smaller sections. This
+   * bounds the rasterized segment extent without changing its trajectory. */
+  static int filamentSections(float dx,float dy,float coreWidth){
+    float ratio=(float)Math.hypot(dx,dy)/Math.max(.0001f,coreWidth);
+    return Math.max(1,Math.min(4,(int)Math.ceil(ratio/9f)));
+  }
+  static int hotColor(int rgb,float white){
+    white=sat(white);
+    int r=Math.round((rgb>>16&255)*(1-white)+255*white);
+    int g=Math.round((rgb>>8&255)*(1-white)+255*white);
+    int b=Math.round((rgb&255)*(1-white)+255*white);
+    return r<<16|g<<8|b;
+  }
   static float smokeSeed(int shape,float seed,float dx,float dy){
     if(shape==0)return Math.max(0,seed);
     float angle=(float)Math.atan2(dy,dx);

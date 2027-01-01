@@ -260,6 +260,12 @@ class Show {
       float dx,
       float dy,
       float dz) {
+    strokeInternal(x,y,z,size,c,power,haze,dx,dy,dz,3f);
+  }
+  void gardenStroke(float x,float y,float z,float size,int color,float power,float dx,float dy,float dz){
+    strokeInternal(x,y,z,size,color,power,0,dx,dy,dz,12f);
+  }
+  private void strokeInternal(float x,float y,float z,float size,int c,float power,float haze,float dx,float dy,float dz,float axisCap){
     if (power < .007 || points.remaining() < 8) return;
     // Resolve the hot core, leaving the surrounding glow and smoke diffuse.
     if (haze == 0) {
@@ -293,7 +299,7 @@ class Show {
     float sx = (m[0] * dx + m[3] * dy + m[6] * dz + a / fx * dd) * Math.signum(fx) / size;
     float sy = -(m[1] * dx + m[4] * dy + m[7] * dz + b / fy * dd) / size;
     float norm = (float) Math.sqrt(sx * sx + sy * sy);
-    float scale = norm > 3 ? 3 / norm : 1;
+    float scale = norm > axisCap ? axisCap / norm : 1;
     points.put(sx * scale).put(sy * scale);
   }
 
