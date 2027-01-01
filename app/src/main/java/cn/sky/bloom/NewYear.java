@@ -223,37 +223,56 @@ final class NewYear {
     s.stroke(-d*b[2]+x*b[0]+y*b[1],-d*b[5]+x*b[3]+y*b[4],-d*b[8]+y*b[7],
       width*size,color,light,0,a*b[0]+c*b[1],a*b[3]+c*b[4],c*b[7]);
   }
+  // Coloured billows are rendered separately from additive sparks. Each
+  // compact cloud has an opaque-looking lit core and soft expanding edges.
+  static int illuminatedSmoke(int color,float light){
+    float white=.05f+.16f*sat(light);
+    int r=(int)(((color>>16)&255)*(1-white)+255*white);
+    int g=(int)(((color>>8)&255)*(1-white)+255*white);
+    int b=(int)((color&255)*(1-white)+255*white);
+    return (r<<16)|(g<<8)|b;
+  }
   void rainbowCloud(int key,float x,float y,float depth,float age,float life,float radius,int color,float light){
     if(s.smokeMode==0||age<0||age>=life)return;
-    float fade=sat(age*5)*sat((life-age)*.34f);
-    int n=s.quality==Quality.LOW?7:s.quality==Quality.HIGH?19:13;
+    float fade=sat(age*4.8f)*sat((life-age)*.46f);
+    int n=s.quality==Quality.LOW?8:s.quality==Quality.HIGH?21:15;
+    // Use a correlated plume centre plus multi-scale turbulent lobes, not
+    // a uniform screen tint or independent floating dots.
+    float drift=age*s.wind/unit,spread=radius*(.45f+.96f*ease(age*.37f));
+    float lift=radius*.15f*age/(1+age*.22f);
+    float center=x+drift+radius*.09f*sin(key*.7f+age*.9f);
+    float d=420+depth*unit;
     for(int k=0;k<n;k++){
-      float r=rnd(key*113+k*19),u=rnd(key*37+k*61);
-      float spread=radius*(.20f+.80f*ease(age*.50f));
-      float px=x+(r-.5f)*spread+age*s.wind/unit;
-      float py=y+(u-.5f)*spread*.74f+age*.016f*(.4f+r);
-      float d=420+depth*unit;
+      float r=rnd(key*113+k*19),u=rnd(key*37+k*61),j=rnd(key*177+k*23);
+      float a=k*2.399963f+key*.63f;
+      float px=center+spread*cos(a)*(.18f+.51f*r)+radius*.09f*sin(age*2+k);
+      float py=y+lift+spread*sin(a)*(.15f+.39f*u)+radius*.13f*(u-.5f);
       if(s.opt[10]==1)px=-px;
-      float pulse=.72f+.28f*sin(key*5.7f+age*3+k*.9f);
-      float opacity=(s.smokeMode==2?.25f:.13f)*fade*light*pulse;
+      float pulse=.85f+.15f*sin(key*5.7f+age*3+k*.9f);
+      float opacity=Math.min(.72f,(s.smokeMode==2?.50f:.26f)*fade*light*pulse*(.72f+.28f*j));
+      int tint=illuminatedSmoke(color,.36f+.64f*j);
+      float size=unit*radius*(.41f+.44f*r+age*.047f);
       s.cloud(-d*b[2]+unit*(px*b[0]+py*b[1]),
         -d*b[5]+unit*(px*b[3]+py*b[4]),-d*b[8]+unit*py*b[7],
-        unit*radius*(.36f+.18f*r+age*.075f),color,opacity,u);
+        size,tint,opacity,u);
     }
   }
   // Umbrella-like descending streams: persistent colored filaments, each
   // with different velocity, fine shimmer and a cooler fading tail.
   void rainbowCurtain(int id,float at,float x,float y,float radius,int palette){
     float age=now-at,life=5.4f;
-    if(age<0||age>=life)return;
+    if(age<0)return;
+    int color=rainbowTint(palette);
+    rainbowCloud(id,x,y-.09f,.05f,age,7.8f,radius*.90f,color,1.16f);
+    rainbowCloud(id+8100,x+radius*.30f,y-.16f,.07f,age-.25f,6.7f,radius*.66f,rainbowTint(palette+1),.91f);
+    rainbowCloud(id+8200,x-radius*.27f,y-.23f,.08f,age-.42f,7f,radius*.69f,rainbowTint(palette+5),.88f);
+    if(age>=life)return;
     cue(at,x,.51f,FieldAudio.HEAVY);
     float fade=sat((life-age)/1.3f);
-    int color=rainbowTint(palette);
     star(x,y,0,12+36*radius,WHITE,1.8f*(float)Math.exp(-age*11));
     star(x,y,0,90*radius,color,.30f*(float)Math.exp(-age*2.2f));
     int n=s.quality==Quality.LOW?55:s.quality==Quality.HIGH?144:100;
     int tails=s.quality==Quality.LOW?9:s.quality==Quality.HIGH?16:12;
-    rainbowCloud(id,x,y-.09f,.05f,age,life+1,radius*1.05f,color,1.05f);
     for(int i=0;i<n;i++){
       float r=rnd(id*997+i*31),u=rnd(id*137+i*59);
       float a=(i+.5f)/n*2-1,depth=.11f*(u-.5f);
@@ -274,12 +293,14 @@ final class NewYear {
   }
   void rainbowFan(int id,float at,float x,float y,int direction,int palette){
     float age=now-at,life=3.1f;
-    if(age<0||age>=life)return;
+    if(age<0)return;
+    rainbowCloud(id,x+direction*.10f,y+.13f,.12f,age,5.9f,.19f,rainbowTint(palette),1.02f);
+    rainbowCloud(id+8400,x+direction*.19f,y+.29f,.10f,age-.34f,4.6f,.14f,rainbowTint(palette+1),.82f);
+    if(age>=life)return;
     cue(at,x,.24f,FieldAudio.ROLL);
-    int color=rainbowTint(palette),n=s.quality==Quality.LOW?34:s.quality==Quality.HIGH?88:62;
+    int n=s.quality==Quality.LOW?34:s.quality==Quality.HIGH?88:62;
     int tails=s.quality==Quality.LOW?7:12;
     float fade=sat((life-age)*.72f);
-    rainbowCloud(id,x+direction*.10f,y+.04f,.12f,age,life+1,.21f,color,.8f);
     star(x,y,.04f,10,WHITE,1.5f*(float)Math.exp(-age*12));
     for(int i=0;i<n;i++){
       float r=rnd(id*131+i*23),u=rnd(id*333+i*53);
@@ -298,12 +319,13 @@ final class NewYear {
     }
   }
   void rainbowFlash(int id,float at,float x,float y){
-    float age=now-at;if(age<0||age>=2.9f)return;
+    float age=now-at;if(age<0)return;
+    rainbowCloud(id,x,y,.03f,age,4.7f,.16f,0xeed6ac,.94f);
+    if(age>=2.9f)return;
     cue(at,x,.47f,FieldAudio.BOOM);
     float f=sat((2.9f-age)*.65f);
     star(x,y,.04f,24+28*ease(age),WHITE,2.4f*(float)Math.exp(-age*7));
     star(x,y,0,95,0xffd887,.28f*(float)Math.exp(-age*2.6f));
-    rainbowCloud(id,x,y,.03f,age,4.0f,.19f,0xeed6ac,.96f);
     int n=s.quality==Quality.LOW?44:s.quality==Quality.HIGH?110:84;
     for(int i=0;i<n;i++){
       float r=rnd(id*53+i*29),u=rnd(id*83+i*7);

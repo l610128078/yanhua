@@ -47,12 +47,22 @@ final class RainbowCheck {
       float fx=mode==0?1.7f:2.6f,fy=mode==0?2.6f:1.7f;
       RealityCheck.Track audio=new RealityCheck.Track();
       Show s=new Show(o,p,audio);
-      int peak=0,sp=0,colors=0,high=0,low=0;
+      int peak=0,sp=0,colors=0,high=0,low=0,smokeColor=0,visibleSmoke=0;
       for(int i=0;i<440;i++){
         int n=s.frame(i*.05f,p,fx,fy);
         check(n<=70000&&s.smokeCount<=4096,"bounded buffers");
         check(s.shells.isEmpty(),"exclusive composition");
         peak=Math.max(n,peak);sp=Math.max(sp,s.smokeCount);
+        for(int k=0;k<s.smokeCount;k+=11){
+          int q=k*8;float r=s.smokePoints.get(q+3),g=s.smokePoints.get(q+4),b=s.smokePoints.get(q+5),alpha=s.smokePoints.get(q+6);
+          if(alpha>.18f&&s.smokePoints.get(q+2)>.035f){
+            visibleSmoke++;
+            if(r>g*1.24f&&r>b*1.24f)smokeColor|=1;
+            if(g>r*1.12f&&g>b*1.12f)smokeColor|=2;
+            if(b>r*1.15f&&b>g*1.15f)smokeColor|=4;
+            if(r>g*1.12f&&b>g*1.12f)smokeColor|=8;
+          }
+        }
         for(int k=0;k<n;k+=73){
           int q=k*8;for(int j=0;j<8;j++)check(Float.isFinite(s.points.get(q+j)),"finite");
           float r=s.points.get(q+3),g=s.points.get(q+4),b=s.points.get(q+5);
@@ -65,6 +75,7 @@ final class RainbowCheck {
         }
       }
       check(peak>1000&&sp>10&&colors==15&&high>0&&low>0,"layered rainbow coverage "+colors);
+      check(visibleSmoke>100&&smokeColor==15,"visible dense coloured smoke "+smokeColor);
       check(audio.mixer.events.size()>50,"multiple audio cues");
       int count=audio.mixer.events.size();s.frame(21.95f,p,fx,fy);check(audio.mixer.events.size()==count,"duplicate frame");
       check(s.frame(12f,Show.upright(.4+Math.PI,0),fx,fy)==0,"world-space away");
