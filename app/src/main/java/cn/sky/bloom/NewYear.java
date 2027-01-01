@@ -582,26 +582,10 @@ final class NewYear {
     if(index>0){carry=true;now=local+GARDEN_PERIOD;gardenTimeline();carry=false;}
     now=local;gardenTimeline();previous=local;gardenMode=false;
   }
+  private GardenShow park;
   void gardenTimeline(){
-    // Warm accents, crossing fans, layered curtain, sustained middle
-    // canopy and a high blue-white ending. Each event has a fixed seed.
-    for(int i=0;i<7;i++)rainbowFlash(2100+i,.10f+i*.25f,(i-3)*.215f,-.22f+.09f*sin(i*1.8f));
-    for(int i=0;i<8;i++)rainbowColumn(2200+i,1.8f+i*1.53f,(i%2==0?-1:1)*(.26f+.28f*rnd(i+41)),-.48f,i*2);
-    for(int i=0;i<29;i++){
-      float at=2.1f+i*.43f;
-      float x=(i%2==0?-1:1)*(.12f+.60f*rnd(550+i));
-      rainbowCurtain(2300+i,at,x,.01f+.19f*rnd(720+i),.23f+.15f*rnd(1210+i),i);
-    }
-    for(int i=0;i<34;i++){
-      float at=1.45f+i*.41f;
-      int side=i%2==0?1:-1;
-      rainbowFan(2400+i,at,side*(-.20f-.36f*rnd(i+1214)),-.39f+.11f*rnd(i+441),i%4<2?side:-side,i*3);
-    }
-    for(int i=0;i<21;i++)rainbowFlash(2500+i,2.5f+i*.60f,.68f*sin(i*2.71f),-.15f+.38f*rnd(i+71));
-    for(int i=0;i<13;i++)rainbowCrown(2600+i,5.6f+i*.85f,.66f*sin(i*2.31f),.32f+.12f*rnd(i+730),.18f+.10f*rnd(1931+i));
-    rainbowCrown(2700,15.05f,-.50f,.38f,.27f);
-    rainbowCrown(2701,15.63f,.36f,.43f,.30f);
-    rainbowCrown(2702,16.18f,.02f,.49f,.24f);
+    if(park==null)park=new GardenShow(this);
+    park.draw(now,lightPass);
   }
   void gardenFlower(int shape){
     gardenMode=true;garden.reset();s.beginGarden();

@@ -17,7 +17,7 @@ code=$(awk '/versionCode / {print $2}' app/build.gradle)
 [[ "$code" =~ ^[0-9]+$ && -n "$version" ]]
 package=cn.sky.bloom
 if [[ "${REVIEW_BUILD:-0}" == 1 ]]; then package=cn.sky.bloom.review;version="$version-review"; fi
-if [[ "${GARDEN_REVIEW_BUILD:-0}" == 1 ]]; then package=cn.sky.bloom.review.garden.next;version="1.14.22-garden.6";code=6;fi
+if [[ "${GARDEN_REVIEW_BUILD:-0}" == 1 ]]; then package=cn.sky.bloom.review.garden.next;version="1.14.22-garden.7";code=7;fi
 sed "s/<manifest /<manifest package=\"$package\" android:versionName=\"$version\" android:versionCode=\"$code\" /" "$src/AndroidManifest.xml" > "$dir/AndroidManifest.xml"
 if [[ "${REVIEW_BUILD:-0}" == 1 ]]; then
   sed -i 's/android:label="天幕烟花"/android:label="天幕烟花验收版"/;s/cn.sky.bloom.update"/cn.sky.bloom.review.update"/;/android.app.shortcuts/d' "$dir/AndroidManifest.xml"
