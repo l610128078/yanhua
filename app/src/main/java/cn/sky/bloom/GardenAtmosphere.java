@@ -22,6 +22,15 @@ final class GardenAtmosphere {
   float exposure(){return 1f/(1f+.24f*adaptation/(1f+adaptation));}
   static float clamp(float a,float lo,float hi){return Math.max(lo,Math.min(hi,a));}
   static float sat(float a){return clamp(a,0,1);}
+  /** Visual-only analytic transport for a passive plume: initial filament
+   * inertia decays into the local air velocity. Continuous across timestamps. */
+  static float transport(float age,float initial,float ambient,float tau){
+    float t=Math.max(0,age),d=Math.max(.10f,tau);
+    return ambient*t+(initial-ambient)*d*(float)(-Math.expm1(-t/d));
+  }
+  static float transportVelocity(float age,float initial,float ambient,float tau){
+    return ambient+(initial-ambient)*(float)Math.exp(-Math.max(0,age)/Math.max(.10f,tau));
+  }
   void light(float x,float y,float z,float age,float radius,int rgb,float gain){
     if(age<0||age>=2.4f)return;
     float env=pulse(age);

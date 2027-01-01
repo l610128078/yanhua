@@ -263,14 +263,20 @@ final class NewYear {
     }
   }
   void gardenCloud(int key,float x,float y,float depth,float age,float life,float radius,int color,float light){
+    gardenCloud(key,x,y,depth,age,life,radius,color,light,0,radius*.16f,radius*.035f,1f);
+  }
+  void gardenCloud(int key,float x,float y,float depth,float age,float life,float radius,int color,float light,
+      float initialX,float initialY,float buoyancy,float density){
     if(s.smokeMode==0||age<0||age>=life)return;
     float fade=sat(age*4.2f)*sat((life-age)*.46f);
     int n=s.quality==Quality.LOW?7:s.quality==Quality.HIGH?20:13;
     // Lower tiers retain the same dominant silhouettes and colors.
     if(s.loadPressure>.65f)n=Math.max(7,n-4);
-    float drift=age*s.wind/unit;
+    n=Math.max(3,Math.round(n*density));
+    float drift=GardenAtmosphere.transport(age,initialX,s.wind/unit,1.15f);
     float spread=radius*(.37f+1.08f*ease(age*.31f));
-    float curl=radius*(.11f*sin(age*.82f+key*.57f)+.08f*sin(age*1.37f+key*1.13f)),lift=radius*.19f*age/(1+age*.24f);
+    float curl=radius*(.11f*sin(age*.82f+key*.57f)+.08f*sin(age*1.37f+key*1.13f));
+    float lift=GardenAtmosphere.transport(age,initialY,buoyancy,1.35f);
     for(int k=0;k<n;k++){
       float r=rnd(key*113+k*19),u=rnd(key*37+k*61),j=rnd(key*177+k*23);
       float a=k*2.399963f+key*.63f+age*(.13f+.11f*r);
@@ -309,9 +315,29 @@ final class NewYear {
       }
       return;
     }
-    rainbowCloud(id,x,y-.09f,.05f,age,7.8f,radius*.90f,gardenMode?curtainTint(palette,0):color,1.16f);
-    rainbowCloud(id+8100,x+radius*.30f,y-.16f,.07f,age-.25f,6.7f,radius*.66f,gardenMode?curtainTint(palette,.75f):rainbowTint(palette+1),.91f);
-    rainbowCloud(id+8200,x-radius*.27f,y-.23f,.08f,age-.42f,7f,radius*.69f,gardenMode?curtainTint(palette,-.75f):rainbowTint(palette+5),.88f);
+    if(!gardenMode){
+      rainbowCloud(id,x,y-.09f,.05f,age,7.8f,radius*.90f,color,1.16f);
+      rainbowCloud(id+8100,x+radius*.30f,y-.16f,.07f,age-.25f,6.7f,radius*.66f,rainbowTint(palette+1),.91f);
+      rainbowCloud(id+8200,x-radius*.27f,y-.23f,.08f,age-.42f,7f,radius*.69f,rainbowTint(palette+5),.88f);
+    }else{
+      // The dense colored curtain residue already carries downward air
+      // motion; the warm central flash smoke is less strongly entrained.
+      gardenCloud(id,x,y-.09f,.05f,age,9.8f,radius*.90f,curtainTint(palette,0),1.16f,0,-.085f,.018f,1f);
+      gardenCloud(id+8100,x+radius*.30f,y-.16f,.07f,age-.25f,8.7f,radius*.66f,curtainTint(palette,.75f),.91f,.055f,-.22f,-.032f,1f);
+      gardenCloud(id+8200,x-radius*.27f,y-.23f,.08f,age-.42f,9f,radius*.69f,curtainTint(palette,-.75f),.88f,-.055f,-.19f,-.024f,1f);
+      // Release compact pigment clouds from fixed timestamps on the falling
+      // virtual filaments. Continue their movement with drag, wind and buoyancy,
+      // independently of the current render timestep and after the flame fades.
+      for(int k=0;k<3;k++){
+        float emitted=1.10f+k*.92f,a=(k-1)*.68f;
+        float px=x+radius*a*.86f*ease(emitted)+emitted*s.wind/unit*.76f;
+        float py=y+radius*.45f*(1-a*a)*ease(emitted*2)-.0525f*emitted*emitted;
+        float vx=radius*a*.86f*2.4f*(float)Math.exp(-emitted*2.4f)+s.wind/unit*.76f;
+        float vy=radius*.45f*(1-a*a)*4.8f*(float)Math.exp(-emitted*4.8f)-.105f*emitted;
+        gardenCloud(id+11000+k*997,px,py,.03f+(k-1)*.07f,age-emitted,5.8f,radius*.42f,
+            curtainTint(palette,a),.92f,vx*.75f,vy*.65f,k==2?-.014f:.024f,.48f);
+      }
+    }
     if(age>=life)return;
     cue(at,x,.51f,FieldAudio.HEAVY);
     float fade=sat((life-age)/1.3f);
@@ -353,6 +379,14 @@ final class NewYear {
     }
     rainbowCloud(id,x+direction*.10f,y+.13f,.12f,age,5.9f,.19f,rainbowTint(palette),1.02f);
     rainbowCloud(id+8400,x+direction*.19f,y+.29f,.10f,age-.34f,4.6f,.14f,rainbowTint(palette+1),.82f);
+    if(gardenMode){
+      float t=1.62f,angle=direction*.65f;
+      float px=x+sin(angle)*.49f*ease(t)*1.28f+t*s.wind/unit;
+      float py=y+cos(angle)*.49f*(1-(float)Math.exp(-t*1.7f))-.064f*t*t;
+      float vx=sin(angle)*.49f*2.4f*1.28f*(float)Math.exp(-t*2.4f)+s.wind/unit;
+      float vy=cos(angle)*.49f*1.7f*(float)Math.exp(-t*1.7f)-.128f*t;
+      gardenCloud(id+12200,px,py,.08f,age-t,4.6f,.092f,rainbowTint(palette+1),.85f,vx*.70f,vy*.70f,.021f,.55f);
+    }
     if(age>=life)return;
     cue(at,x,.24f,FieldAudio.ROLL);
     int n=s.quality==Quality.LOW?34:s.quality==Quality.HIGH?88:62;

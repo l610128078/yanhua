@@ -33,8 +33,31 @@ final class GardenCheck {
     for(int k=0;k<n*8;k++)dst.put(a.get(start*8+k));
     out.write(b);
   }
+  static float smokeMeanY(GardenAtmosphere.Layers l){
+    float weighted=0,total=0;
+    for(int q=0;q<l.clouds.limit();q+=8){
+      float opacity=l.clouds.get(q+6);weighted+=l.clouds.get(q+1)*opacity;total+=opacity;
+    }
+    ok(total>0,"visible smoke");
+    return weighted/total;
+  }
   public static void main(String[] args)throws Exception{
     if(args.length>0){export();return;}
+    // Inertia initially carries cool smoke down; drag gradually brings
+    // ordinary warm smoke back toward the ambient flow. Dense residue sinks.
+    float lastMotion=GardenAtmosphere.transport(0,-.18f,.03f,1.35f);
+    ok(lastMotion==0,"zero-age displacement");
+    for(int i=1;i<=100;i++){
+      float t=i*.01f,v=GardenAtmosphere.transport(t,-.18f,.03f,1.35f);
+      ok(v<lastMotion,"descending young smoke");lastMotion=v;
+    }
+    ok(GardenAtmosphere.transportVelocity(0,-.18f,.03f,1.35f)<0&&
+        GardenAtmosphere.transportVelocity(4,-.18f,.03f,1.35f)>0,"warm smoke gradually becomes buoyant");
+    ok(GardenAtmosphere.transportVelocity(7,-.18f,-.014f,1.35f)<0,"dense residue keeps descending");
+    ok(GardenAtmosphere.transport(3,0,.2f,1.15f)>0&&GardenAtmosphere.transport(3,0,-.2f,1.15f)<0,"wind reverses transport");
+    float before=GardenAtmosphere.transport(2,-.18f,.03f,1.35f);
+    GardenAtmosphere.transport(12,.5f,-.2f,1.35f);
+    ok(before==GardenAtmosphere.transport(2,-.18f,.03f,1.35f),"time seek stable");
     GardenAtmosphere a=new GardenAtmosphere();
     int base=a.shade(0xff3030,0,0,0,.5f);
     a.light(0,0,0,.08f,.4f,0xffffff,2f);
@@ -100,6 +123,12 @@ final class GardenCheck {
       int n=s.frame(1.7f,p,2,2);
       ok(n>30&&s.gardenActive(),"5 independent flower previews");
     }
+    int[] curtain=NewYear.preview(settings(Quality.HIGH,2),NewYear.BASE+NewYear.RAINBOW_FIRST);
+    float[] pose=Show.upright(0,Show.elevation(curtain));Show plume=new Show(curtain,pose,null);
+    plume.frame(1.10f,pose,2,2);float early=smokeMeanY(plume.gardenLayers);
+    plume.frame(3.50f,pose,2,2);float late=smokeMeanY(plume.gardenLayers);
+    ok(late<early-.025f,"actual descending curtain plume centroid "+early+" -> "+late);
+    System.out.println("Curtain smoke centroid "+early+" -> "+late);
     System.out.println("PASS local light, 6 scenes, loop smoke, depth accounting, world lock, five previews");
   }
 }
