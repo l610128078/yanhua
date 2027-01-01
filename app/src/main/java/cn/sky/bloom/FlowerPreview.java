@@ -111,7 +111,7 @@ final class FlowerPreview extends GLSurfaceView {
     @Override public void onSurfaceCreated(GL10 gl,EGLConfig config){
       cinemaGlow=null;lastFrame=0;
       program=Lens.lightProgram();locations=new Lens.ParticleLocations(program);
-      if(NewYear.previewID(id)&&id-NewYear.BASE>=NewYear.RAINBOW_FIRST){cloudProgram=Lens.cloudProgram();cloudLocations=new Lens.ParticleLocations(cloudProgram);}
+      if(NewYear.previewID(id)&&id-NewYear.BASE>=NewYear.RAINBOW_FIRST){cloudProgram=Lens.gardenCloudProgram();cloudLocations=new Lens.ParticleLocations(cloudProgram);}
       glClearColor(.016f,.028f,.068f,1);glEnable(GL_BLEND);glBlendFunc(GL_ONE,GL_ONE);
     }
     @Override public void onSurfaceChanged(GL10 gl,int w,int h){width=w;height=h;glViewport(0,0,w,h);reset(null);}
@@ -123,6 +123,11 @@ final class FlowerPreview extends GLSurfaceView {
       if(time>=duration){reset(null);time=0;}
       int count=show.frame(startAt+time,pose,fx,fy);
       glClear(GL_COLOR_BUFFER_BIT);
+      if(show.gardenActive()&&cloudLocations!=null){
+        glUseProgram(cloudProgram);glUniform3f(cloudLocations.clip,0,0,1);
+        glUseProgram(program);glUniform3f(locations.clip,0,0,1);
+        Lens.gardenDraw(show.gardenLayers,cloudProgram,cloudLocations,program,locations,width,1);
+      }else{
       if(cloudLocations!=null&&show.smokeCount>0){
         glUseProgram(cloudProgram);glUniform1f(cloudLocations.w,width*.5f);
         glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
@@ -138,6 +143,7 @@ final class FlowerPreview extends GLSurfaceView {
           composited=cinemaGlow.draw(program,locations,show.points,0,count,0,0,width,height,null,1,show.cinema.glowStrength());
         }
         if(!composited){glUseProgram(program);glUniform1f(locations.w,width*.5f);Lens.drawPointBuffer(locations,show.points,0,count);}
+      }
       }
       if(show.cinema.enabled){
         show.reportCinematicCost(SystemClock.elapsedRealtimeNanos()-frameStart,delta);

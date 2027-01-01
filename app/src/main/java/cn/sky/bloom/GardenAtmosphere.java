@@ -1,0 +1,83 @@
+package cn.sky.bloom;
+
+import java.nio.*;
+
+/** Bounded, deterministic virtual plume lighting and camera-space depth composition.
+ * No changes to the ordinary or FPV renderer are required. */
+final class GardenAtmosphere {
+  static final int LIGHT_CAP=16, BANDS=6;
+  final float[] lx=new float[LIGHT_CAP],ly=new float[LIGHT_CAP],lz=new float[LIGHT_CAP],
+      power=new float[LIGHT_CAP],range=new float[LIGHT_CAP];
+  final int[] color=new int[LIGHT_CAP];
+  int count;
+  void reset(){count=0;}
+  static float clamp(float a,float lo,float hi){return Math.max(lo,Math.min(hi,a));}
+  static float sat(float a){return clamp(a,0,1);}
+  void light(float x,float y,float z,float age,float radius,int rgb,float gain){
+    if(age<0||age>1.7f)return;
+    float e=gain*(float)Math.exp(-age*4.8f);
+    if(e<.009f)return;
+    int i=count;
+    if(i==LIGHT_CAP){
+      i=0;for(int j=1;j<count;j++)if(power[j]<power[i])i=j;
+      if(power[i]>=e)return;
+    }else count++;
+    lx[i]=x;ly[i]=y;lz[i]=z;range[i]=Math.max(.15f,radius);color[i]=rgb;power[i]=e;
+  }
+  /** Preserve hue and unlit dark folds; nearby virtual flashes light existing plumes. */
+  int shade(int rgb,float x,float y,float z,float fold){
+    float r=0,g=0,b=0;
+    for(int i=0;i<count;i++){
+      float dx=x-lx[i],dy=y-ly[i],dz=z-lz[i];
+      float dist=(dx*dx+dy*dy+dz*dz*1.8f)/(range[i]*range[i]);
+      float gain=power[i]/((1+dist)*(1+dist));
+      r+=gain*((color[i]>>16&255)/255f);g+=gain*((color[i]>>8&255)/255f);b+=gain*((color[i]&255)/255f);
+    }
+    float base=.36f+.38f*sat(fold);
+    int rr=channel((rgb>>16)&255,base,r),gg=channel((rgb>>8)&255,base,g),bb=channel(rgb&255,base,b);
+    return rr<<16|gg<<8|bb;
+  }
+  private static int channel(int c,float base,float light){
+    // Soft shoulder prevents bright overlapping flashes from whitening all smoke.
+    float response=light/(1+light);
+    return Math.min(255,Math.round(c*base+(c*.52f+54)*response));
+  }
+  static final class Layers {
+    final float[] particleDepth=new float[70000],smokeDepth=new float[4096];
+    final FloatBuffer sparks=buffer(70000),clouds=buffer(4096);
+    final int[] sparkStart=new int[BANDS],sparkCount=new int[BANDS],
+      cloudStart=new int[BANDS],cloudCount=new int[BANDS];
+    final int[] write=new int[BANDS];
+    int firstSpark,firstCloud,bandCount=BANDS;
+    boolean active;
+    static FloatBuffer buffer(int n){return ByteBuffer.allocateDirect(n*32).order(ByteOrder.nativeOrder()).asFloatBuffer();}
+    void begin(int firstSpark,int firstCloud,int quality){
+      this.firstSpark=firstSpark;this.firstCloud=firstCloud;
+      bandCount=quality==Quality.LOW?3:quality==Quality.HIGH?6:5;active=true;
+    }
+    int bin(float depth,float low,float high){
+      if(high-low<.01f)return 0;
+      // farthest first, nearest last.
+      return Math.max(0,Math.min(bandCount-1,(int)((high-depth)/(high-low)*bandCount)));
+    }
+    void pack(FloatBuffer p,int n,FloatBuffer c,int m){
+      float low=Float.POSITIVE_INFINITY,high=Float.NEGATIVE_INFINITY;
+      for(int i=firstSpark;i<n;i++){low=Math.min(low,particleDepth[i]);high=Math.max(high,particleDepth[i]);}
+      for(int i=firstCloud;i<m;i++){low=Math.min(low,smokeDepth[i]);high=Math.max(high,smokeDepth[i]);}
+      sort(p,firstSpark,n,particleDepth,sparks,sparkStart,sparkCount,low,high);
+      sort(c,firstCloud,m,smokeDepth,clouds,cloudStart,cloudCount,low,high);
+    }
+    void sort(FloatBuffer src,int first,int end,float[] depths,FloatBuffer dst,int[] start,int[] n,float low,float high){
+      java.util.Arrays.fill(n,0);java.util.Arrays.fill(start,0);
+      for(int i=first;i<end;i++)n[bin(depths[i],low,high)]++;
+      for(int j=1;j<bandCount;j++)start[j]=start[j-1]+n[j-1];
+      System.arraycopy(start,0,write,0,BANDS);
+      dst.clear();
+      for(int i=first;i<end;i++){
+        int q=write[bin(depths[i],low,high)]++*8;
+        for(int k=0;k<8;k++)dst.put(q+k,src.get(i*8+k));
+      }
+      dst.limit((end-first)*8);dst.position(0);
+    }
+  }
+}

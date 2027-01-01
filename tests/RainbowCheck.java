@@ -8,7 +8,7 @@ final class RainbowCheck {
   static int[] settings(int quality,int smoke){
     int[] o=Arrays.copyOf(GiantMixCheck.setup(1,0),70);
     o[6]=2;o[23]=quality;o[32]=0;o[40]=0;
-    Presets.apply(o,Presets.all.length);
+    Presets.apply(o,23);
     o[Presets.SMOKE]=smoke;
     return o;
   }
@@ -38,7 +38,7 @@ final class RainbowCheck {
   }
   public static void main(String[] args)throws Exception{
     if(args.length>0){export();return;}
-    check(NewYear.names.length==13&&NewYear.names[8].equals("金粉双柳"),"legacy IDs preserved");
+    check(NewYear.names.length>=13&&NewYear.names[8].equals("金粉双柳"),"legacy IDs preserved");
     check(Presets.all[21].name.equals("2027 · 三羊开泰"),"legacy preset preserved");
     for(int quality=0;quality<3;quality++)for(int mode=0;mode<2;mode++){
       int[] o=settings(quality,2);

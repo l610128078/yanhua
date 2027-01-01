@@ -10,6 +10,9 @@ class Show {
       ByteBuffer.allocateDirect(70000 * 32).order(ByteOrder.nativeOrder()).asFloatBuffer();
   final FloatBuffer smokePoints=ByteBuffer.allocateDirect(4096*32).order(ByteOrder.nativeOrder()).asFloatBuffer();
   int smokeCount,groundPoints,groundSmoke;
+  GardenAtmosphere.Layers gardenLayers;
+  void beginGarden(){if(gardenLayers==null)gardenLayers=new GardenAtmosphere.Layers();gardenLayers.begin(points.position()/8,smokePoints.position()/8,quality);}
+  boolean gardenActive(){return gardenLayers!=null&&gardenLayers.active;}
   boolean liveCamera;
   GroundPlane.View groundView;
 
@@ -112,7 +115,7 @@ class Show {
   static double elevation(int[] o) {
     if(GiantShow.solo(o))return GiantShow.PITCH;
     if(GroundShow.mode(o)==GroundShow.ONLY)return GroundShow.elevation(o);
-    if(Presets.newYear(o)||Presets.rainbow(o))return Math.toRadians(25);
+    if(Presets.newYear(o)||Presets.rainbow(o)||Presets.garden(o))return Math.toRadians(25);
     if(Presets.active(o)==Presets.all[4] && Density.level(o)>0 && Observation.mode(o)==Observation.GROUND) return Math.toRadians(21);
     return Math.atan2(mainRise(o),targetRange(o));
   }
@@ -272,6 +275,7 @@ class Show {
     power*=riseVisibility(b,z);
     if(horizon!=null)power*=horizon.visibility(a,b,depth,eye);
     if(power<.007f)return;
+    if(gardenActive())gardenLayers.particleDepth[points.position()/8]=depth;
     float k = power / 255;
     points
         .put(a)
@@ -974,6 +978,7 @@ class Show {
     opacity*=riseVisibility(b,z);
     if(horizon!=null)opacity*=horizon.visibility(a,b,depth,eye);
     if(cinema.enabled?!(opacity>0):opacity<.003f)return;
+    if(gardenActive())gardenLayers.smokeDepth[smokePoints.position()/8]=depth;
     smokePoints.put(a).put(b).put(r).put((color>>16&255)/255f).put((color>>8&255)/255f)
       .put((color&255)/255f).put(opacity).put(seed);
   }
@@ -1254,6 +1259,7 @@ class Show {
   int frame(float t, float[] rotation, float horizontal, float vertical) {
     points.clear();
     smokePoints.clear();
+    if(gardenLayers!=null)gardenLayers.active=false;
     m = rotation;
     fx = horizontal;
     fy = vertical;
@@ -1275,9 +1281,9 @@ class Show {
       drawGiants(t);
     }
     if(GroundShow.mode(opt)==GroundShow.ONLY)return finishFrame();
-    if(profile!=null&&(profile.pattern==6||profile.pattern==7)&&previewDesign==null){
+    if(profile!=null&&(profile.pattern==6||profile.pattern==7||profile.pattern==8)&&previewDesign==null){
       if(newYear==null)newYear=new NewYear(this);
-      if(profile.pattern==7)newYear.rainbowFrame(t);else newYear.frame(t);
+      if(profile.pattern==8)newYear.gardenFrame(t);else if(profile.pattern==7)newYear.rainbowFrame(t);else newYear.frame(t);
       return finishFrame();
     }
     if(NewYear.selection(opt)!=0&&previewDesign==null){
@@ -1415,7 +1421,9 @@ class Show {
     int n = points.position() / 8;
     points.flip();
     smokeCount=smokePoints.position()/8;
-    if(cinema.enabled){
+    if(gardenActive()){
+      gardenLayers.pack(points,n,smokePoints,smokeCount);
+    }else if(cinema.enabled){
       smokeCount=cinema.capSmoke(smokePoints,smokeCount,groundSmoke,Math.abs(fy/fx));
       groundSmoke=cinema.keptGround;
     }

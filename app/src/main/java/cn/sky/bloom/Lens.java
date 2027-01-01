@@ -13,9 +13,9 @@ class Lens {
   EGLContext context;
   EGLConfig config;
   EGLSurface screen, record;
-  int camera, lights, clouds, texture, width, height, vw, vh;
+  int camera, lights, clouds, gardenClouds, texture, width, height, vw, vh;
   final int cameraA,cameraMatrix,cameraOpening,cameraDetail;
-  final ParticleLocations lightLocations,cloudLocations;
+  final ParticleLocations lightLocations,cloudLocations,gardenCloudLocations;
   // GL locations are immutable until relink. Each GL context owns its own copy.
   static final class ParticleLocations {
     final int a,rgb,delta,w,clip;
@@ -84,6 +84,11 @@ class Lens {
       "precision mediump float;varying vec3 c;varying vec2 v;uniform vec3 clipLine;void main(){if(dot(clipLine,vec3(gl_FragCoord.xy,1.))<0.)discard;vec2 d=2.*gl_PointCoord-1.;float r=dot(d,d);float noise=.71+.16*sin(d.x*7.+v.y*15.+sin(d.y*9.))+.11*cos(d.y*12.-v.y*8.+sin(d.x*8.))+.08*cos((d.x+d.y)*23.+v.y*19.);float a=max(0.,1.-r);gl_FragColor=vec4(c,v.x*a*a*noise);}");
   }
 
+  static int gardenCloudProgram(){
+    return program(
+      "attribute vec3 a;attribute vec3 rgb;attribute vec2 delta;uniform float w;varying vec3 c;varying vec2 v;void main(){gl_Position=vec4(a.xy,0.,1.);gl_PointSize=clamp(a.z*w,2.,400.);c=rgb;v=delta;}",
+      "precision mediump float;varying vec3 c;varying vec2 v;uniform vec3 clipLine;void main(){if(dot(clipLine,vec3(gl_FragCoord.xy,1.))<0.)discard;vec2 d=2.*gl_PointCoord-1.;float r=dot(d,d);float sw=sin(d.x*6.+v.y*8.+sin(d.y*7.-v.y*4.));float curl=cos(d.y*9.+sw*1.4-v.y*5.);float rim=1.-r+.16*sw+.09*curl;float a=smoothstep(0.,.92,rim)*(1.-smoothstep(.68,1.,r));float fold=.74+.16*sw+.10*curl;float shade=clamp(fold+.14*d.y,.35,1.16);gl_FragColor=vec4(c*shade,v.x*a*a);}");
+  }
   static int lightProgram(){
     int lights =
         program(
@@ -201,10 +206,10 @@ class Lens {
                 + " if(opening<1.){float radial=length(screenXY)*.34;"
                 + " p.rgb*=smoothstep(radial,radial+.52,opening);}gl_FragColor=vec4(p.rgb,opacity);}");
     lights=lightProgram();
-    clouds=cloudProgram();
+    clouds=cloudProgram();gardenClouds=gardenCloudProgram();
     cameraA=glGetAttribLocation(camera,"a");cameraMatrix=glGetUniformLocation(camera,"m");
     cameraOpening=glGetUniformLocation(camera,"opening");cameraDetail=glGetUniformLocation(camera,"detail");
-    lightLocations=new ParticleLocations(lights);cloudLocations=new ParticleLocations(clouds);
+    lightLocations=new ParticleLocations(lights);cloudLocations=new ParticleLocations(clouds);gardenCloudLocations=new ParticleLocations(gardenClouds);
     glGenTextures(1, tmp, 0);
     texture = tmp[0];
     int ext = GLES11Ext.GL_TEXTURE_EXTERNAL_OES;
@@ -416,6 +421,30 @@ class Lens {
   }
 
   void particles(Show show,int first,int n,int smokeStart,int smoke,boolean ground,boolean video,int w,int h){
+    if(!ground&&show.gardenActive()){
+      GardenAtmosphere.Layers g=show.gardenLayers;
+      particlesLegacy(show,first,g.firstSpark-first,smokeStart,g.firstCloud-smokeStart,false,video,w,h);
+      glUseProgram(gardenClouds);clip(gardenCloudLocations.clip,show.horizon,video,w,h);
+      glUseProgram(lights);clip(lightLocations.clip,show.horizon,video,w,h);
+      gardenDraw(g,gardenClouds,gardenCloudLocations,lights,lightLocations,w,brightness);
+      return;
+    }
+    particlesLegacy(show,first,n,smokeStart,smoke,ground,video,w,h);
+  }
+  static void gardenDraw(GardenAtmosphere.Layers g,int clouds,ParticleLocations cl,int lights,ParticleLocations ll,int w,float brightness){
+    glEnable(GL_BLEND);
+    for(int band=0;band<g.bandCount;band++){
+      if(g.cloudCount[band]>0){
+        glUseProgram(clouds);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+        glUniform1f(cl.w,w*.5f);drawPointBuffer(cl,g.clouds,g.cloudStart[band],g.cloudCount[band]);
+      }
+      if(g.sparkCount[band]>0){
+        glUseProgram(lights);glBlendColor(0,0,0,brightness);glBlendFunc(GL_CONSTANT_ALPHA,GL_ONE);
+        glUniform1f(ll.w,w*.5f);drawPointBuffer(ll,g.sparks,g.sparkStart[band],g.sparkCount[band]);
+      }
+    }
+  }
+  void particlesLegacy(Show show,int first,int n,int smokeStart,int smoke,boolean ground,boolean video,int w,int h){
     if(smoke>0){
       // Demo-only fade: preview has no second draw on an encoder surface.
       if(brightness<1)for(int i=6+smokeStart*8;i<(smokeStart+smoke)*8;i+=8)

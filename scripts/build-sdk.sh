@@ -17,9 +17,13 @@ code=$(awk '/versionCode / {print $2}' app/build.gradle)
 [[ "$code" =~ ^[0-9]+$ && -n "$version" ]]
 package=cn.sky.bloom
 if [[ "${REVIEW_BUILD:-0}" == 1 ]]; then package=cn.sky.bloom.review;version="$version-review"; fi
+if [[ "${GARDEN_REVIEW_BUILD:-0}" == 1 ]]; then package=cn.sky.bloom.review.garden;version="1.14.22-garden.1";code=1;fi
 sed "s/<manifest /<manifest package=\"$package\" android:versionName=\"$version\" android:versionCode=\"$code\" /" "$src/AndroidManifest.xml" > "$dir/AndroidManifest.xml"
 if [[ "${REVIEW_BUILD:-0}" == 1 ]]; then
   sed -i 's/android:label="天幕烟花"/android:label="天幕烟花验收版"/;s/cn.sky.bloom.update"/cn.sky.bloom.review.update"/;/android.app.shortcuts/d' "$dir/AndroidManifest.xml"
+fi
+if [[ "${GARDEN_REVIEW_BUILD:-0}" == 1 ]]; then
+  sed -i 's/android:label="天幕烟花"/android:label="天幕烟花园博园测试版"/;s/cn.sky.bloom.update"/cn.sky.bloom.review.garden.update"/;/android.app.shortcuts/d' "$dir/AndroidManifest.xml"
 fi
 "$bt/aapt2" compile --dir "$src/res" -o "$dir/res.zip"
 "$bt/aapt2" link -I "$api" --manifest "$dir/AndroidManifest.xml" --min-sdk-version 29 --target-sdk-version 35 -A "$dir/assets" -o "$dir/raw.apk" "$dir/res.zip"
@@ -30,5 +34,6 @@ if [[ -n "${ECJ_JAR:-}" ]]; then compiler=(java -jar "$ECJ_JAR" -8 -encoding UTF
 zip -qj "$dir/raw.apk" "$dir/classes.dex"
 output=out/unsigned.apk
 if [[ "${REVIEW_BUILD:-0}" == 1 ]]; then output=out/review-unsigned.apk; fi
+if [[ "${GARDEN_REVIEW_BUILD:-0}" == 1 ]]; then output=out/garden-unsigned.apk; fi
 "$bt/zipalign" -f 4 "$dir/raw.apk" "$output"
 echo "$output"

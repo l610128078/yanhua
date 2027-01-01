@@ -549,7 +549,7 @@ public class Options extends Activity {
           if (sheet != null) {
             ImageView image = new ImageView(this);
             boolean newRainbow=id>=49+NewYear.RAINBOW_FIRST;
-            int size=sheet.getWidth()/(newRainbow?4:id>48?3:8);
+            int size=sheet.getWidth()/(newRainbow?5:id>48?3:8);
             int col=newRainbow?id-49-NewYear.RAINBOW_FIRST:id>48?(id-49)%3:ix;
             int row=newRainbow?0:id>48?(id-49)/3:g;
             if((col+1)*size<=sheet.getWidth()&&(row+1)*size<=sheet.getHeight())

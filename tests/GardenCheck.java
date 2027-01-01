@@ -1,0 +1,77 @@
+package cn.sky.bloom;
+import java.io.*;
+import java.nio.*;
+final class GardenCheck {
+  static void ok(boolean b,String s){if(!b)throw new AssertionError(s);}
+  static int[] settings(int q,int smoke){int[] o=RainbowCheck.settings(q,smoke);Presets.apply(o,24);o[Presets.SMOKE]=smoke;return o;}
+  static void export()throws Exception{
+    File dir=new File("out/garden");dir.mkdirs();
+    try(DataOutputStream out=new DataOutputStream(new BufferedOutputStream(new FileOutputStream(new File(dir,"full.bin"))))){
+      int[] o=settings(Quality.STANDARD,2);float[] p=Show.upright(0,Show.elevation(o));Show s=new Show(o,p,null);
+      for(int i=0;i<337;i++){
+        s.frame(i*.05f,p,1.65f,2.35f);write(out,s.gardenLayers);
+      }
+    }
+    try(DataOutputStream out=new DataOutputStream(new BufferedOutputStream(new FileOutputStream(new File(dir,"tiles.bin"))))){
+      for(int i=0;i<5;i++){
+        int[] o=NewYear.preview(settings(Quality.HIGH,2),NewYear.BASE+NewYear.RAINBOW_FIRST+i);
+        float[] p=Show.upright(0,Show.elevation(o));Show s=new Show(o,p,null);
+        s.frame(new float[]{1.7f,1.3f,.45f,1.1f,1.8f}[i],p,2,2);write(out,s.gardenLayers);
+      }
+    }
+  }
+  static void write(DataOutputStream out,GardenAtmosphere.Layers l)throws Exception{
+    out.writeInt(l.bandCount);
+    for(int b=0;b<l.bandCount;b++){
+      stream(out,l.clouds,l.cloudStart[b],l.cloudCount[b]);
+      stream(out,l.sparks,l.sparkStart[b],l.sparkCount[b]);
+    }
+  }
+  static void stream(DataOutputStream out,FloatBuffer a,int start,int n)throws Exception{
+    out.writeInt(n);
+    byte[] b=new byte[n*32];FloatBuffer dst=ByteBuffer.wrap(b).order(ByteOrder.nativeOrder()).asFloatBuffer();
+    for(int k=0;k<n*8;k++)dst.put(a.get(start*8+k));
+    out.write(b);
+  }
+  public static void main(String[] args)throws Exception{
+    if(args.length>0){export();return;}
+    GardenAtmosphere a=new GardenAtmosphere();
+    int base=a.shade(0xff3030,0,0,0,.5f);
+    a.light(0,0,0,.08f,.4f,0xffffff,2f);
+    int near=a.shade(0xff3030,0,0,0,.5f),far=a.shade(0xff3030,4,4,0,.5f);
+    ok((near>>16&255)>(base>>16&255)+35&&Math.abs((far>>16&255)-(base>>16&255))<=1,"local illumination");
+    ok((near>>16&255)>(near>>8&255),"color retained");
+    for(int i=0;i<45;i++)a.light(i,0,0,0,.5f,0xffffff,i*.3f);
+    ok(a.count==GardenAtmosphere.LIGHT_CAP,"bounded lights");
+    for(int q=0;q<3;q++)for(int rot=0;rot<2;rot++){
+      int[] o=settings(q,2);ok(Presets.garden(o),"garden theme independent");
+      float[] p=Show.upright(0,Show.elevation(o));float fx=rot==0?1.8f:2.6f,fy=rot==0?2.6f:1.8f;
+      RealityCheck.Track audio=new RealityCheck.Track();Show s=new Show(o,p,audio);
+      int peak=0,smoke=0,bandCoverage=0;
+      for(int f=0;f<350;f++){
+        int n=s.frame(f*.1f,p,fx,fy);GardenAtmosphere.Layers l=s.gardenLayers;
+        int np=0,nc=0;
+        for(int i=0;i<l.bandCount;i++){np+=l.sparkCount[i];nc+=l.cloudCount[i];if(l.sparkCount[i]>0&&l.cloudCount[i]>0)bandCoverage|=1<<i;}
+        ok(np==n-l.firstSpark&&nc==s.smokeCount-l.firstCloud,"layer counts");
+        ok(n<=70000&&nc<=4096,"budget");
+        for(int i=0;i<l.clouds.limit();i+=11)ok(Float.isFinite(l.clouds.get(i)),"finite cloud");
+        peak=Math.max(peak,n);smoke=Math.max(smoke,nc);
+      }
+      ok(peak>1000&&smoke>100&&Integer.bitCount(bandCoverage)>1,"dense 3D layered show");
+      s.frame(NewYear.GARDEN_PERIOD-.01f,p,fx,fy);
+      s.frame(NewYear.GARDEN_PERIOD+.01f,p,fx,fy);ok(s.smokeCount>25,"loop retains old smoke");
+      s.frame(10,p,fx,fy);int cues=audio.mixer.events.size();
+      s.frame(10,p,fx,fy);ok(cues==audio.mixer.events.size(),"repeat no cue");
+      s.frame(10,Show.upright(Math.PI,0),fx,fy);ok(s.smokeCount==0,"world lock");
+      Show off=new Show(settings(q,0),p,null);off.frame(10,p,fx,fy);ok(off.smokeCount==0,"smoke off");
+      System.out.println("Garden quality="+q+" orientation="+rot+" peak="+peak+" smoke="+smoke+" depthBands="+Integer.bitCount(bandCoverage));
+    }
+    for(int i=0;i<5;i++){
+      int[] o=NewYear.preview(settings(1,2),NewYear.BASE+9+i);
+      float[] p=Show.upright(0,Show.elevation(o));Show s=new Show(o,p,null);
+      int n=s.frame(1.7f,p,2,2);
+      ok(n>30&&s.gardenActive(),"5 independent flower previews");
+    }
+    System.out.println("PASS local light, 6 scenes, loop smoke, depth accounting, world lock, five previews");
+  }
+}
