@@ -41,6 +41,20 @@ final class GardenCheck {
     int near=a.shade(0xff3030,0,0,0,.5f),far=a.shade(0xff3030,4,4,0,.5f);
     ok((near>>16&255)>(base>>16&255)+35&&Math.abs((far>>16&255)-(base>>16&255))<=1,"local illumination");
     ok((near>>16&255)>(near>>8&255),"color retained");
+    // Opposite-color smoke must reflect the main virtual flower, not its fixed initial tint.
+    a.reset();a.glow(0,0,0,1,5,.5f,0x244bff,1.6f);
+    int blue=a.shade(0xff3030,0,0,0,.5f),remote=a.shade(0xff3030,6,0,0,.5f);
+    ok((blue&255)>(blue>>16&255)+25,"blue flower tints even red smoke");
+    ok(Math.abs((remote>>16&255)-(base>>16&255))<=1,"local color not global");
+    a.reset();a.glow(0,0,0,1,5,.5f,0xff2626,1.6f);
+    int red=a.shade(0x304cff,0,0,0,.5f);
+    ok((red>>16&255)>(red&255)+25,"red flower tints blue smoke");
+    a.reset();a.glow(-1,0,0,1,5,.45f,0xff2626,1.6f);a.glow(1,0,0,1,5,.45f,0x244bff,1.6f);
+    int left=a.shade(0xcccccc,-1,0,0,.5f),right=a.shade(0xcccccc,1,0,0,.5f);
+    ok((left>>16&255)>(left&255)&&(right&255)>(right>>16&255),"two separate local lights");
+    a.reset();a.glow(0,0,0,5,5,.5f,0x244bff,1.6f);
+    ok(a.shade(0xff3030,0,0,0,.5f)==base,"color restores after visible glow fades");
+    a.reset();
     for(int i=0;i<45;i++)a.light(i,0,0,.08f,.5f,0xffffff,i*.3f);
     ok(a.count==GardenAtmosphere.LIGHT_CAP,"bounded lights");
     ok(a.exposure()>=.80f&&a.exposure()<1,"bounded exposure");

@@ -218,6 +218,7 @@ final class NewYear {
   static final int[] RAINBOW={0xff465a,0xffa337,0xf4eb6b,0x8cf45d,0x43e3c9,0x6595ff,0xd676ff};
   static final int ICE=0xaacaff;
   static int rainbowTint(int i){return RAINBOW[Math.floorMod(i,RAINBOW.length)];}
+  static int curtainTint(int palette,float across){return rainbowTint(palette+(int)((across+1)*2.2f));}
   static float ease(float a){return 1-(float)Math.exp(-Math.max(0,a)*2.4f);}
   void rainbowRibbon(float u,float v,float depth,float size,int color,float light,float dx,float dy){
     float d=420+depth*unit,mirror=s.opt[10]==1?-1:1,x=u*unit*mirror,y=v*unit;
@@ -295,10 +296,22 @@ final class NewYear {
     float age=now-at,life=5.4f;
     if(age<0)return;
     int color=rainbowTint(palette);
-    if(gardenLight(x,y,0,age,radius*1.7f,color,1.25f))return;
-    rainbowCloud(id,x,y-.09f,.05f,age,7.8f,radius*.90f,color,1.16f);
-    rainbowCloud(id+8100,x+radius*.30f,y-.16f,.07f,age-.25f,6.7f,radius*.66f,rainbowTint(palette+1),.91f);
-    rainbowCloud(id+8200,x-radius*.27f,y-.23f,.08f,age-.42f,7f,radius*.69f,rainbowTint(palette+5),.88f);
+    if(lightPass){
+      garden.light(x,y,0,age,radius*.90f,color,1.05f);
+      // Sample left/middle/right colors from the actual curtain palette and
+      // follow the moving visible filaments, rather than a separate fixed hue.
+      float t=Math.max(0,age-.20f);
+      for(int k=0;k<3;k++){
+        float a=-.75f+k*.75f;
+        float px=x+radius*a*.86f*ease(t)+t*s.wind/unit*.76f;
+        float py=y+radius*.45f*(1-a*a)*ease(t*2)-.0525f*t*t;
+        garden.glow(px,py,0,age,life,radius*.84f,curtainTint(palette,a),.74f);
+      }
+      return;
+    }
+    rainbowCloud(id,x,y-.09f,.05f,age,7.8f,radius*.90f,gardenMode?curtainTint(palette,0):color,1.16f);
+    rainbowCloud(id+8100,x+radius*.30f,y-.16f,.07f,age-.25f,6.7f,radius*.66f,gardenMode?curtainTint(palette,.75f):rainbowTint(palette+1),.91f);
+    rainbowCloud(id+8200,x-radius*.27f,y-.23f,.08f,age-.42f,7f,radius*.69f,gardenMode?curtainTint(palette,-.75f):rainbowTint(palette+5),.88f);
     if(age>=life)return;
     cue(at,x,.51f,FieldAudio.HEAVY);
     float fade=sat((life-age)/1.3f);
@@ -310,7 +323,7 @@ final class NewYear {
       float r=rnd(id*997+i*31),u=rnd(id*137+i*59);
       float a=(i+.5f)/n*2-1,depth=(gardenMode?.48f:.11f)*(u-.5f);
       float spread=radius*a*(.72f+.28f*r);
-      int col=rainbowTint(palette+(int)((a+1)*2.2f));
+      int col=curtainTint(palette,a);
       for(int k=0;k<=tails;k++){
         float t=age-k*.051f;if(t<0)continue;
         float px=x+spread*ease(t)+(.018f*sin(t*1.6f+i*3.4f)+t*s.wind/unit)*(r+.26f);
@@ -327,7 +340,17 @@ final class NewYear {
   void rainbowFan(int id,float at,float x,float y,int direction,int palette){
     float age=now-at,life=3.1f;
     if(age<0)return;
-    if(gardenLight(x,y,.1f,age,.42f,rainbowTint(palette),.7f))return;
+    if(lightPass){
+      garden.light(x,y,.1f,age,.30f,rainbowTint(palette),.70f);
+      float t=Math.max(0,age-.16f);
+      for(int k=0;k<3;k++){
+        float angle=direction*(.26f+k*.32f);
+        float px=x+sin(angle)*.49f*ease(t)*1.28f+t*s.wind/unit;
+        float py=y+cos(angle)*.49f*(1-(float)Math.exp(-t*1.7f))-.064f*t*t;
+        garden.glow(px,py,.02f,age,life,.24f,rainbowTint(palette+k),.45f);
+      }
+      return;
+    }
     rainbowCloud(id,x+direction*.10f,y+.13f,.12f,age,5.9f,.19f,rainbowTint(palette),1.02f);
     rainbowCloud(id+8400,x+direction*.19f,y+.29f,.10f,age-.34f,4.6f,.14f,rainbowTint(palette+1),.82f);
     if(age>=life)return;
@@ -373,7 +396,11 @@ final class NewYear {
   }
   void rainbowCrown(int id,float at,float x,float y,float radius){
     float age=now-at,life=3.9f;if(age<0||age>=life)return;
-    if(gardenLight(x,y,0,age,radius*1.7f,ICE,1.12f))return;
+    if(lightPass){
+      garden.light(x,y,0,age,radius*1.4f,ICE,1.12f);
+      garden.glow(x,y-.018f*age*age,0,age,life,radius*(.65f+ease(age)),ICE,.64f);
+      return;
+    }
     cue(at,x,.37f,FieldAudio.BOOM);
     float fade=sat((life-age)*.65f);
     star(x,y,0,21,ICE,1.5f*(float)Math.exp(-age*15));
@@ -392,7 +419,12 @@ final class NewYear {
   void rainbowColumn(int id,float at,float x,float y,int palette){
     float age=now-at;if(age<0)return;
     int col=rainbowTint(palette);
-    if(gardenLight(x,y,.10f,age,.48f,col,.90f))return;
+    if(lightPass){
+      garden.light(x,y,.10f,age,.32f,col,.90f);
+      float t=Math.max(0,age-.24f);
+      garden.glow(x+t*s.wind/unit,y+.63f*ease(t)-.11f*t*t,.04f,age,2.3f,.28f,col,.83f);
+      return;
+    }
     for(int i=0;i<6;i++){
       float a=age-i*.18f;
       if(a<0)continue;

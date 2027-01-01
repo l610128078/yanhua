@@ -26,7 +26,15 @@ final class GardenAtmosphere {
     if(age<0||age>=2.4f)return;
     float env=pulse(age);
     adaptation+=Math.max(0,gain)*env;
-    float e=Math.max(0,gain)*env;
+    register(x,y,z,radius,rgb,Math.max(0,gain)*env);
+  }
+  /** Moving light from visible virtual colored filaments; independent of flash exposure. */
+  void glow(float x,float y,float z,float age,float life,float radius,int rgb,float gain){
+    if(age<=0||age>=life)return;
+    float e=Math.max(0,gain)*smooth(age/.16f)*smooth((life-age)/.85f);
+    register(x,y,z,radius,rgb,e);
+  }
+  private void register(float x,float y,float z,float radius,int rgb,float e){
     if(e<.003f)return;
     int i=count;
     if(i==LIGHT_CAP){
@@ -35,7 +43,9 @@ final class GardenAtmosphere {
     }else count++;
     lx[i]=x;ly[i]=y;lz[i]=z;range[i]=Math.max(.15f,radius);color[i]=rgb;power[i]=e;
   }
-  /** Preserve hue and unlit dark folds; nearby virtual flashes light existing plumes. */
+  /** Local colored scatter dominates over pigment only while nearby virtual sources light it.
+   * Chromatic sources tint the cloud; broad white flashes retain underlying pigment.
+   * No whole-screen color filter; opposite colors combine by irradiance. */
   int shade(int rgb,float x,float y,float z,float fold){
     float r=0,g=0,b=0;
     for(int i=0;i<count;i++){
@@ -45,14 +55,22 @@ final class GardenAtmosphere {
       r+=gain*((color[i]>>16&255)/255f);g+=gain*((color[i]>>8&255)/255f);b+=gain*((color[i]&255)/255f);
     }
     float base=.36f+.38f*sat(fold);
-    float exposure=exposure();
-    int rr=channel((rgb>>16)&255,base,r*exposure),gg=channel((rgb>>8)&255,base,g*exposure),bb=channel(rgb&255,base,b*exposure);
+    float peak=Math.max(r,Math.max(g,b));
+    float minimum=Math.min(r,Math.min(g,b));
+    float energy=peak*exposure();
+    float response=energy/(.50f+energy);
+    float chroma=peak>0?(peak-minimum)/peak:0;
+    float shift=response*chroma*.88f;
+    float scale=peak>0?1/peak:0;
+    int rr=channel((rgb>>16)&255,base,r*scale,response,shift);
+    int gg=channel((rgb>>8)&255,base,g*scale,response,shift);
+    int bb=channel(rgb&255,base,b*scale,response,shift);
     return rr<<16|gg<<8|bb;
   }
-  private static int channel(int c,float base,float light){
-    // Soft shoulder prevents bright overlapping flashes from whitening all smoke.
-    float response=light/(1+light);
-    return Math.min(255,Math.round(c*base+(c*.52f+54)*response));
+  private static int channel(int c,float base,float spectrum,float response,float shift){
+    float pigment=(c*.80f+112*.20f)*base*(1-shift);
+    float scattered=255*spectrum*response*(.45f+.35f*c/255f);
+    return Math.min(255,Math.round(pigment+scattered));
   }
   static final class Layers {
     final float[] particleDepth=new float[70000],smokeDepth=new float[4096];
