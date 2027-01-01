@@ -1303,10 +1303,17 @@ class Show {
       if(profile.pattern==8)newYear.gardenFrame(t);else if(profile.pattern==7)newYear.rainbowFrame(t);else newYear.frame(t);
       return finishFrame();
     }
-    if(NewYear.selection(opt)!=0&&previewDesign==null){
+    boolean mixedGarden=false;
+    int selected=NewYear.selection(opt);
+    if(selected!=0&&previewDesign==null){
       if(newYear==null)newYear=new NewYear(this);
-      newYear.selectedFrame(t);
-      if(opt[0]==Flowers.CUSTOM&&Flowers.mask(opt)==0)return finishFrame();
+      boolean single=opt[0]==Flowers.CUSTOM&&Flowers.mask(opt)==0;
+      mixedGarden=!single&&(selected&(~((1<<NewYear.RAINBOW_FIRST)-1)))!=0;
+      // The exact layer renderer treats all geometry after beginGarden as
+      // garden geometry. Ordinary particles must be written first in mixed
+      // scenes so regular smoke keeps its original shader and ordering.
+      if(!mixedGarden)newYear.selectedFrame(t);
+      if(single)return finishFrame();
     }
     if(mainArt!=null)mainArt.launch(this,t);
     if (t >= next) {
@@ -1432,6 +1439,7 @@ class Show {
       if(!s.persistent&&(!priorityLaunch||t>=s.time))s.draw(t);
     }
     if(kept<oldCount)shells.subList(kept,oldCount).clear();
+    if(mixedGarden)newYear.selectedFrame(t);
     return finishFrame();
   }
   int finishFrame(){

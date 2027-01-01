@@ -320,7 +320,7 @@ final class NewYear {
       // Dense initial bursts retain some irregular knots; transported trails
       // are primarily curled narrow smoke threads with a minority of thin veils.
       boolean trailing=initialY<-.035f||density<.65f;
-      int shape=trailing?(k%5==0?0:k%5==4?2:1):(k%5==4?2:0);
+      int shape=trailing?(k%5==0?0:k%5>=3?2:1):(k%5<=2?0:2);
       float wx=-d*b[2]+unit*(px*b[0]+py*b[1]),wy=-d*b[5]+unit*(px*b[3]+py*b[4]),wz=-d*b[8]+unit*py*b[7];
       // The world-space strand keeps its initial axis, even after the
       // spark moves away. Current air velocity translates its centre only.
@@ -329,11 +329,11 @@ final class NewYear {
       vx+=.025f*(r-.5f);vy+=.024f*(j-.5f);
       float seed=s.gardenSmokeSeed(shape,u*5.0f+j*.5f,wx,wy,wz,
           vx*b[0]+vy*b[1],vx*b[3]+vy*b[4],vy*b[7]);
-      float size=unit*radius*(.34f+.44f*r+age*.042f)*(shape==1?1.43f:shape==2?1.36f:1f);
+      float size=unit*radius*(.34f+.44f*r+age*.042f)*(shape==1?1.43f:shape==2?1.57f:1.09f);
       // Aging threads lose coherence first; adjacent diffuse wisps survive
       // a little longer. No arbitrary phase changes or cloth-like flapping.
       float thinning=1-.48f*GardenAtmosphere.smooth((age-1.4f)/3.5f);
-      float opacity=op*(shape==1?1.06f*thinning:shape==2?.80f:1f);
+      float opacity=op*(shape==1?1.06f*thinning:shape==2?.79f:.86f);
       s.cloud(wx,wy,wz,size,tint,Math.min(.74f,opacity),seed);
     }
   }
@@ -450,6 +450,7 @@ final class NewYear {
         float px=x+sin(angle)*.49f*scale*gardenCurve(t,1.30f)*1.28f+t*s.wind/unit;
         float py=y+cos(angle)*.49f*scale*(1-(float)Math.exp(-t*1.7f))-.064f*t*t;
         garden.glow(px,py,.02f,age,life,.24f,gardenTint(palette,(k-1)*.7f),.45f);
+        if(scale>.93f&&k==1)garden.glow(px,py,.02f,age,1.25f,.19f,0xffefc8,.92f);
       }
       return;
     }
@@ -481,7 +482,7 @@ final class NewYear {
         float t=age-k*.058f;if(t<0)continue;
         float px=x+sin(angle)*speed*gardenCurve(t,drag)*1.28f+t*s.wind/unit;
         float py=y+cos(angle)*speed*(1-(float)Math.exp(-t*1.7f))-.064f*t*t*(.75f+.5f*u);
-        int tint=r<(gardenMode?.34f:.20f)?WHITE:gardenMode?gardenTint(palette,2*u-1):rainbowTint(palette+(int)(u*3));
+        int tint=r<(gardenMode?(scale>.93f?.48f:.28f):.20f)?WHITE:gardenMode?gardenTint(palette,2*u-1):rainbowTint(palette+(int)(u*3));
         float vx=sin(angle)*speed*drag*1.28f*(float)Math.exp(-t*drag)+s.wind/unit;
         float vy=cos(angle)*speed*1.7f*(float)Math.exp(-t*1.7f)-.128f*t*(.75f+.5f*u);
         float gain=1.45f*lifetime*(.45f+.45f*r)*(1-k/(tails+1f)*.85f)*(.84f+.16f*sin(t*21+i));
@@ -493,18 +494,23 @@ final class NewYear {
           gardenSegment(sx,sy,px,py,depth,k==0?2.1f:1.38f,tint,gain*.92f);
           if(k==0)star(px,py,depth,i%6==0?3.0f:1.68f,GardenAtmosphere.hotColor(tint,.76f),gain*.73f);
           if(k==0&&i%6==0)gardenSegment(sx,sy,px,py,depth,.8f,WHITE,gain*.58f);
+          if(scale>.93f&&i%5==0&&k<4&&age<1.25f){
+            float hot=GardenAtmosphere.smooth((1.25f-age)/.32f)*(.86f-.14f*k);
+            gardenSegment(sx,sy,px,py,depth,.72f,0xfff3da,gain*hot*1.45f);
+            if(k==0)star(px,py,depth,3.4f,WHITE,gain*hot*1.12f);
+          }
         }else rainbowRibbon(px,py,.10f*(r-.5f),k==0?3.4f:1.9f,tint,gain,vx*.061f,vy*.061f);
       }
     }
   }
   void rainbowFlash(int id,float at,float x,float y){
     float age=now-at;if(age<0)return;
-    if(gardenLight(x,y,0,age,.60f,0xffe7bf,2.1f))return;
+    if(gardenLight(x,y,0,age,.43f,0xffe9cc,2.55f))return;
     rainbowCloud(id,x,y,.03f,age,4.7f,.16f,0xeed6ac,.94f);
     if(age>=2.9f)return;
     cue(at,x,.47f,FieldAudio.BOOM);
     float f=sat((2.9f-age)*.65f);
-    star(x,y,.04f,24+28*ease(age),WHITE,2.4f*(float)Math.exp(-age*7));
+    star(x,y,.04f,24+28*ease(age),WHITE,(gardenMode?3.2f:2.4f)*(float)Math.exp(-age*(gardenMode?5.7f:7f)));
     star(x,y,0,95,0xffd887,.28f*(float)Math.exp(-age*2.6f));
     int n=s.quality==Quality.LOW?44:s.quality==Quality.HIGH?110:84;
     for(int i=0;i<n;i++){
@@ -629,6 +635,11 @@ final class NewYear {
       rainbowFan(2400+i,at,x,-.44f+.40f*rnd(i+441),edge?-side:side,i*3,edge?.88f+.23f*rnd(i+17):.49f+.24f*rnd(i+17),edge?.86f:.55f);
     }
     for(int i=0;i<18;i++)rainbowFlash(2500+i,2.5f+i*.68f,.78f*sin(i*2.71f),-.28f+.52f*rnd(i+71));
+    rainbowFlash(2910,5.92f,-.72f,-.01f);
+    rainbowFlash(2911,8.91f,.69f,-.02f);
+    rainbowFlash(2912,10.12f,-.46f,-.10f);
+    rainbowFlash(2913,12.28f,.48f,.06f);
+    rainbowFlash(2914,14.02f,-.72f,-.06f);
     for(int i=0;i<9;i++)rainbowCrown(2600+i,5.6f+i*.95f,.75f*sin(i*2.31f),.29f+.14f*rnd(i+730),.14f+.09f*rnd(1931+i));
     // Keep lower visual activity into the final moments without adding
     // another large upper crown that would swallow the three main centers.

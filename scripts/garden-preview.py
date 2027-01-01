@@ -98,17 +98,24 @@ assert front[2]>bare[2]+30,(front,bare)
 assert faded==(0,0,0) and clipped==(0,0,0),(faded,clipped)
 print("PASS GLES overlapping smoke occludes rear spark, front spark remains bright, zero fade and horizon clip",behind,front,bare)
 # Verify aspect and orientation from the exact shader, not a mock.
-def form(seed):
+def form(seed,mask=False):
     G.glClearColor(F(0),F(0),F(0),F(1));G.glClear(16384)
     draw_stream(one((0,0,.64,.70,.70,.70,.92,seed)),clouds,True)
     G.glReadPixels(0,0,W,H,6408,5121,im)
     gray=np.frombuffer(im.raw,dtype=np.uint8).reshape(H,W,4)[:,:,0]
     ys,xs=np.where(gray>max(8,gray.max()*.15))
-    return (xs.max()-xs.min()+1,ys.max()-ys.min()+1,len(xs))
+    return (gray>max(8,gray.max()*.15)).copy() if mask else (xs.max()-xs.min()+1,ys.max()-ys.min()+1,len(xs))
 puff=form(2.3);horizontal=form(-1.05);vertical=form(-1.45);veil=form(-17.05)
 assert horizontal[0]>horizontal[1]*2.6 and vertical[1]>vertical[0]*2.6,(horizontal,vertical)
 assert veil[1]>horizontal[1]*1.5 and veil[1]<puff[1]*.85,(veil,horizontal,puff)
 print("PASS GLES soft puff, oriented wisp and translucent veil",puff,horizontal,vertical,veil)
+# Real shader morphology has seeded non-circular texture and stable silhouettes.
+masks=[form(seed,True) for seed in [.42,1.22,2.3,3.18,4.07]]
+overlap=[np.sum(a&b)/np.sum(a|b) for i,a in enumerate(masks) for b in masks[i+1:]]
+assert min(overlap)<.88 and min(overlap)>.45,overlap
+assert np.array_equal(masks[2],form(2.3,True)),"stable detached morph"
+print("PASS GLES irregular independent smoke masks, min IoU",round(min(overlap),3))
+
 # Real shader: six adjacent short luminous chords form a continuous line.
 G.glClearColor(F(0),F(0),F(0),F(1));G.glClear(16384)
 for k in range(6):

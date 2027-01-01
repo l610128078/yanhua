@@ -98,10 +98,16 @@ class Lens {
       +"float bend=(n(vec2(along*5.8+seed,seed*.57))-.5)*mix(.16,.13,diffuse);"
       +"float width=mix(.20,.48,diffuse)*(.63+.35*n(vec2(along*7.+seed,seed+2.1))+.14*(1.-min(1.,abs(along))));"
       +"tex=vec2(along,(side-bend)/width);r=dot(tex,tex);}"
+      +"else{"
+      // Mutually overlapping, irregular, translucent lobes with stable grain, not identical round dots.
+      +"float theta=seed*3.713;vec2 ax=vec2(cos(theta),sin(theta));"
+      +"tex=vec2(dot(d,ax),dot(d,vec2(-ax.y,ax.x)));"
+      +"vec2 warp=vec2(n(tex*2.6+vec2(seed,1.9)),n(tex*2.8+vec2(4.8,seed)))-.5;"
+      +"tex=(tex+warp*.46)*vec2(.86,1.03+.23*n(vec2(seed,3.4)));r=dot(tex,tex);}"
       +"vec2 q=tex*3.1+vec2(seed*.73,seed*.41);float coarse=n(q);float fine=n(q*2.07+vec2(4.1,1.7));"
-      +"float turbulence=.66*coarse+.34*fine;float rim=1.-r+.36*(turbulence-.5);"
-      +"float a=smoothstep(.03,.82,rim)*(1.-smoothstep(.76,1.,r));"
-      +"float shade=clamp(.55+.50*turbulence+.11*d.y,.36,1.18);gl_FragColor=vec4(c*shade,v.x*a*a*fade*(1.-.26*diffuse));}");
+      +"float turbulence=.66*coarse+.34*fine;float rim=1.-r+.49*(turbulence-.5);"
+      +"float a=smoothstep(.02,.77,rim)*(1.-smoothstep(.68,1.,dot(d,d)));"
+      +"float shade=clamp(.42+.68*turbulence+.12*d.y,.32,1.18);gl_FragColor=vec4(c*shade,v.x*a*a*fade*(1.-.24*diffuse));}");
   }
   static int lightProgram(){
     int lights =

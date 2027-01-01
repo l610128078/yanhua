@@ -179,6 +179,29 @@ final class GardenCheck {
       int n=s.frame(1.7f,p,2,2);
       ok(n>30&&s.gardenActive(),"5 independent flower previews");
     }
+    // All five selectable garden effects + ordinary shells: actual scene
+    // buffers retain an ordinary prefix, and only appended garden data enters
+    // the depth-compositing buffer. Includes persistence of high selection bits.
+    int[] mixed=settings(Quality.STANDARD,2);
+    long selection=Flowers.bit(1);
+    for(int i=0;i<5;i++)selection|=Flowers.bit(49+NewYear.RAINBOW_FIRST+i);
+    NewYear.save(mixed,selection);
+    ok(Flowers.mask(mixed)==1&&Integer.bitCount(NewYear.selection(mixed))==5,"five garden selections plus normal persisted");
+    float[] mixedPose=Show.upright(0,Show.elevation(mixed));
+    Show mixedShow=new Show(mixed,mixedPose,null);
+    int seen=0,paired=0,normalSmoke=0;
+    for(int i=0;i<260;i++){
+      int n=mixedShow.frame(i*.2f,mixedPose,2,2);
+      if(mixedShow.newYear==null||!mixedShow.gardenActive())continue;
+      GardenAtmosphere.Layers l=mixedShow.gardenLayers;
+      int packed=l.sparks.limit()/8;
+      ok(l.firstSpark>=0&&packed==n-l.firstSpark&&l.clouds.limit()/8==mixedShow.smokeCount-l.firstCloud,"mixed exact partition");
+      if(packed>20)seen|=1<<(mixedShow.newYear.part-NewYear.RAINBOW_FIRST);
+      if(l.firstSpark>0&&packed>20)paired++;
+      if(l.firstCloud>0&&l.clouds.limit()>0)normalSmoke++;
+    }
+    ok(seen==31&&paired>10&&normalSmoke>5,"five garden effects coexist with ordinary sparks/smoke");
+    System.out.println("Mixed garden 5/5, paired frames="+paired+", ordinary+garden smoke frames="+normalSmoke);
     int[] curtain=NewYear.preview(settings(Quality.HIGH,2),NewYear.BASE+NewYear.RAINBOW_FIRST);
     float[] pose=Show.upright(0,Show.elevation(curtain));Show plume=new Show(curtain,pose,null);
     plume.frame(1.10f,pose,2,2);float early=smokeMeanY(plume.gardenLayers);
