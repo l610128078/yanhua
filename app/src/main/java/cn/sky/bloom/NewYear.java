@@ -219,6 +219,21 @@ final class NewYear {
   static final int ICE=0xaacaff;
   static int rainbowTint(int i){return RAINBOW[Math.floorMod(i,RAINBOW.length)];}
   static int curtainTint(int palette,float across){return rainbowTint(palette+(int)((across+1)*2.2f));}
+  int gardenTint(int palette,float across){
+    if(!gardenMode)return curtainTint(palette,across);
+    int main=rainbowTint(palette);
+    int neighbor=rainbowTint(palette+(across<0?-1:1));
+    float blend=.15f*Math.abs(across);
+    int rr=Math.round((main>>16&255)*(1-blend)+(neighbor>>16&255)*blend);
+    int gg=Math.round((main>>8&255)*(1-blend)+(neighbor>>8&255)*blend);
+    int bb=Math.round((main&255)*(1-blend)+(neighbor&255)*blend);
+    return rr<<16|gg<<8|bb;
+  }
+  static float gardenCurve(float t,float drag){return 1-(float)Math.exp(-Math.max(0,t)*drag);}
+  static float gardenEmber(float age,float life,float seed){
+    float end=life*(.72f+.28f*seed);
+    return GardenAtmosphere.smooth((end-age)/(.30f+.58f*seed));
+  }
   static float ease(float a){return 1-(float)Math.exp(-Math.max(0,a)*2.4f);}
   void rainbowRibbon(float u,float v,float depth,float size,int color,float light,float dx,float dy){
     float d=420+depth*unit,mirror=s.opt[10]==1?-1:1,x=u*unit*mirror,y=v*unit;
@@ -339,9 +354,9 @@ final class NewYear {
       float t=Math.max(0,age-.20f);
       for(int k=0;k<3;k++){
         float a=-.75f+k*.75f;
-        float px=x+radius*a*.86f*ease(t)+t*s.wind/unit*.76f;
+        float px=x+radius*a*.86f*gardenCurve(t,1.30f)+t*s.wind/unit*.76f;
         float py=y+radius*.45f*(1-a*a)*ease(t*2)-.0525f*t*t;
-        garden.glow(px,py,0,age,life,radius*.84f,curtainTint(palette,a),.74f);
+        garden.glow(px,py,0,age,life,radius*.84f,gardenTint(palette,a),.74f);
       }
       return;
     }
@@ -353,31 +368,31 @@ final class NewYear {
       // The dense colored curtain residue already carries downward air
       // motion; the warm central flash smoke is less strongly entrained.
       float rootFade=1-.55f*GardenAtmosphere.smooth((age-1.25f)/2.0f);
-      gardenCloud(id,x,y-.09f,.05f,age,9.8f,radius*.90f,curtainTint(palette,0),.90f*rootFade,0,-.085f,.018f,.72f);
-      gardenCloud(id+8100,x+radius*.30f,y-.16f,.07f,age-.25f,8.7f,radius*.66f,curtainTint(palette,.75f),.79f*rootFade,.055f,-.22f,-.032f,.68f);
-      gardenCloud(id+8200,x-radius*.27f,y-.23f,.08f,age-.42f,9f,radius*.69f,curtainTint(palette,-.75f),.77f*rootFade,-.055f,-.19f,-.024f,.68f);
+      gardenCloud(id,x,y-.09f,.05f,age,9.8f,radius*.90f,gardenTint(palette,0),.90f*rootFade,0,-.085f,.018f,.72f);
+      gardenCloud(id+8100,x+radius*.30f,y-.16f,.07f,age-.25f,8.7f,radius*.66f,gardenTint(palette,.75f),.79f*rootFade,.055f,-.22f,-.032f,.68f);
+      gardenCloud(id+8200,x-radius*.27f,y-.23f,.08f,age-.42f,9f,radius*.69f,gardenTint(palette,-.75f),.77f*rootFade,-.055f,-.19f,-.024f,.68f);
       // Release compact pigment clouds from fixed timestamps on the falling
       // virtual filaments. Continue their movement with drag, wind and buoyancy,
       // independently of the current render timestep and after the flame fades.
       for(int k=0;k<7;k++){
         float emitted=k==0?.72f:k==1?1.43f:k==2?2.18f:k==3?2.58f:k==4?2.98f:k==5?3.65f:4.40f;
         float a=k%2==0?-.69f:.69f;
-        float px=x+radius*a*.86f*ease(emitted)+emitted*s.wind/unit*.76f;
+        float px=x+radius*a*.86f*gardenCurve(emitted,1.30f)+emitted*s.wind/unit*.76f;
         float py=y+radius*.45f*(1-a*a)*ease(emitted*2)-.0525f*emitted*emitted;
-        float vx=radius*a*.86f*2.4f*(float)Math.exp(-emitted*2.4f)+s.wind/unit*.76f;
+        float vx=radius*a*.86f*1.30f*(float)Math.exp(-emitted*1.30f)+s.wind/unit*.76f;
         float vy=radius*.45f*(1-a*a)*4.8f*(float)Math.exp(-emitted*4.8f)-.105f*emitted;
         gardenCloud(id+11000+k*997,px,py,.03f+(k%3-1)*.07f,age-emitted,6.0f,radius*(k>=2?.43f:.31f),
-            curtainTint(palette,a),k>=2?1.14f:.64f,vx*.75f,vy*.72f,k>=3?-.020f:.019f,k>=2?.42f:.24f);
+            gardenTint(palette,a),k>=2?1.14f:.64f,vx*.75f,vy*.72f,k>=3?-.020f:.019f,k>=2?.42f:.24f);
       }
       // Sparse thin residuals at two additional actual filaments. Their
       // emission coordinates remain fixed after release as in garden.5.
       for(int k=0;k<2;k++){
         float emitted=2.68f+k*.92f,a=k==0?-.56f:.56f;
-        float px=x+radius*a*.86f*ease(emitted)+emitted*s.wind/unit*.76f;
+        float px=x+radius*a*.86f*gardenCurve(emitted,1.30f)+emitted*s.wind/unit*.76f;
         float py=y+radius*.45f*(1-a*a)*ease(emitted*2)-.0525f*emitted*emitted;
-        float vx=radius*a*.86f*2.4f*(float)Math.exp(-emitted*2.4f)+s.wind/unit*.76f;
+        float vx=radius*a*.86f*1.30f*(float)Math.exp(-emitted*1.30f)+s.wind/unit*.76f;
         float vy=radius*.45f*(1-a*a)*4.8f*(float)Math.exp(-emitted*4.8f)-.105f*emitted;
-        gardenCloud(id+14500+k*997,px,py,.02f,age-emitted,4.8f,radius*.22f,curtainTint(palette,a),
+        gardenCloud(id+14500+k*997,px,py,.02f,age-emitted,4.8f,radius*.22f,gardenTint(palette,a),
             .68f,vx*.65f,vy*.65f,.006f,.23f);
       }
     }
@@ -392,26 +407,28 @@ final class NewYear {
       float r=rnd(id*997+i*31),u=rnd(id*137+i*59);
       float a=(i+.5f)/n*2-1,depth=(gardenMode?.48f:.11f)*(u-.5f);
       float spread=radius*a*(.72f+.28f*r);
-      int col=curtainTint(palette,a);
+      float drag=gardenMode?.83f+.94f*u:2.4f;
+      float lifetime=fade*(gardenMode?gardenEmber(age,life,r):1f);
+      int col=gardenTint(palette,a);
       for(int k=0;k<=tails;k++){
         float t=age-k*.051f;if(t<0)continue;
-        float px=x+spread*ease(t)+(.018f*sin(t*1.6f+i*3.4f)+t*s.wind/unit)*(r+.26f);
+        float px=x+spread*gardenCurve(t,drag)+(.018f*sin(t*1.6f+i*3.4f)+t*s.wind/unit)*(r+.26f);
         float py=y+radius*(.24f+.41f*r)*(1-a*a)*ease(t*2)-(.039f+.027f*u)*t*t;
-        float light=fade*(.44f+.56f*r)*(1-k/(tails+1f)*.81f);
+        float light=lifetime*(.44f+.56f*r)*(1-k/(tails+1f)*.81f);
         light*=.76f+.24f*sin(t*21+i*.79f);
-        float vx=spread*2.4f*(float)Math.exp(-t*2.4f)+.029f*cos(t*1.6f+i*3.4f)*(r+.26f)+s.wind/unit*(r+.26f);
+        float vx=spread*drag*(float)Math.exp(-t*drag)+.029f*cos(t*1.6f+i*3.4f)*(r+.26f)+s.wind/unit*(r+.26f);
         float vy=radius*(.24f+.41f*r)*(1-a*a)*4.8f*(float)Math.exp(-t*4.8f)-2*(.039f+.027f*u)*t;
         if(gardenMode){
           float q=Math.max(0,t-.051f);
-          float sx=x+spread*ease(q)+(.018f*sin(q*1.6f+i*3.4f)+q*s.wind/unit)*(r+.26f);
+          float sx=x+spread*gardenCurve(q,drag)+(.018f*sin(q*1.6f+i*3.4f)+q*s.wind/unit)*(r+.26f);
           float sy=y+radius*(.24f+.41f*r)*(1-a*a)*ease(q*2)-(.039f+.027f*u)*q*q;
           gardenSegment(sx,sy,px,py,depth,k==0?1.75f:1.22f,col,light*1.30f);
           if(k==0){
-            int core=GardenAtmosphere.hotColor(col,.67f);
+            int core=GardenAtmosphere.hotColor(col,i%5==0?.91f:.70f);
             star(px,py,depth,i%5==0?2.65f:1.6f,core,light*(i%5==0?1.22f:.79f));
             if(i%5==0)gardenSegment(sx,sy,px,py,depth,.74f,core,light*.62f);
           }
-          if(k==tails&&i%11==0&&age>1.1f)star(sx,sy,depth,1.05f,GardenAtmosphere.hotColor(col,.12f),light*.48f);
+          if(k==tails&&i%7==0&&age>1.1f)star(sx,sy,depth,1.05f,GardenAtmosphere.hotColor(col,.12f),light*.48f);
         }else{
           rainbowRibbon(px,py,depth,k==0?2.3f:1.55f,col,light*1.55f,vx*.055f,vy*.055f);
           if(k==0&&i%7==0)star(px,py,depth,2.45f,WHITE,light*.61f);
@@ -420,29 +437,32 @@ final class NewYear {
     }
   }
   void rainbowFan(int id,float at,float x,float y,int direction,int palette){
+    rainbowFan(id,at,x,y,direction,palette,1f,1f);
+  }
+  void rainbowFan(int id,float at,float x,float y,int direction,int palette,float scale,float fanWidth){
     float age=now-at,life=3.1f;
     if(age<0)return;
     if(lightPass){
       garden.light(x,y,.1f,age,.30f,rainbowTint(palette),.70f);
       float t=Math.max(0,age-.16f);
       for(int k=0;k<3;k++){
-        float angle=direction*(.26f+k*.32f);
-        float px=x+sin(angle)*.49f*ease(t)*1.28f+t*s.wind/unit;
-        float py=y+cos(angle)*.49f*(1-(float)Math.exp(-t*1.7f))-.064f*t*t;
-        garden.glow(px,py,.02f,age,life,.24f,rainbowTint(palette+k),.45f);
+        float angle=direction*(.66f+(k-1)*.32f*fanWidth);
+        float px=x+sin(angle)*.49f*scale*gardenCurve(t,1.30f)*1.28f+t*s.wind/unit;
+        float py=y+cos(angle)*.49f*scale*(1-(float)Math.exp(-t*1.7f))-.064f*t*t;
+        garden.glow(px,py,.02f,age,life,.24f,gardenTint(palette,(k-1)*.7f),.45f);
       }
       return;
     }
-    rainbowCloud(id,x+direction*.10f,y+.13f,.12f,age,5.9f,.19f,rainbowTint(palette),1.02f);
-    rainbowCloud(id+8400,x+direction*.19f,y+.29f,.10f,age-.34f,4.6f,.14f,rainbowTint(palette+1),.82f);
+    rainbowCloud(id,x+direction*.10f*scale,y+.13f*scale,.12f,age,5.9f,.19f*scale,rainbowTint(palette),1.02f);
+    rainbowCloud(id+8400,x+direction*.19f*scale,y+.29f*scale,.10f,age-.34f,4.6f,.14f*scale,gardenMode?gardenTint(palette,.7f):rainbowTint(palette+1),.82f);
     if(gardenMode){
       for(int k=0;k<2;k++){
-        float t=1.14f+k*1.05f,angle=direction*(.42f+k*.37f);
-        float px=x+sin(angle)*.49f*ease(t)*1.28f+t*s.wind/unit;
-        float py=y+cos(angle)*.49f*(1-(float)Math.exp(-t*1.7f))-.064f*t*t;
-        float vx=sin(angle)*.49f*2.4f*1.28f*(float)Math.exp(-t*2.4f)+s.wind/unit;
-        float vy=cos(angle)*.49f*1.7f*(float)Math.exp(-t*1.7f)-.128f*t;
-        gardenCloud(id+12200+k*997,px,py,.08f,age-t,4.9f,.085f,rainbowTint(palette+k),.80f,vx*.70f,vy*.70f,k==1?-.012f:.021f,.36f);
+        float t=1.14f+k*1.05f,angle=direction*(.66f+(k-.5f)*.37f*fanWidth);
+        float px=x+sin(angle)*.49f*scale*gardenCurve(t,1.30f)*1.28f+t*s.wind/unit;
+        float py=y+cos(angle)*.49f*scale*(1-(float)Math.exp(-t*1.7f))-.064f*t*t;
+        float vx=sin(angle)*.49f*scale*1.30f*1.28f*(float)Math.exp(-t*1.30f)+s.wind/unit;
+        float vy=cos(angle)*.49f*scale*1.7f*(float)Math.exp(-t*1.7f)-.128f*t;
+        gardenCloud(id+12200+k*997,px,py,.08f,age-t,4.9f,.085f*scale,gardenTint(palette,(k-.5f)*.8f),.80f,vx*.70f,vy*.70f,k==1?-.012f:.021f,.36f);
       }
     }
     if(age>=life)return;
@@ -453,19 +473,21 @@ final class NewYear {
     star(x,y,.04f,10,WHITE,1.5f*(float)Math.exp(-age*12));
     for(int i=0;i<n;i++){
       float r=rnd(id*131+i*23),u=rnd(id*333+i*53);
-      float angle=direction*(.12f+.92f*(i+.5f)/n);
-      float speed=.38f+.21f*r;
+      float angle=direction*(gardenMode?.58f+(.92f*(i+.5f)/n-.46f)*fanWidth:.12f+.92f*(i+.5f)/n);
+      float speed=(.38f+.21f*r)*scale;
+      float drag=gardenMode?.86f+.88f*u:2.4f;
+      float lifetime=fade*(gardenMode?gardenEmber(age,life,r):1f);
       for(int k=0;k<=tails;k++){
         float t=age-k*.058f;if(t<0)continue;
-        float px=x+sin(angle)*speed*ease(t)*1.28f+t*s.wind/unit;
+        float px=x+sin(angle)*speed*gardenCurve(t,drag)*1.28f+t*s.wind/unit;
         float py=y+cos(angle)*speed*(1-(float)Math.exp(-t*1.7f))-.064f*t*t*(.75f+.5f*u);
-        int tint=r<.20f?WHITE:rainbowTint(palette+(int)(u*3));
-        float vx=sin(angle)*speed*2.4f*1.28f*(float)Math.exp(-t*2.4f)+s.wind/unit;
+        int tint=r<(gardenMode?.34f:.20f)?WHITE:gardenMode?gardenTint(palette,2*u-1):rainbowTint(palette+(int)(u*3));
+        float vx=sin(angle)*speed*drag*1.28f*(float)Math.exp(-t*drag)+s.wind/unit;
         float vy=cos(angle)*speed*1.7f*(float)Math.exp(-t*1.7f)-.128f*t*(.75f+.5f*u);
-        float gain=1.45f*fade*(.45f+.45f*r)*(1-k/(tails+1f)*.85f)*(.84f+.16f*sin(t*21+i));
+        float gain=1.45f*lifetime*(.45f+.45f*r)*(1-k/(tails+1f)*.85f)*(.84f+.16f*sin(t*21+i));
         if(gardenMode){
           float q=Math.max(0,t-.058f);
-          float sx=x+sin(angle)*speed*ease(q)*1.28f+q*s.wind/unit;
+          float sx=x+sin(angle)*speed*gardenCurve(q,drag)*1.28f+q*s.wind/unit;
           float sy=y+cos(angle)*speed*(1-(float)Math.exp(-q*1.7f))-.064f*q*q*(.75f+.5f*u);
           float depth=.42f*(r-.5f);
           gardenSegment(sx,sy,px,py,depth,k==0?2.1f:1.38f,tint,gain*.92f);
@@ -520,11 +542,11 @@ final class NewYear {
           float t=begin+span*k/segments;
           float px=x+vx*ease(t)+t*s.wind/unit+.004f*sin(t*11+i)*ease(t*2);
           float py=y+vy*ease(t)-.018f*t*t+.003f*cos(t*13+i)*ease(t*2);
-          float gain=fade*(.50f+.32f*r)*(.48f+.52f*k/segments);
+          float gain=fade*gardenEmber(age,life,r)*(.50f+.32f*r)*(.48f+.52f*k/segments);
           gardenSegment(lastX,lastY,px,py,depth,.88f,ICE,gain);
           lastX=px;lastY=py;
         }
-        star(lastX,lastY,depth,2.65f+1.35f*r,WHITE,fade*(.9f+.4f*r));
+        star(lastX,lastY,depth,2.65f+1.35f*r,WHITE,fade*gardenEmber(age,life,r)*(.9f+.4f*r));
         if(i%8==0)star(lastX,lastY,depth,5.4f,ICE,fade*.18f);
         if(i%8==0){
           // Faint white-blue vapor along a fixed sample on the ray.
@@ -583,25 +605,42 @@ final class NewYear {
     now=local;gardenTimeline();previous=local;gardenMode=false;
   }
   void gardenTimeline(){
-    // Warm accents, crossing fans, layered curtain, sustained middle
-    // canopy and a high blue-white ending. Each event has a fixed seed.
-    for(int i=0;i<7;i++)rainbowFlash(2100+i,.10f+i*.25f,(i-3)*.215f,-.22f+.09f*sin(i*1.8f));
-    for(int i=0;i<8;i++)rainbowColumn(2200+i,1.8f+i*1.53f,(i%2==0?-1:1)*(.26f+.28f*rnd(i+41)),-.48f,i*2);
+    // Uneven virtual composition: small inner flowers and large edge
+    // accents, negative space at mid-height, and three distinct ending crowns.
+    float[] opening={.08f,.34f,.66f,1.02f,1.36f,1.68f,1.94f};
+    for(int i=0;i<opening.length;i++)
+      rainbowFlash(2100+i,opening[i],(i-3)*.24f,-.19f+.20f*sin(i*1.8f));
+    rainbowFan(2080,.27f,-.64f,-.29f,-1,1,1.12f,.80f);
+    rainbowFan(2081,.79f,.58f,-.09f,1,0,.75f,.65f);
+    rainbowFan(2082,1.18f,-.19f,-.32f,1,3,.58f,.43f);
+    for(int i=0;i<8;i++)rainbowColumn(2200+i,1.7f+i*1.54f,(i%2==0?-1:1)*(.39f+.32f*rnd(i+41)),-.51f+.16f*rnd(i+230),i*2);
     for(int i=0;i<29;i++){
-      float at=2.1f+i*.43f;
-      float x=(i%2==0?-1:1)*(.12f+.60f*rnd(550+i));
-      rainbowCurtain(2300+i,at,x,.01f+.19f*rnd(720+i),.23f+.15f*rnd(1210+i),i);
+      float at=2.0f+i*.435f+.14f*(rnd(i+725)-.5f);
+      float x=(i%2==0?-1:1)*(.14f+.73f*rnd(550+i));
+      float y=-.15f+.42f*rnd(720+i);
+      float radius=(.15f+.22f*rnd(1210+i))*(Math.abs(x)>.62f?1.24f:.88f);
+      rainbowCurtain(2300+i,at,x,y,radius,i);
     }
-    for(int i=0;i<34;i++){
-      float at=1.45f+i*.41f;
+    for(int i=0;i<30;i++){
+      float at=1.65f+i*.43f+.16f*(rnd(i+626)-.5f);
       int side=i%2==0?1:-1;
-      rainbowFan(2400+i,at,side*(-.20f-.36f*rnd(i+1214)),-.39f+.11f*rnd(i+441),i%4<2?side:-side,i*3);
+      boolean edge=i%4==0||i%4==3;
+      float x=side*(edge?-.54f-.32f*rnd(i+1214):-.07f-.48f*rnd(i+1214));
+      rainbowFan(2400+i,at,x,-.44f+.40f*rnd(i+441),edge?-side:side,i*3,edge?.88f+.23f*rnd(i+17):.49f+.24f*rnd(i+17),edge?.86f:.55f);
     }
-    for(int i=0;i<21;i++)rainbowFlash(2500+i,2.5f+i*.60f,.68f*sin(i*2.71f),-.15f+.38f*rnd(i+71));
-    for(int i=0;i<13;i++)rainbowCrown(2600+i,5.6f+i*.85f,.66f*sin(i*2.31f),.32f+.12f*rnd(i+730),.18f+.10f*rnd(1931+i));
-    rainbowCrown(2700,15.05f,-.50f,.38f,.27f);
-    rainbowCrown(2701,15.63f,.36f,.43f,.30f);
-    rainbowCrown(2702,16.18f,.02f,.49f,.24f);
+    for(int i=0;i<18;i++)rainbowFlash(2500+i,2.5f+i*.68f,.78f*sin(i*2.71f),-.28f+.52f*rnd(i+71));
+    for(int i=0;i<9;i++)rainbowCrown(2600+i,5.6f+i*.95f,.75f*sin(i*2.31f),.29f+.14f*rnd(i+730),.14f+.09f*rnd(1931+i));
+    // Keep lower visual activity into the final moments without adding
+    // another large upper crown that would swallow the three main centers.
+    rainbowFan(2800,14.75f,-.70f,-.38f,-1,1,1.10f,.82f);
+    rainbowFan(2801,15.16f,.69f,-.29f,1,1,1.02f,.76f);
+    rainbowFan(2802,15.72f,-.32f,-.18f,1,0,.64f,.55f);
+    rainbowFan(2803,16.05f,.30f,-.34f,-1,4,.63f,.55f);
+    rainbowFlash(2804,15.52f,-.57f,-.12f);
+    rainbowFlash(2805,16.12f,.66f,-.18f);
+    rainbowCrown(2700,14.92f,-.64f,.40f,.24f);
+    rainbowCrown(2701,15.55f,.64f,.37f,.26f);
+    rainbowCrown(2702,16.05f,.03f,.42f,.23f);
   }
   void gardenFlower(int shape){
     gardenMode=true;garden.reset();s.beginGarden();

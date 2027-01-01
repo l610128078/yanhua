@@ -63,6 +63,19 @@ final class GardenCheck {
     ok(GardenAtmosphere.filamentSections(.20f,0,.01f)==3,"long chord subdivision");
     ok(GardenAtmosphere.filamentSections(100,100,.0001f)==4,"bounded sections");
     ok(GardenAtmosphere.hotColor(0x1020f0,1)==0xffffff&&GardenAtmosphere.hotColor(0x1020f0,0)==0x1020f0,"hot core palette");
+    ok(NewYear.gardenEmber(2.9f,5.4f,0)==1&&NewYear.gardenEmber(4.2f,5.4f,0)==0&&NewYear.gardenEmber(4.2f,5.4f,1)>.94f,"individual filament lifetimes");
+    float lowDrag=NewYear.gardenCurve(1.25f,.83f),highDrag=NewYear.gardenCurve(1.25f,1.77f);
+    ok(lowDrag<.70f&&highDrag>.85f&&NewYear.gardenCurve(2.5f,.83f)>lowDrag+.20f,"individual curved spread continues through descent");
+    for(int i=0;i<101;i++){
+      float seed=i*.01f,lastEmber=1;
+      for(int j=0;j<550;j++){
+        float value=NewYear.gardenEmber(j*.01f,5.4f,seed);
+        ok(value<=lastEmber+1e-5f&&value>=0&&value<=1,"independent smooth decay");
+        lastEmber=value;
+      }
+      ok(lastEmber==0,"independent life ends");
+    }
+
     for(int shape=0;shape<=2;shape++)for(int i=0;i<128;i++){
       float a=i*(float)Math.PI/64;
       float seed=GardenAtmosphere.smokeSeed(shape,.37f,(float)Math.cos(a),(float)Math.sin(a));
