@@ -43,6 +43,12 @@ final class GardenCheck {
   }
   public static void main(String[] args)throws Exception{
     if(args.length>0){export();return;}
+    for(int shape=0;shape<=2;shape++)for(int i=0;i<128;i++){
+      float a=i*(float)Math.PI/64;
+      float seed=GardenAtmosphere.smokeSeed(shape,.37f,(float)Math.cos(a),(float)Math.sin(a));
+      ok(GardenAtmosphere.smokeShape(seed)==shape,"encoded morphology type");
+      ok(Float.isFinite(seed),"finite morphology encoding");
+    }
     // Inertia initially carries cool smoke down; drag gradually brings
     // ordinary warm smoke back toward the ambient flow. Dense residue sinks.
     float lastMotion=GardenAtmosphere.transport(0,-.18f,.03f,1.35f);
@@ -98,17 +104,21 @@ final class GardenCheck {
       int[] o=settings(q,2);ok(Presets.garden(o),"garden theme independent");
       float[] p=Show.upright(0,Show.elevation(o));float fx=rot==0?1.8f:2.6f,fy=rot==0?2.6f:1.8f;
       RealityCheck.Track audio=new RealityCheck.Track();Show s=new Show(o,p,audio);
-      int peak=0,smoke=0,bandCoverage=0;
+      int peak=0,smoke=0,bandCoverage=0,types=0;
       for(int f=0;f<350;f++){
         int n=s.frame(f*.1f,p,fx,fy);GardenAtmosphere.Layers l=s.gardenLayers;
         int np=0,nc=0;
         for(int i=0;i<l.bandCount;i++){np+=l.sparkCount[i];nc+=l.cloudCount[i];if(l.sparkCount[i]>0&&l.cloudCount[i]>0)bandCoverage|=1<<i;}
         ok(np==n-l.firstSpark&&nc==s.smokeCount-l.firstCloud,"layer counts");
         ok(n<=70000&&nc<=4096,"budget");
-        for(int i=0;i<l.clouds.limit();i+=11)ok(Float.isFinite(l.clouds.get(i)),"finite cloud");
+        for(int i=0;i<l.clouds.limit();i+=8){
+          ok(Float.isFinite(l.clouds.get(i))&&Float.isFinite(l.clouds.get(i+7)),"finite cloud");
+          types|=1<<GardenAtmosphere.smokeShape(l.clouds.get(i+7));
+        }
         peak=Math.max(peak,n);smoke=Math.max(smoke,nc);
       }
       ok(peak>1000&&smoke>100&&Integer.bitCount(bandCoverage)>1,"dense 3D layered show");
+      ok(types==7,"actual scene has puffs, wisps and diffuse veils");
       s.frame(NewYear.GARDEN_PERIOD-.01f,p,fx,fy);
       s.frame(NewYear.GARDEN_PERIOD+.01f,p,fx,fy);ok(s.smokeCount>25,"loop retains old smoke");
       s.frame(10,p,fx,fy);int cues=audio.mixer.events.size();
@@ -129,6 +139,24 @@ final class GardenCheck {
     plume.frame(3.50f,pose,2,2);float late=smokeMeanY(plume.gardenLayers);
     ok(late<early-.025f,"actual descending curtain plume centroid "+early+" -> "+late);
     System.out.println("Curtain smoke centroid "+early+" -> "+late);
+    // Actual scene distribution: mid/lower colored smoke must remain visible
+    // beneath the high flower canopy, not only as an upper cloud bank.
+    int[] full=settings(Quality.STANDARD,2);float[] fullPose=Show.upright(0,Show.elevation(full));
+    Show show=new Show(full,fullPose,null);float lowerAverage=0;
+    for(float t:new float[]{8,10,12,14,16}){
+      show.frame(t,fullPose,1.65f,2.35f);
+      FloatBuffer clouds=show.gardenLayers.clouds;float total=0,lower=0;
+      for(int q=0;q<clouds.limit();q+=8){
+        float r=clouds.get(q+2),weight=clouds.get(q+6)*r*r;
+        int shape=GardenAtmosphere.smokeShape(clouds.get(q+7));
+        weight*=shape==0?1:shape==1?.20f:.48f;
+        total+=weight;if(clouds.get(q+1)<-.10f)lower+=weight;
+      }
+      float ratio=lower/Math.max(.0001f,total);lowerAverage+=ratio;
+      ok(ratio>.16f,"lower smoke must be present at "+t+" ratio "+ratio);
+      System.out.println("Lower smoke contribution at "+t+"s = "+ratio);
+    }
+    ok(lowerAverage/5>.27f,"persistent lower smoke");
     System.out.println("PASS local light, 6 scenes, loop smoke, depth accounting, world lock, five previews");
   }
 }

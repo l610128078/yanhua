@@ -97,6 +97,18 @@ assert front[0]>behind[0]+30,(behind,front)
 assert front[2]>bare[2]+30,(front,bare)
 assert faded==(0,0,0) and clipped==(0,0,0),(faded,clipped)
 print("PASS GLES overlapping smoke occludes rear spark, front spark remains bright, zero fade and horizon clip",behind,front,bare)
+# Verify aspect and orientation from the exact shader, not a mock.
+def form(seed):
+    G.glClearColor(F(0),F(0),F(0),F(1));G.glClear(16384)
+    draw_stream(one((0,0,.64,.70,.70,.70,.92,seed)),clouds,True)
+    G.glReadPixels(0,0,W,H,6408,5121,im)
+    gray=np.frombuffer(im.raw,dtype=np.uint8).reshape(H,W,4)[:,:,0]
+    ys,xs=np.where(gray>max(8,gray.max()*.15))
+    return (xs.max()-xs.min()+1,ys.max()-ys.min()+1,len(xs))
+puff=form(2.3);horizontal=form(-1.05);vertical=form(-1.45);veil=form(-17.05)
+assert horizontal[0]>horizontal[1]*2.6 and vertical[1]>vertical[0]*2.6,(horizontal,vertical)
+assert veil[1]>horizontal[1]*1.5 and veil[1]<puff[1]*.85,(veil,horizontal,puff)
+print("PASS GLES soft puff, oriented wisp and translucent veil",puff,horizontal,vertical,veil)
 # Five actual independent previews, with the same depth composition as live rendering.
 with (directory/"tiles.bin").open("rb") as f:
     tiles=Image.new("RGB",(1280,256))

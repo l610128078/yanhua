@@ -90,11 +90,18 @@ class Lens {
       "precision mediump float;varying vec3 c;varying vec2 v;uniform vec3 clipLine;uniform float fade;"
       +"float h(vec2 p){vec2 q=fract(p*vec2(.3183,.3679)+vec2(.13,.71));q+=dot(q,q.yx+19.19);return fract(q.x*q.y);}"
       +"float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.)),f.x),f.y);}"
-      +"void main(){if(dot(clipLine,vec3(gl_FragCoord.xy,1.))<0.)discard;vec2 d=2.*gl_PointCoord-1.;float r=dot(d,d);"
-      +"vec2 q=d*3.1+vec2(v.y*.73,v.y*.41);float coarse=n(q);float fine=n(q*2.07+vec2(4.1,1.7));"
+      +"void main(){if(dot(clipLine,vec3(gl_FragCoord.xy,1.))<0.)discard;vec2 d=2.*gl_PointCoord-1.;"
+      +"float r=dot(d,d);float seed=v.y;vec2 tex=d;float diffuse=0.;"
+      +"if(v.y<0.){float encoded=-v.y-1.;float code=floor(encoded);float angle=clamp((fract(encoded)-.05)/.80,0.,1.)*3.14159265;"
+      +"seed=mod(code,16.)*.34;diffuse=step(16.,code);vec2 axis=vec2(cos(angle),sin(angle));"
+      +"float along=dot(d,axis),side=dot(d,vec2(-axis.y,axis.x));"
+      +"float bend=(n(vec2(along*3.8+seed,seed*.57))-.5)*mix(.19,.13,diffuse);"
+      +"float width=mix(.20,.48,diffuse)*(.64+.36*(1.-min(1.,abs(along))));"
+      +"tex=vec2(along,(side-bend)/width);r=dot(tex,tex);}"
+      +"vec2 q=tex*3.1+vec2(seed*.73,seed*.41);float coarse=n(q);float fine=n(q*2.07+vec2(4.1,1.7));"
       +"float turbulence=.66*coarse+.34*fine;float rim=1.-r+.36*(turbulence-.5);"
       +"float a=smoothstep(.03,.82,rim)*(1.-smoothstep(.76,1.,r));"
-      +"float shade=clamp(.55+.50*turbulence+.11*d.y,.36,1.18);gl_FragColor=vec4(c*shade,v.x*a*a*fade);}");
+      +"float shade=clamp(.55+.50*turbulence+.11*d.y,.36,1.18);gl_FragColor=vec4(c*shade,v.x*a*a*fade*(1.-.26*diffuse));}");
   }
   static int lightProgram(){
     int lights =
@@ -262,6 +269,7 @@ class Lens {
     active=null;groundSample=null;groundView=null;
     int mode=HorizonMask.mode(options);
     boolean needGround=!GiantShow.solo(options)&&(GroundShow.active(options)||GroundEffects.enabled(options));
+    final boolean gardenGuard=Presets.garden(options);
     HorizonMask manual=mode==HorizonMask.MANUAL?HorizonMask.manual(physical,horizontal,vertical,HorizonMask.offset(options)):null;
     if(mode!=HorizonMask.AUTO&&!needGround)return manual;
     SkyResult old=skyResult;
@@ -300,7 +308,7 @@ class Lens {
         skyBusy=true;
         skyWorker.execute(()->{
           try{
-            boolean featureless=Foreground.featurelessLowLight(tiny,MASK_SIZE);
+            boolean featureless=Foreground.featurelessLowLight(tiny,MASK_SIZE)||gardenGuard&&Foreground.gardenAmbiguousLowLight(tiny,MASK_SIZE);
             ByteBuffer pixels=featureless?null:Foreground.estimate(tiny,MASK_SIZE,sampled[6]*Math.signum(horizontal),sampled[7]);
             boolean related=prior!=null&&prior.pixels!=null&&now-prior.time<320000000L&&prior.matches(sampled,horizontal,vertical,now);
             float[] alignment=new float[9];

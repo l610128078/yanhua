@@ -127,8 +127,28 @@ final class ForegroundCheck {
       }
     }
   }
+  static void gardenDarkRedGuard(){
+    byte[] frame=new byte[N*N*4];
+    // Approximate the reported dark reddish image with a soft circular
+    // exposure patch plus sensor noise. This is synthetic, not a claim that
+    // the phone's original camera-only frame was captured.
+    for(int y=0;y<N;y++)for(int x=0;x<N;x++){
+      float dx=(x-84)/27f,dy=(y-74)/23f;
+      int noise=((x*131+y*57+x*y*17)%11)-5;
+      int r=49-(int)(23*Math.exp(-(dx*dx+dy*dy)))+noise;
+      int g=10+noise/2,b=13+noise/3;
+      pixel(frame,x,y,r<<16|g<<8|b);
+    }
+    require(Foreground.gardenAmbiguousLowLight(frame,N),"smooth red field must not restore a circular occluder");
+    require(!Foreground.gardenAmbiguousLowLight(scene(0x87b6eb,0x736f70,0x224133,false),N),"normal sky and actual structures unaffected");
+    // Insert a sharp dark building silhouette over the same dark red sky.
+    for(int y=0;y<90;y++)for(int x=13;x<67;x++)pixel(frame,x,y,0x080405);
+    require(!Foreground.gardenAmbiguousLowLight(frame,N),"strong real building edge keeps foreground estimation");
+    byte[] neutral=scene(0x20252e,0x0b0c0c,0x121c11,false);
+    require(!Foreground.gardenAmbiguousLowLight(neutral,N),"neutral night keeps normal silhouette detection");
+  }
   public static void main(String[] args){
-    coveredLensAndLeafless();
+    coveredLensAndLeafless();gardenDarkRedGuard();
     frames();stability();
     caseOf(0x06090f,0x574630,0x010203,false,"night, bright building");
     caseOf(0x7492b4,0x8b8b8b,0x34512c,true,"day gradient, grey wall, tree");

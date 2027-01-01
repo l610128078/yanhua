@@ -22,6 +22,18 @@ final class GardenAtmosphere {
   float exposure(){return 1f/(1f+.24f*adaptation/(1f+adaptation));}
   static float clamp(float a,float lo,float hi){return Math.max(lo,Math.min(hi,a));}
   static float sat(float a){return clamp(a,0,1);}
+  // Negative seed marks garden-only elongated or veil smoke; the existing
+  // eight-float particle stream, ordinary cloud shader and depth bins stay intact.
+  static float smokeSeed(int shape,float seed,float dx,float dy){
+    if(shape==0)return Math.max(0,seed);
+    float angle=(float)Math.atan2(dy,dx);
+    if(angle<0)angle+=(float)Math.PI;
+    if(angle>=(float)Math.PI)angle-=(float)Math.PI;
+    float idx=(float)Math.floor((seed-(float)Math.floor(seed))*16);
+    return -(1+(shape-1)*16+idx+.05f+.80f*angle/(float)Math.PI);
+  }
+  static int smokeShape(float seed){return seed>=0?0:1+(int)((-seed-1)/16);}
+
   /** Visual-only analytic transport for a passive plume: initial filament
    * inertia decays into the local air velocity. Continuous across timestamps. */
   static float transport(float age,float initial,float ambient,float tau){

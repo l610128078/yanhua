@@ -38,6 +38,44 @@ final class Foreground {
     return true;
   }
 
+  /** Garden test-line guard for lens-cover/red low-light fields. Sensor
+   * noise and a soft exposure/vignetting patch are not silhouette evidence.
+   * Keep genuine hard boundaries: a 2x3 local comparison suppresses isolated
+   * noisy pixels while preserving a roof, branch or frame edge. */
+  static boolean gardenAmbiguousLowLight(byte[] p,int n){
+    if(n<12||p.length<n*n*4)return false;
+    int total=n*n,bright=0,red=0,leaf=0;
+    for(int i=0;i<total;i++){
+      int k=i*4,r=p[k]&255,g=p[k+1]&255,b=p[k+2]&255;
+      if((r+2*g+b)/4>80||Math.max(r,Math.max(g,b))>125)bright++;
+      if(r>g+7&&r>b+5)red++;
+      if(foliage(r,g,b))leaf++;
+    }
+    // Strict scope: predominantly red/dim field, not normal daylight or
+    // ordinary neutral dark silhouettes; avoid throwing away foliage.
+    if(bright>total/32||red<total*.52f||leaf>total/32)return false;
+    int coherent=0,maxEdges=Math.max(10,n/5);
+    for(int y=2;y<n-2;y++)for(int x=2;x<n-2;x++){
+      int i=y*n+x;
+      if(difference(p,i,i+1)>=9&&contrast(p,n,x,y,true)>=12&&++coherent>maxEdges)return false;
+      if(difference(p,i,i+n)>=9&&contrast(p,n,x,y,false)>=12&&++coherent>maxEdges)return false;
+    }
+    return true;
+  }
+  private static int contrast(byte[] p,int n,int x,int y,boolean horizontal){
+    int peak=0;
+    for(int c=0;c<3;c++){
+      int left=0,right=0;
+      for(int k=-1;k<=1;k++)for(int d=0;d<=1;d++){
+        int a=horizontal?(y+k)*n+x-d:(y-d)*n+x+k;
+        int b=horizontal?(y+k)*n+x+1+d:(y+1+d)*n+x+k;
+        left+=p[a*4+c]&255;right+=p[b*4+c]&255;
+      }
+      peak=Math.max(peak,Math.abs(left-right)/6);
+    }
+    return peak;
+  }
+
   // The display may be locked during recording. Choose the up-facing edge
   // using gravity in camera coordinates, including a mirrored preview.
   static ByteBuffer estimate(byte[] pixels,int n,float upX,float upY){

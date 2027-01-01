@@ -967,6 +967,17 @@ class Show {
     cloud(x+drift*origin[0],y+drift*origin[3],z+size*(sample.lift+sample.driftY),
         size*sample.radiusScale*sample.spreadScale,sample.rgb,sample.opacity,sample.seed);
   }
+  float gardenSmokeSeed(int shape,float seed,float x,float y,float z,float dx,float dy,float dz){
+    if(shape==0)return GardenAtmosphere.smokeSeed(0,seed,0,0);
+    float depth=-(m[2]*x+m[5]*y+m[8]*z);
+    if(depth<5)return GardenAtmosphere.smokeSeed(shape,seed,0,-1);
+    float a=(m[0]*x+m[3]*y+m[6]*z)/depth,b=(m[1]*x+m[4]*y+m[7]*z)/depth;
+    float dd=m[2]*dx+m[5]*dy+m[8]*dz;
+    // Same point-coordinate convention as luminous streaks.
+    float sx=(m[0]*dx+m[3]*dy+m[6]*dz+a*dd)*Math.signum(fx);
+    float sy=-(m[1]*dx+m[4]*dy+m[7]*dz+b*dd);
+    return GardenAtmosphere.smokeSeed(shape,seed,sx,sy);
+  }
   void cloud(float x,float y,float z,float size,int color,float opacity,float seed) {
     if((cinema.enabled?!(opacity>0):opacity<.003f)||smokePoints.remaining()<8) return;
     float depth=-(m[2]*x+m[5]*y+m[8]*z);
