@@ -507,7 +507,7 @@ class Session implements SensorEventListener {
           int[] active=demo!=null?Opening.demoOptions(settings):settings;
           show=new Show(active,pose,audio);
           if(demo==null){show.designs=designs;show.setMainArt(mainText,mainPicture);}
-          opening=!Presets.newYear(active)&&NewYear.selection(active)==0&&!GiantShow.solo(active)&&active[Opening.KEY]==1?new Opening(show):null;
+          opening=!Presets.newYear(active)&&!Presets.rainbow(active)&&NewYear.selection(active)==0&&!GiantShow.solo(active)&&active[Opening.KEY]==1?new Opening(show):null;
           if(demo!=null&&opening!=null)opening.showcase();
           now=SystemClock.elapsedRealtimeNanos();
           start=now;

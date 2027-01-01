@@ -65,7 +65,7 @@ class SalvoCheck{
       ok(!group.shells.isEmpty(),"group retains normal shells");
       if(NewYear.groupBits(i)!=0)ok(group.newYear!=null&&NewYear.category[group.newYear.part]==i,"group random");
     }
-    ok(every==(1L<<57)-1,"complete library");
-    System.out.println("PASS simultaneous 30 choices, timing, normal mix, 5 spark densities, all 57 tiles in 6 categories");
+    ok(every==(1L<<(48+NewYear.names.length))-1,"complete library");
+    System.out.println("PASS simultaneous 30 choices, timing, normal mix, 5 spark densities, all 61 tiles in 6 categories");
   }
 }

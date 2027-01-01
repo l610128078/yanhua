@@ -343,7 +343,7 @@ public class Options extends Activity {
     controls.addView(badge);
     ScrollView details=new ScrollView(this);
     details.setFillViewport(true);
-    TextView desc=row(art!=null?"作品将与普通烟花混合，在不同方位和远近自然绽放。缤纷配色下，文字随机颜色、图片保留原色。管理作品时可以分别设置 3–10 秒显示时长，也可选一份主文字和一份主图案，正常升空爆开后在原位置持续闪烁。":NewYear.previewID(id)?"来自「三羊开泰」。可单独选用，也可以与其他花型一起播放。":GiantShow.previewID(id)?GiantShow.notes[id-GiantShow.PREVIEW_BASE]+"\n\n预览只演示一发，可重播。正式点火按「巨型燃放方式」独放或混放。":id<0?GroundShow.notes[-id-1]+"\n\n轻点试听音效，跟着画面听一遍。":FlowerInfo.describe(id)+"\n\n声音："+(Mix.field(a)?"现场原声，同类燃放动作共用录音":FlowerAudio.get(id).description)+"。\n预览默认没有声音，想听可以点试听。试听会跟着当前画面演示；选了真实声速时，远处烟花会晚一些响。预览不会改变你的选择。",15,0xffe0e5f1);
+    TextView desc=row(art!=null?"作品将与普通烟花混合，在不同方位和远近自然绽放。缤纷配色下，文字随机颜色、图片保留原色。管理作品时可以分别设置 3–10 秒显示时长，也可选一份主文字和一份主图案，正常升空爆开后在原位置持续闪烁。":NewYear.previewID(id)?(id-NewYear.BASE>=NewYear.RAINBOW_FIRST?"来自「七彩天幕 · 彩虹瀑布」。可独立选用或混合播放。":"来自「三羊开泰」。可单独选用，也可以与其他花型一起播放。"):GiantShow.previewID(id)?GiantShow.notes[id-GiantShow.PREVIEW_BASE]+"\n\n预览只演示一发，可重播。正式点火按「巨型燃放方式」独放或混放。":id<0?GroundShow.notes[-id-1]+"\n\n轻点试听音效，跟着画面听一遍。":FlowerInfo.describe(id)+"\n\n声音："+(Mix.field(a)?"现场原声，同类燃放动作共用录音":FlowerAudio.get(id).description)+"。\n预览默认没有声音，想听可以点试听。试听会跟着当前画面演示；选了真实声速时，远处烟花会晚一些响。预览不会改变你的选择。",15,0xffe0e5f1);
     if(compact)desc.setPadding(dp(8),dp(5),dp(8),dp(5));
     details.addView(desc);
     controls.addView(details,split?new LinearLayout.LayoutParams(-1,0,1):
@@ -482,6 +482,11 @@ public class Options extends Activity {
       BitmapFactory.Options spec=new BitmapFactory.Options();spec.inSampleSize=2;
       extra=BitmapFactory.decodeStream(stream,null,spec);
     }catch(java.io.IOException ignored){}
+    Bitmap rainbow=null;
+    try(java.io.InputStream stream=getAssets().open("rainbow.jpg")){
+      BitmapFactory.Options spec=new BitmapFactory.Options();spec.inSampleSize=2;
+      rainbow=BitmapFactory.decodeStream(stream,null,spec);
+    }catch(java.io.IOException ignored){}
     Bitmap atlas = null;
     try (java.io.InputStream stream = getAssets().open("flowers.jpg")) {
       BitmapFactory.Options spec = new BitmapFactory.Options();
@@ -540,11 +545,15 @@ public class Options extends Activity {
           LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
           params.setMargins(dp(2), dp(3), dp(2), dp(3));
           line.addView(tile, params);
-          Bitmap sheet=id>48?extra:atlas;
+          Bitmap sheet=id>=49+NewYear.RAINBOW_FIRST?rainbow:id>48?extra:atlas;
           if (sheet != null) {
             ImageView image = new ImageView(this);
-            int size=sheet.getWidth()/(id>48?3:8);
-            image.setImageBitmap(Bitmap.createBitmap(sheet,(id>48?(id-49)%3:ix)*size,(id>48?(id-49)/3:g)*size,size,size));
+            boolean newRainbow=id>=49+NewYear.RAINBOW_FIRST;
+            int size=sheet.getWidth()/(newRainbow?4:id>48?3:8);
+            int col=newRainbow?id-49-NewYear.RAINBOW_FIRST:id>48?(id-49)%3:ix;
+            int row=newRainbow?0:id>48?(id-49)/3:g;
+            if((col+1)*size<=sheet.getWidth()&&(row+1)*size<=sheet.getHeight())
+              image.setImageBitmap(Bitmap.createBitmap(sheet,col*size,row*size,size,size));
             image.setAdjustViewBounds(true);
             image.setMaxHeight(dp(116));
             tile.addView(image, -1, -2);

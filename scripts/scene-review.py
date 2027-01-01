@@ -34,7 +34,7 @@ def program(block):
     G.glLinkProgram(p);ok=I();G.glGetProgramiv(p,35714,c.byref(ok));assert ok.value
     return p
 lights=program(source.split("static int lightProgram(){",1)[1].split("program(",1)[1].split(");\n    return lights;",1)[0])
-clouds=program(source.split("clouds=program(",1)[1].split(");\n    cameraA=",1)[0])
+clouds=program(source.split("static int cloudProgram(){",1)[1].split("program(",1)[1].split(");\n  }",1)[0])
 G.glEnable(3042)
 im=c.create_string_buffer(W*H*4)
 def draw_stream(f,p,cloud):

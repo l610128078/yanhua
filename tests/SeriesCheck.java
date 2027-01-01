@@ -59,6 +59,6 @@ class SeriesCheck {
     check(combined.newYear.part==0&&!combined.shells.isEmpty(),"mixed old/new");
     combined.frame(3.2f,pose,2,2);check(combined.newYear.part==8,"next pattern");
     Presets.apply(ny,1);check(NewYear.selection(ny)==0,"preset isolation");
-    System.out.println("PASS giant distance, delay, overlapping trails, shuffled series and nine festival effects");
+    System.out.println("PASS giant distance, delay, overlapping trails, shuffled series and thirteen festival effects");
   }
 }

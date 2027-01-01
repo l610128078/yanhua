@@ -112,7 +112,7 @@ class Show {
   static double elevation(int[] o) {
     if(GiantShow.solo(o))return GiantShow.PITCH;
     if(GroundShow.mode(o)==GroundShow.ONLY)return GroundShow.elevation(o);
-    if(Presets.newYear(o))return Math.toRadians(25);
+    if(Presets.newYear(o)||Presets.rainbow(o))return Math.toRadians(25);
     if(Presets.active(o)==Presets.all[4] && Density.level(o)>0 && Observation.mode(o)==Observation.GROUND) return Math.toRadians(21);
     return Math.atan2(mainRise(o),targetRange(o));
   }
@@ -1275,9 +1275,9 @@ class Show {
       drawGiants(t);
     }
     if(GroundShow.mode(opt)==GroundShow.ONLY)return finishFrame();
-    if(profile!=null&&profile.pattern==6&&previewDesign==null){
+    if(profile!=null&&(profile.pattern==6||profile.pattern==7)&&previewDesign==null){
       if(newYear==null)newYear=new NewYear(this);
-      newYear.frame(t);
+      if(profile.pattern==7)newYear.rainbowFrame(t);else newYear.frame(t);
       return finishFrame();
     }
     if(NewYear.selection(opt)!=0&&previewDesign==null){

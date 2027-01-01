@@ -6,14 +6,15 @@ import java.util.ArrayList;
 final class NewYear {
   static final int GOLD=0xffb355, WHITE=0xffebcd, ROSE=0xff469c, BLUE=0x679cff;
   static final int[] hues={ROSE,0xc58aff,BLUE,0xff686e,0xffbd79,0x77eece};
-  static final float PERIOD=32;
+  static final float PERIOD=32, RAINBOW_PERIOD=22;
+  static final int RAINBOW_FIRST=9;
   static final int MASK=62, BASE=2000;
-  static final String[] names={"金色倒数","金色 2027","新年快乐","三羊跃空","彩色花海","低空扇浪","双尾弧光","粉紫大柳","金粉双柳"};
+  static final String[] names={"金色倒数","金色 2027","新年快乐","三羊跃空","彩色花海","低空扇浪","双尾弧光","粉紫大柳","金粉双柳","七彩垂瀑","交错彩扇","白金闪爆","蓝白星冠"};
   static final int ALL=(1<<names.length)-1;
-  static final float[] from={0,3,3.92f,6.56f,0,3.04f,11.08f,20.48f,25.96f};
-  static final float[] duration={3.1f,3.7f,2.9f,3.1f,11.6f,7.1f,6.4f,5.2f,6.2f};
+  static final float[] from={0,3,3.92f,6.56f,0,3.04f,11.08f,20.48f,25.96f,0,0,0,0};
+  static final float[] duration={3.1f,3.7f,2.9f,3.1f,11.6f,7.1f,6.4f,5.2f,6.2f,6.5f,4.5f,3.4f,4.8f};
   // Keep legacy shell IDs, group IDs and the saved high bits stable.
-  static final int[] category={5,5,5,5,0,1,3,1,1};
+  static final int[] category={5,5,5,5,0,1,3,1,1,1,1,2,0};
   static int groupBits(int g){
     int mask=0;
     for(int i=0;i<category.length;i++)if(category[i]==g)mask|=1<<i;
@@ -37,6 +38,7 @@ final class NewYear {
     int[] o=java.util.Arrays.copyOf(FlowerInfo.previewOptions(source,1),MASK+1);
     if(mode!=Show.ASCENT_ORIGINAL){o=java.util.Arrays.copyOf(o,Show.ASCENT_COLOR_KEY+1);o[Show.ASCENT_COLOR_KEY]=mode;}
     o[0]=Flowers.CUSTOM;o[16]=o[17]=0;o[MASK]=1<<(id-BASE);
+    if(id-BASE>=RAINBOW_FIRST)o[Presets.SMOKE]=2;
     return o;
   }
   static void save(int[] o,long bits){
@@ -209,7 +211,159 @@ final class NewYear {
     int index=(int)(t/PERIOD);if(index!=cycle){previous=-1;cycle=index;}
     now=t-index*PERIOD;clock=t;part=-1;draw();
   }
+  // Original virtual visual composition inspired by the user's video.  Each
+  // event is deterministic in world space; no video pixels or audio are reused.
+  static final int[] RAINBOW={0xff465a,0xffa337,0xf4eb6b,0x8cf45d,0x43e3c9,0x6595ff,0xd676ff};
+  static final int ICE=0xaacaff;
+  static int rainbowTint(int i){return RAINBOW[Math.floorMod(i,RAINBOW.length)];}
+  static float ease(float a){return 1-(float)Math.exp(-Math.max(0,a)*2.4f);}
+  void rainbowRibbon(float u,float v,float depth,float size,int color,float light,float dx,float dy){
+    float d=420+depth*unit,mirror=s.opt[10]==1?-1:1,x=u*unit*mirror,y=v*unit;
+    float a=dx*unit*mirror,c=dy*unit;
+    s.stroke(-d*b[2]+x*b[0]+y*b[1],-d*b[5]+x*b[3]+y*b[4],-d*b[8]+y*b[7],
+      width*size,color,light,0,a*b[0]+c*b[1],a*b[3]+c*b[4],c*b[7]);
+  }
+  void rainbowCloud(int key,float x,float y,float depth,float age,float life,float radius,int color,float light){
+    if(s.smokeMode==0||age<0||age>=life)return;
+    float fade=sat(age*5)*sat((life-age)*.34f);
+    int n=s.quality==Quality.LOW?7:s.quality==Quality.HIGH?19:13;
+    for(int k=0;k<n;k++){
+      float r=rnd(key*113+k*19),u=rnd(key*37+k*61);
+      float spread=radius*(.20f+.80f*ease(age*.50f));
+      float px=x+(r-.5f)*spread+age*s.wind/unit;
+      float py=y+(u-.5f)*spread*.74f+age*.016f*(.4f+r);
+      float d=420+depth*unit;
+      if(s.opt[10]==1)px=-px;
+      float pulse=.72f+.28f*sin(key*5.7f+age*3+k*.9f);
+      float opacity=(s.smokeMode==2?.25f:.13f)*fade*light*pulse;
+      s.cloud(-d*b[2]+unit*(px*b[0]+py*b[1]),
+        -d*b[5]+unit*(px*b[3]+py*b[4]),-d*b[8]+unit*py*b[7],
+        unit*radius*(.36f+.18f*r+age*.075f),color,opacity,u);
+    }
+  }
+  // Umbrella-like descending streams: persistent colored filaments, each
+  // with different velocity, fine shimmer and a cooler fading tail.
+  void rainbowCurtain(int id,float at,float x,float y,float radius,int palette){
+    float age=now-at,life=5.4f;
+    if(age<0||age>=life)return;
+    cue(at,x,.51f,FieldAudio.HEAVY);
+    float fade=sat((life-age)/1.3f);
+    int color=rainbowTint(palette);
+    star(x,y,0,12+36*radius,WHITE,1.8f*(float)Math.exp(-age*11));
+    star(x,y,0,90*radius,color,.30f*(float)Math.exp(-age*2.2f));
+    int n=s.quality==Quality.LOW?55:s.quality==Quality.HIGH?144:100;
+    int tails=s.quality==Quality.LOW?9:s.quality==Quality.HIGH?16:12;
+    rainbowCloud(id,x,y-.09f,.05f,age,life+1,radius*1.05f,color,1.05f);
+    for(int i=0;i<n;i++){
+      float r=rnd(id*997+i*31),u=rnd(id*137+i*59);
+      float a=(i+.5f)/n*2-1,depth=.11f*(u-.5f);
+      float spread=radius*a*(.72f+.28f*r);
+      int col=rainbowTint(palette+(int)((a+1)*2.2f));
+      for(int k=0;k<=tails;k++){
+        float t=age-k*.051f;if(t<0)continue;
+        float px=x+spread*ease(t)+(.018f*sin(t*1.6f+i*3.4f)+t*s.wind/unit)*(r+.26f);
+        float py=y+radius*(.24f+.41f*r)*(1-a*a)*ease(t*2)-(.039f+.027f*u)*t*t;
+        float light=fade*(.44f+.56f*r)*(1-k/(tails+1f)*.81f);
+        light*=.76f+.24f*sin(t*21+i*.79f);
+        float vx=spread*2.4f*(float)Math.exp(-t*2.4f)+.029f*cos(t*1.6f+i*3.4f)*(r+.26f)+s.wind/unit*(r+.26f);
+        float vy=radius*(.24f+.41f*r)*(1-a*a)*4.8f*(float)Math.exp(-t*4.8f)-2*(.039f+.027f*u)*t;
+        rainbowRibbon(px,py,depth,k==0?2.3f:1.55f,col,light*1.55f,vx*.055f,vy*.055f);
+        if(k==0&&i%7==0)star(px,py,depth,2.45f,WHITE,light*.61f);
+      }
+    }
+  }
+  void rainbowFan(int id,float at,float x,float y,int direction,int palette){
+    float age=now-at,life=3.1f;
+    if(age<0||age>=life)return;
+    cue(at,x,.24f,FieldAudio.ROLL);
+    int color=rainbowTint(palette),n=s.quality==Quality.LOW?34:s.quality==Quality.HIGH?88:62;
+    int tails=s.quality==Quality.LOW?7:12;
+    float fade=sat((life-age)*.72f);
+    rainbowCloud(id,x+direction*.10f,y+.04f,.12f,age,life+1,.21f,color,.8f);
+    star(x,y,.04f,10,WHITE,1.5f*(float)Math.exp(-age*12));
+    for(int i=0;i<n;i++){
+      float r=rnd(id*131+i*23),u=rnd(id*333+i*53);
+      float angle=direction*(.12f+.92f*(i+.5f)/n);
+      float speed=.38f+.21f*r;
+      for(int k=0;k<=tails;k++){
+        float t=age-k*.058f;if(t<0)continue;
+        float px=x+sin(angle)*speed*ease(t)*1.28f+t*s.wind/unit;
+        float py=y+cos(angle)*speed*(1-(float)Math.exp(-t*1.7f))-.064f*t*t*(.75f+.5f*u);
+        int tint=r<.20f?WHITE:rainbowTint(palette+(int)(u*3));
+        float vx=sin(angle)*speed*2.4f*1.28f*(float)Math.exp(-t*2.4f)+s.wind/unit;
+        float vy=cos(angle)*speed*1.7f*(float)Math.exp(-t*1.7f)-.128f*t*(.75f+.5f*u);
+        rainbowRibbon(px,py,.10f*(r-.5f),k==0?3.4f:1.9f,tint,
+            1.45f*fade*(.45f+.45f*r)*(1-k/(tails+1f)*.85f)*(.84f+.16f*sin(t*21+i)),vx*.061f,vy*.061f);
+      }
+    }
+  }
+  void rainbowFlash(int id,float at,float x,float y){
+    float age=now-at;if(age<0||age>=2.9f)return;
+    cue(at,x,.47f,FieldAudio.BOOM);
+    float f=sat((2.9f-age)*.65f);
+    star(x,y,.04f,24+28*ease(age),WHITE,2.4f*(float)Math.exp(-age*7));
+    star(x,y,0,95,0xffd887,.28f*(float)Math.exp(-age*2.6f));
+    rainbowCloud(id,x,y,.03f,age,4.0f,.19f,0xeed6ac,.96f);
+    int n=s.quality==Quality.LOW?44:s.quality==Quality.HIGH?110:84;
+    for(int i=0;i<n;i++){
+      float r=rnd(id*53+i*29),u=rnd(id*83+i*7);
+      float a=i*2.399963f+id,v=.11f+.18f*r;
+      float px=x+cos(a)*v*ease(age)+age*s.wind/unit;
+      float py=y+sin(a)*v*ease(age)-age*age*.039f;
+      float tw=.26f+.74f*(float)Math.pow(Math.max(0,sin(age*22+i*4.5f)),3);
+      star(px,py,.1f*(u-.5f),1.95f+1.75f*tw,r>.25f?WHITE:0xffc96c,f*tw);
+    }
+  }
+  void rainbowCrown(int id,float at,float x,float y,float radius){
+    float age=now-at,life=3.9f;if(age<0||age>=life)return;
+    cue(at,x,.37f,FieldAudio.BOOM);
+    float fade=sat((life-age)*.65f);
+    star(x,y,0,21,ICE,1.5f*(float)Math.exp(-age*15));
+    int n=s.quality==Quality.LOW?21:s.quality==Quality.HIGH?46:32;
+    for(int i=0;i<n;i++){
+      float a=i*2.399963f+id,r=rnd(id*127+i*23);
+      float vx=radius*cos(a)*(.68f+.32f*r),vy=radius*sin(a)*(.56f+.44f*r);
+      for(int k=0;k<9;k++){
+        float t=age-k*.072f;if(t<0)continue;
+        float px=x+vx*ease(t)+.009f*sin(t*9+i)+t*s.wind/unit;
+        float py=y+vy*ease(t)-.018f*t*t;
+        star(px,py,(r-.5f)*.10f,k==0?3.5f:1.1f,k==0?WHITE:ICE,fade*(1-k/9f)*(.75f+.25f*r));
+      }
+    }
+  }
+  void rainbowFrame(float t){
+    int index=(int)(t/RAINBOW_PERIOD);
+    if(index!=cycle){previous=-1;cycle=index;}
+    now=t-index*RAINBOW_PERIOD;clock=t;part=-1;
+    drawRainbow(-1);
+  }
+  void drawRainbow(int shape){
+    if(shape==0)rainbowCurtain(900,.14f,0,.20f,.62f,0);
+    else if(shape==1){rainbowFan(910,.12f,-.30f,-.23f,1,0);rainbowFan(911,.7f,.30f,-.23f,-1,4);}
+    else if(shape==2)rainbowFlash(920,.14f,0,.1f);
+    else if(shape==3)rainbowCrown(930,.14f,0,.1f,.56f);
+    else{
+      // Sparse warm opening gives way to crosswise coloured curtains,
+      // bright silver punctuations and blue-white stars over the lower canopy.
+      for(int i=0;i<7;i++)rainbowFlash(1000+i,.12f+i*.25f,(i-3)*.23f,-.22f+.12f*sin(i*1.8f));
+      for(int i=0;i<31;i++){
+        float at=1.0f+i*.46f;
+        float x=(i%2==0?-1:1)*(.17f+.62f*rnd(550+i));
+        rainbowCurtain(1100+i,at,x,-.02f+.20f*rnd(720+i),.22f+.15f*rnd(1210+i),i);
+      }
+      for(int i=0;i<43;i++){
+        float at=1.3f+i*.34f;
+        int side=i%2==0?1:-1;
+        float x=side*(-.20f-.36f*rnd(i+1214));
+        rainbowFan(1300+i,at,x,-.41f+.11f*rnd(i+441),i%4<2?side:-side,i*3);
+      }
+      for(int i=0;i<24;i++)rainbowFlash(1500+i,2.1f+i*.57f,.72f*sin(i*2.71f),-.18f+.39f*rnd(i+71));
+      for(int i=0;i<13;i++)rainbowCrown(1600+i,2.5f+i*1.07f,.66f*sin(i*2.31f),.32f+.10f*rnd(i+730),.19f+.09f*rnd(1931+i));
+    }
+    previous=now;
+  }
   void draw(){
+    if(part>=RAINBOW_FIRST){drawRainbow(part-RAINBOW_FIRST);return;}
     if(include(0))for(int i=0;i<3;i++){
       cue(i,0,.54f,FieldAudio.BOOM);
       ink(digits[3-i],0,.07f,.42f,now-i+.06f,.99f,GOLD,i*140);
