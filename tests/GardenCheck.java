@@ -41,8 +41,22 @@ final class GardenCheck {
     int near=a.shade(0xff3030,0,0,0,.5f),far=a.shade(0xff3030,4,4,0,.5f);
     ok((near>>16&255)>(base>>16&255)+35&&Math.abs((far>>16&255)-(base>>16&255))<=1,"local illumination");
     ok((near>>16&255)>(near>>8&255),"color retained");
-    for(int i=0;i<45;i++)a.light(i,0,0,0,.5f,0xffffff,i*.3f);
+    for(int i=0;i<45;i++)a.light(i,0,0,.08f,.5f,0xffffff,i*.3f);
     ok(a.count==GardenAtmosphere.LIGHT_CAP,"bounded lights");
+    ok(a.exposure()>=.80f&&a.exposure()<1,"bounded exposure");
+    float last=1f;
+    for(int i=0;i<=2400;i++){
+      float t=i*.001f;
+      a.reset();a.light(0,0,0,t,.4f,0xffffff,3f);
+      float e=a.exposure();
+      ok(Float.isFinite(e)&&e>=.80f&&e<=1f,"finite exposure");
+      ok(Math.abs(last-e)<.008f,"continuous exposure "+t);
+      last=e;
+    }
+    ok(last==1&&GardenAtmosphere.pulse(0)==0&&GardenAtmosphere.pulse(2.4f)==0,"attack and release");
+    a.reset();a.light(0,0,0,.12f,.4f,0xffffff,3f);float exact=a.exposure();
+    a.reset();a.light(0,0,0,1.4f,.4f,0xffffff,3f);
+    a.reset();a.light(0,0,0,.12f,.4f,0xffffff,3f);ok(exact==a.exposure(),"seek deterministic");
     for(int q=0;q<3;q++)for(int rot=0;rot<2;rot++){
       int[] o=settings(q,2);ok(Presets.garden(o),"garden theme independent");
       float[] p=Show.upright(0,Show.elevation(o));float fx=rot==0?1.8f:2.6f,fy=rot==0?2.6f:1.8f;

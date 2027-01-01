@@ -10,13 +10,24 @@ final class GardenAtmosphere {
       power=new float[LIGHT_CAP],range=new float[LIGHT_CAP];
   final int[] color=new int[LIGHT_CAP];
   int count;
-  void reset(){count=0;}
+  float adaptation;
+  void reset(){count=0;adaptation=0;}
+  /** Analytic, C1 attack and release. No mutable inter-frame exposure state:
+   * preview, recording, random seeks and repeat draws get the same result. */
+  static float smooth(float t){t=sat(t);return t*t*(3-2*t);}
+  static float pulse(float age){
+    if(age<=0||age>=2.4f)return 0;
+    return smooth(age/.075f)*(float)Math.exp(-age*3.1f)*smooth((2.4f-age)/.4f);
+  }
+  float exposure(){return 1f/(1f+.24f*adaptation/(1f+adaptation));}
   static float clamp(float a,float lo,float hi){return Math.max(lo,Math.min(hi,a));}
   static float sat(float a){return clamp(a,0,1);}
   void light(float x,float y,float z,float age,float radius,int rgb,float gain){
-    if(age<0||age>1.7f)return;
-    float e=gain*(float)Math.exp(-age*4.8f);
-    if(e<.009f)return;
+    if(age<0||age>=2.4f)return;
+    float env=pulse(age);
+    adaptation+=Math.max(0,gain)*env;
+    float e=Math.max(0,gain)*env;
+    if(e<.003f)return;
     int i=count;
     if(i==LIGHT_CAP){
       i=0;for(int j=1;j<count;j++)if(power[j]<power[i])i=j;
@@ -34,7 +45,8 @@ final class GardenAtmosphere {
       r+=gain*((color[i]>>16&255)/255f);g+=gain*((color[i]>>8&255)/255f);b+=gain*((color[i]&255)/255f);
     }
     float base=.36f+.38f*sat(fold);
-    int rr=channel((rgb>>16)&255,base,r),gg=channel((rgb>>8)&255,base,g),bb=channel(rgb&255,base,b);
+    float exposure=exposure();
+    int rr=channel((rgb>>16)&255,base,r*exposure),gg=channel((rgb>>8)&255,base,g*exposure),bb=channel(rgb&255,base,b*exposure);
     return rr<<16|gg<<8|bb;
   }
   private static int channel(int c,float base,float light){

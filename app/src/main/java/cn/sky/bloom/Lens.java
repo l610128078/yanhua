@@ -18,11 +18,11 @@ class Lens {
   final ParticleLocations lightLocations,cloudLocations,gardenCloudLocations;
   // GL locations are immutable until relink. Each GL context owns its own copy.
   static final class ParticleLocations {
-    final int a,rgb,delta,w,clip;
+    final int a,rgb,delta,w,clip,fade;
     ParticleLocations(int program){
       a=glGetAttribLocation(program,"a");rgb=glGetAttribLocation(program,"rgb");
       delta=glGetAttribLocation(program,"delta");w=glGetUniformLocation(program,"w");
-      clip=glGetUniformLocation(program,"clipLine");
+      clip=glGetUniformLocation(program,"clipLine");fade=glGetUniformLocation(program,"fade");
     }
   }
   float detail,reveal=1,brightness=1;
@@ -87,7 +87,14 @@ class Lens {
   static int gardenCloudProgram(){
     return program(
       "attribute vec3 a;attribute vec3 rgb;attribute vec2 delta;uniform float w;varying vec3 c;varying vec2 v;void main(){gl_Position=vec4(a.xy,0.,1.);gl_PointSize=clamp(a.z*w,2.,400.);c=rgb;v=delta;}",
-      "precision mediump float;varying vec3 c;varying vec2 v;uniform vec3 clipLine;void main(){if(dot(clipLine,vec3(gl_FragCoord.xy,1.))<0.)discard;vec2 d=2.*gl_PointCoord-1.;float r=dot(d,d);float sw=sin(d.x*6.+v.y*8.+sin(d.y*7.-v.y*4.));float curl=cos(d.y*9.+sw*1.4-v.y*5.);float rim=1.-r+.16*sw+.09*curl;float a=smoothstep(0.,.92,rim)*(1.-smoothstep(.68,1.,r));float fold=.74+.16*sw+.10*curl;float shade=clamp(fold+.14*d.y,.35,1.16);gl_FragColor=vec4(c*shade,v.x*a*a);}");
+      "precision mediump float;varying vec3 c;varying vec2 v;uniform vec3 clipLine;uniform float fade;"
+      +"float h(vec2 p){vec2 q=fract(p*vec2(.3183,.3679)+vec2(.13,.71));q+=dot(q,q.yx+19.19);return fract(q.x*q.y);}"
+      +"float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.)),f.x),f.y);}"
+      +"void main(){if(dot(clipLine,vec3(gl_FragCoord.xy,1.))<0.)discard;vec2 d=2.*gl_PointCoord-1.;float r=dot(d,d);"
+      +"vec2 q=d*3.1+vec2(v.y*.73,v.y*.41);float coarse=n(q);float fine=n(q*2.07+vec2(4.1,1.7));"
+      +"float turbulence=.66*coarse+.34*fine;float rim=1.-r+.36*(turbulence-.5);"
+      +"float a=smoothstep(.03,.82,rim)*(1.-smoothstep(.76,1.,r));"
+      +"float shade=clamp(.55+.50*turbulence+.11*d.y,.36,1.18);gl_FragColor=vec4(c*shade,v.x*a*a*fade);}");
   }
   static int lightProgram(){
     int lights =
@@ -436,7 +443,7 @@ class Lens {
     for(int band=0;band<g.bandCount;band++){
       if(g.cloudCount[band]>0){
         glUseProgram(clouds);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
-        glUniform1f(cl.w,w*.5f);drawPointBuffer(cl,g.clouds,g.cloudStart[band],g.cloudCount[band]);
+        glUniform1f(cl.w,w*.5f);glUniform1f(cl.fade,brightness);drawPointBuffer(cl,g.clouds,g.cloudStart[band],g.cloudCount[band]);
       }
       if(g.sparkCount[band]>0){
         glUseProgram(lights);glBlendColor(0,0,0,brightness);glBlendFunc(GL_CONSTANT_ALPHA,GL_ONE);

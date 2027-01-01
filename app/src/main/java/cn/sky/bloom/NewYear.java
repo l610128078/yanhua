@@ -147,7 +147,7 @@ final class NewYear {
   void star(float u,float v,float z,float size,int color,float light){
     float d=420+z*unit,x=u*unit*(s.opt[10]==1?-1:1),y=v*unit;
     s.dot(-d*b[2]+x*b[0]+y*b[1],-d*b[5]+x*b[3]+y*b[4],-d*b[8]+y*b[7],
-        width*size,color,light,0);
+        width*size,color,light*(gardenMode?garden.exposure():1),0);
   }
   void cue(float at,float x,float gain,int family){
     if(carry||lightPass||previous>=at||now<at||now-at>.28f)return;
@@ -223,7 +223,7 @@ final class NewYear {
     float d=420+depth*unit,mirror=s.opt[10]==1?-1:1,x=u*unit*mirror,y=v*unit;
     float a=dx*unit*mirror,c=dy*unit;
     s.stroke(-d*b[2]+x*b[0]+y*b[1],-d*b[5]+x*b[3]+y*b[4],-d*b[8]+y*b[7],
-      width*size,color,light,0,a*b[0]+c*b[1],a*b[3]+c*b[4],c*b[7]);
+      width*size,color,light*(gardenMode?garden.exposure():1),0,a*b[0]+c*b[1],a*b[3]+c*b[4],c*b[7]);
   }
   // Coloured billows are rendered separately from additive sparks. Each
   // compact cloud has an opaque-looking lit core and soft expanding edges.
@@ -269,20 +269,20 @@ final class NewYear {
     if(s.loadPressure>.65f)n=Math.max(7,n-4);
     float drift=age*s.wind/unit;
     float spread=radius*(.37f+1.08f*ease(age*.31f));
-    float curl=radius*.19f*sin(age*1.18f+key*.57f),lift=radius*.19f*age/(1+age*.24f);
+    float curl=radius*(.11f*sin(age*.82f+key*.57f)+.08f*sin(age*1.37f+key*1.13f)),lift=radius*.19f*age/(1+age*.24f);
     for(int k=0;k<n;k++){
       float r=rnd(key*113+k*19),u=rnd(key*37+k*61),j=rnd(key*177+k*23);
       float a=k*2.399963f+key*.63f+age*(.13f+.11f*r);
       float px=x+drift+curl+spread*cos(a)*(.24f+.62f*r)+radius*.10f*sin(age*2.1f+k);
       float py=y+lift+spread*sin(a)*(.23f+.51f*u)+radius*.08f*cos(age*1.6f+k);
       float pz=depth+(j-.5f)*radius*.92f+radius*.09f*sin(age*.8f+k);
-      float fold=.5f+.5f*cos(a+age*.9f);
+      float fold=.5f+.32f*cos(a+age*.68f)+.18f*sin(a*2.3f-age*.39f+j*7);
       float op=(s.smokeMode==2?.56f:.29f)*fade*light*(.72f+.28f*j);
       int tint=garden.shade(color,px,py,pz,fold);
       float d=420+pz*unit,mirror=s.opt[10]==1?-1:1;
       px*=mirror;
       s.cloud(-d*b[2]+unit*(px*b[0]+py*b[1]),-d*b[5]+unit*(px*b[3]+py*b[4]),
-        -d*b[8]+unit*py*b[7],unit*radius*(.34f+.44f*r+age*.042f),tint,Math.min(.74f,op),u+age*.08f);
+        -d*b[8]+unit*py*b[7],unit*radius*(.34f+.44f*r+age*.042f),tint,Math.min(.74f,op),u*5.0f+j*.5f+age*.11f);
     }
   }
   boolean gardenLight(float x,float y,float z,float age,float radius,int color,float gain){

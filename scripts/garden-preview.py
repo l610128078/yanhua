@@ -1,5 +1,5 @@
 """Silent original side-by-side preview rendered from Java Show particle streams."""
-import ctypes as c, os, re, random, subprocess
+import ctypes as c, io, os, re, random, struct, subprocess
 import numpy as np
 from PIL import Image,ImageDraw,ImageFont
 os.environ["EGL_PLATFORM"]="surfaceless"
@@ -37,7 +37,7 @@ lights=program(source.split("static int lightProgram(){",1)[1].split("program(",
 clouds=program(source.split("static int gardenCloudProgram(){",1)[1].split("program(",1)[1].split(");\n  }",1)[0])
 G.glEnable(3042)
 im=c.create_string_buffer(W*H*4)
-def draw_stream(f,p,cloud):
+def draw_stream(f,p,cloud,fade=1,clip=(0,0,1)):
     nn=f.read(4)
     if len(nn)!=4:raise EOFError("particle header")
     count=int.from_bytes(nn,"big"); data=f.read(count*32)
@@ -47,6 +47,8 @@ def draw_stream(f,p,cloud):
     G.glUseProgram(p)
     G.glBlendFunc(770,771) if cloud else G.glBlendFunc(1,1)
     G.glUniform1f(G.glGetUniformLocation(p,b"w"),F(W*.5))
+    if cloud:G.glUniform1f(G.glGetUniformLocation(p,b"fade"),F(fade))
+    G.glUniform3f(G.glGetUniformLocation(p,b"clipLine"),*[F(v) for v in clip])
     for name,offset,components in [(b"a",0,3),(b"rgb",12,3),(b"delta",24,2)]:
         loc=G.glGetAttribLocation(p,name)
         G.glEnableVertexAttribArray(loc)
@@ -77,6 +79,24 @@ def ffmpeg(name,width,height,pcm=None):
     command+=["-c:v","libx264","-preset","veryfast","-crf","20","-pix_fmt","yuv420p","-movflags","+faststart",str(directory/name)]
     return subprocess.Popen(command,stdin=subprocess.PIPE)
 
+# Exact GLES shaders + blend modes on a deterministic overlapping fixture.
+# Draw a red virtual spark behind/in front of blue smoke and compare its
+# contribution. No actual camera image, no source-video pixels.
+def one(values):
+    return io.BytesIO(struct.pack(">I",1)+struct.pack("=8f",*values))
+def probe(order,fade=1,clip=(0,0,1)):
+    G.glClearColor(F(0),F(0),F(0),F(1));G.glClear(16384)
+    for kind in order:
+        if kind=="smoke":draw_stream(one((0,0,.55,.06,.17,.78,.90,2.3)),clouds,True,fade,clip)
+        else:draw_stream(one((0,0,.16,.82,.05,.03,0,0)),lights,False,1,clip)
+    G.glReadPixels(W//2,H//2,1,1,6408,5121,im)
+    return tuple(im.raw[:3])
+behind=probe(("spark","smoke"));front=probe(("smoke","spark"))
+bare=probe(("spark",));faded=probe(("smoke",),0);clipped=probe(("spark","smoke"),1,(0,0,-1))
+assert front[0]>behind[0]+30,(behind,front)
+assert front[2]>bare[2]+30,(front,bare)
+assert faded==(0,0,0) and clipped==(0,0,0),(faded,clipped)
+print("PASS GLES overlapping smoke occludes rear spark, front spark remains bright, zero fade and horizon clip",behind,front,bare)
 # Five actual independent previews, with the same depth composition as live rendering.
 with (directory/"tiles.bin").open("rb") as f:
     tiles=Image.new("RGB",(1280,256))
