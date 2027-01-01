@@ -1,5 +1,5 @@
 """Silent original side-by-side preview rendered from Java Show particle streams."""
-import ctypes as c, io, os, re, random, struct, subprocess
+import ctypes as c, io, os, re, random, struct, subprocess, sys, time, hashlib, json
 import numpy as np
 from PIL import Image,ImageDraw,ImageFont
 os.environ["EGL_PLATFORM"]="surfaceless"
@@ -9,7 +9,9 @@ I=c.c_int; P=c.c_void_p; F=c.c_float
 def ints(*xs): return (I*len(xs))(*xs)
 for f in [E.eglGetDisplay,E.eglCreatePbufferSurface,E.eglCreateContext]: f.restype=P
 midsummer=os.environ.get("MIDSUMMER")=="1"
-W,H=(640,480)
+qa=os.environ.get("GARDEN_QA")
+if qa not in (None,"landscape","portrait"): raise ValueError("GARDEN_QA orientation")
+W,H=(1920,1080) if qa=="landscape" else (1080,1920) if qa=="portrait" else (640,480)
 D=P(E.eglGetDisplay(0)); assert E.eglInitialize(D,None,None)
 config=P(); n=I()
 assert E.eglChooseConfig(D,ints(12339,1,12352,4,12324,8,12323,8,12322,8,12344),c.byref(config),1,c.byref(n)) and n.value
@@ -55,7 +57,7 @@ def draw_stream(f,p,cloud,fade=1,clip=(0,0,1)):
         G.glVertexAttribPointer(loc,components,5126,0,32,c.byref(block,offset))
     G.glDrawArrays(0,0,count)
 from pathlib import Path
-directory=Path("out/garden")
+directory=Path("out/garden/qa" if qa else "out/garden")
 def render(f,background=False,night=False):
     G.glDisable(3089);G.glClearColor(F(.006),F(.01),F(.022),F(1));G.glClear(16384)
     if background and not night:
@@ -73,11 +75,36 @@ def render(f,background=False,night=False):
     G.glReadPixels(0,0,W,H,6408,5121,im)
     return Image.fromarray(np.frombuffer(im.raw,dtype=np.uint8).reshape(H,W,4)[::-1,:,:3].copy())
 def ffmpeg(name,width,height,pcm=None):
-    command=["ffmpeg","-y","-loglevel","error","-f","rawvideo","-pix_fmt","rgb24","-s",f"{width}x{height}","-r","20","-i","-"]
+    command=["ffmpeg","-y","-loglevel","error","-f","rawvideo","-pix_fmt","rgb24","-s",f"{width}x{height}","-r","30" if qa else "20","-i","-"]
     if pcm:command+=["-f","s16le","-ar","44100","-ac","2","-i",str(directory/pcm),"-c:a","aac","-b:a","160k"]
     else:command+=["-an"]
     command+=["-c:v","libx264","-preset","veryfast","-crf","20","-pix_fmt","yuv420p","-movflags","+faststart",str(directory/name)]
     return subprocess.Popen(command,stdin=subprocess.PIPE)
+
+if qa:
+    # Every frame is generated from the real host Show buffer, not expanded
+    # from the 20 fps preview; export never uses any reference video/audio.
+    start=time.perf_counter();elapsed=[];digests=set();repeat=0;previous=None
+    with (directory/(qa+".bin")).open("rb") as f:
+        ff=ffmpeg(qa+".mp4",W,H,qa+".pcm")
+        for i in range(900):
+            tick=time.perf_counter();img=render(f);raw=img.tobytes()
+            digest=hashlib.sha256(raw).digest();digests.add(digest)
+            if digest==previous:repeat+=1
+            previous=digest
+            elapsed.append((time.perf_counter()-tick)*1000)
+            ff.stdin.write(raw)
+            if i in (189,300,480,504,505,507,899):img.save(directory/f"{qa}-{i}.jpg",quality=92)
+            if (i+1)%150==0:print(qa,i+1,"/900",flush=True)
+        assert f.read(1)==b"","unexpected extra frames"
+        ff.stdin.close();assert ff.wait()==0
+    result={"direction":qa,"width":W,"height":H,"frames":900,"raw_unique":len(digests),"consecutive_repeat":repeat,
+        "GLES_host_ms_p50":float(np.percentile(elapsed,50)),"GLES_host_ms_p95":float(np.percentile(elapsed,95)),
+        "GLES_host_ms_max":float(max(elapsed)),"elapsed_s":time.perf_counter()-start,
+        "audio_pcm_bytes":(directory/(qa+".pcm")).stat().st_size}
+    assert len(digests)>880 and repeat<20 and result["audio_pcm_bytes"]==30*44100*4,result
+    (directory/(qa+".json")).write_text(json.dumps(result,indent=2),encoding="utf8")
+    print(json.dumps(result),flush=True);sys.exit(0)
 
 # Exact GLES shaders + blend modes on a deterministic overlapping fixture.
 # Draw a red virtual spark behind/in front of blue smoke and compare its
