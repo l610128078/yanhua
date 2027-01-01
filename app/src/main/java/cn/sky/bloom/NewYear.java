@@ -610,48 +610,16 @@ final class NewYear {
     if(index>0){carry=true;now=local+GARDEN_PERIOD;gardenTimeline();carry=false;}
     now=local;gardenTimeline();previous=local;gardenMode=false;
   }
+  private GardenShow park;
   void gardenTimeline(){
-    // Uneven virtual composition: small inner flowers and large edge
-    // accents, negative space at mid-height, and three distinct ending crowns.
-    float[] opening={.08f,.34f,.66f,1.02f,1.36f,1.68f,1.94f};
-    for(int i=0;i<opening.length;i++)
-      rainbowFlash(2100+i,opening[i],(i-3)*.24f,-.19f+.20f*sin(i*1.8f));
-    rainbowFan(2080,.27f,-.64f,-.29f,-1,1,1.12f,.80f);
-    rainbowFan(2081,.79f,.58f,-.09f,1,0,.75f,.65f);
-    rainbowFan(2082,1.18f,-.19f,-.32f,1,3,.58f,.43f);
-    for(int i=0;i<8;i++)rainbowColumn(2200+i,1.7f+i*1.54f,(i%2==0?-1:1)*(.39f+.32f*rnd(i+41)),-.51f+.16f*rnd(i+230),i*2);
-    for(int i=0;i<29;i++){
-      float at=2.0f+i*.435f+.14f*(rnd(i+725)-.5f);
-      float x=(i%2==0?-1:1)*(.14f+.73f*rnd(550+i));
-      float y=-.15f+.42f*rnd(720+i);
-      float radius=(.15f+.22f*rnd(1210+i))*(Math.abs(x)>.62f?1.24f:.88f);
-      rainbowCurtain(2300+i,at,x,y,radius,i);
-    }
-    for(int i=0;i<30;i++){
-      float at=1.65f+i*.43f+.16f*(rnd(i+626)-.5f);
-      int side=i%2==0?1:-1;
-      boolean edge=i%4==0||i%4==3;
-      float x=side*(edge?-.54f-.32f*rnd(i+1214):-.07f-.48f*rnd(i+1214));
-      rainbowFan(2400+i,at,x,-.44f+.40f*rnd(i+441),edge?-side:side,i*3,edge?.88f+.23f*rnd(i+17):.49f+.24f*rnd(i+17),edge?.86f:.55f);
-    }
-    for(int i=0;i<18;i++)rainbowFlash(2500+i,2.5f+i*.68f,.78f*sin(i*2.71f),-.28f+.52f*rnd(i+71));
+    if(park==null)park=new GardenShow(this);
+    park.draw(now,lightPass);
+    // Preserve the five isolated white-gold accents from garden.8.
     rainbowFlash(2910,5.92f,-.72f,-.01f);
     rainbowFlash(2911,8.91f,.69f,-.02f);
     rainbowFlash(2912,10.12f,-.46f,-.10f);
     rainbowFlash(2913,12.28f,.48f,.06f);
     rainbowFlash(2914,14.02f,-.72f,-.06f);
-    for(int i=0;i<9;i++)rainbowCrown(2600+i,5.6f+i*.95f,.75f*sin(i*2.31f),.29f+.14f*rnd(i+730),.14f+.09f*rnd(1931+i));
-    // Keep lower visual activity into the final moments without adding
-    // another large upper crown that would swallow the three main centers.
-    rainbowFan(2800,14.75f,-.70f,-.38f,-1,1,1.10f,.82f);
-    rainbowFan(2801,15.16f,.69f,-.29f,1,1,1.02f,.76f);
-    rainbowFan(2802,15.72f,-.32f,-.18f,1,0,.64f,.55f);
-    rainbowFan(2803,16.05f,.30f,-.34f,-1,4,.63f,.55f);
-    rainbowFlash(2804,15.52f,-.57f,-.12f);
-    rainbowFlash(2805,16.12f,.66f,-.18f);
-    rainbowCrown(2700,14.92f,-.64f,.40f,.24f);
-    rainbowCrown(2701,15.55f,.64f,.37f,.26f);
-    rainbowCrown(2702,16.05f,.03f,.42f,.23f);
   }
   void gardenFlower(int shape){
     gardenMode=true;garden.reset();s.beginGarden();
